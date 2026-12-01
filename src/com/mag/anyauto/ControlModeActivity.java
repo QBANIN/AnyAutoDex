@@ -152,7 +152,8 @@ public final class ControlModeActivity extends Activity {
 
         FrameLayout kbZone = new FrameLayout(this);
         kbZone.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
-        kbZone.addView(buildKeyboard());
+        kbZone.addView(buildKeyboard(), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(kbZone, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 45));
         setContentView(root);
@@ -245,21 +246,21 @@ public final class ControlModeActivity extends Activity {
     private LinearLayout buildLettersLayer() {
         LinearLayout layer = new LinearLayout(this);
         layer.setOrientation(LinearLayout.VERTICAL);
-        layer.addView(keyRow(langPl ? PL_ROWS[0] : EN_ROWS[0]));
-        layer.addView(keyRow(langPl ? PL_ROWS[1] : EN_ROWS[1]));
-        layer.addView(keyRow(langPl ? PL_ROWS[2] : EN_ROWS[2]));
+        layer.addView(keyRow(langPl ? PL_ROWS[0] : EN_ROWS[0]), rowLp());
+        layer.addView(keyRow(langPl ? PL_ROWS[1] : EN_ROWS[1]), rowLp());
+        layer.addView(keyRow(langPl ? PL_ROWS[2] : EN_ROWS[2]), rowLp());
         // the bottom row: layer switch, language, space (wide), enter
-        layer.addView(bottomRow("#"));
+        layer.addView(bottomRow("#"), rowLp());
         return layer;
     }
 
     private LinearLayout buildSymbolsLayer() {
         LinearLayout layer = new LinearLayout(this);
         layer.setOrientation(LinearLayout.VERTICAL);
-        layer.addView(keyRow(SYM_ROWS[0]));
-        layer.addView(keyRow(SYM_ROWS[1]));
-        layer.addView(keyRow(SYM_ROWS[2]));
-        layer.addView(bottomRow("ABC")); // back to the letters
+        layer.addView(keyRow(SYM_ROWS[0]), rowLp());
+        layer.addView(keyRow(SYM_ROWS[1]), rowLp());
+        layer.addView(keyRow(SYM_ROWS[2]), rowLp());
+        layer.addView(bottomRow("ABC"), rowLp()); // back to the letters
         return layer;
     }
 
@@ -280,6 +281,10 @@ public final class ControlModeActivity extends Activity {
         return row;
     }
 
+    /** A keyboard row: full width, one quarter of the keyboard zone's height. */
+    private LinearLayout.LayoutParams rowLp() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+    }
     /** One key: a rounded, filled label that reacts to presses (spec §4.2). */
     private final class Key extends TextView {
         String base;                 // what the key is ("q", "shift", "del", "#", …)
@@ -411,11 +416,21 @@ public final class ControlModeActivity extends Activity {
 
     /** The letters layer's rows 1–3 again with the current language (PL has Ś, EN does not). */
     private void rebuildLetters() {
+        // the detached old letter keys leave the bookkeeping list (keyRow re-adds the new ones)
+        for (int i = 0; i < lettersRoot.getChildCount(); i++) {
+            LinearLayout oldRow = (LinearLayout) lettersRoot.getChildAt(i);
+            for (int j = 0; j < oldRow.getChildCount(); j++) keys.remove(oldRow.getChildAt(j));
+        }
         lettersRoot.removeAllViews();
-        lettersRoot.addView(keyRow(langPl ? PL_ROWS[0] : EN_ROWS[0]));
-        lettersRoot.addView(keyRow(langPl ? PL_ROWS[1] : EN_ROWS[1]));
-        lettersRoot.addView(keyRow(langPl ? PL_ROWS[2] : EN_ROWS[2]));
-        lettersRoot.addView(bottomRow("#"));
+        lettersRoot.addView(keyRow(langPl ? PL_ROWS[0] : EN_ROWS[0]), rowLp());
+        lettersRoot.addView(keyRow(langPl ? PL_ROWS[1] : EN_ROWS[1]), rowLp());
+        lettersRoot.addView(keyRow(langPl ? PL_ROWS[2] : EN_ROWS[2]), rowLp());
+        lettersRoot.addView(bottomRow("#"), rowLp());
+        // keyRow created a new shift key: restore the CapsLock highlight from the shift state
+        if (shiftKey != null) {
+            shiftKey.locked = (shift == 2);
+            shiftKey.repaint();
+        }
         updateLetterLabels();
     }
 
