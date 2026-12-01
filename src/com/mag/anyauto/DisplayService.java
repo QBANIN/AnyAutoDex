@@ -98,6 +98,8 @@ public final class DisplayService extends IDisplayService.Stub {
     private boolean ownGroup;
     // keeps only the car display's group awake (PowerManager.newWakeLock(..., displayId))
     private PowerManager.WakeLock carLock;
+    // the samsung dex session (Dex.java), made on the first startDeX
+    private Dex dex;
 
     // the headless car for tests: an ImageReader instead of the car's surface
     private static final File HEADLESS_PNG = new File("/data/local/tmp/anyauto-headless.png");
@@ -738,6 +740,12 @@ public final class DisplayService extends IDisplayService.Stub {
 
     @Override
     public synchronized void close() {
+        if (dex != null) {
+            try {
+                dex.stop();
+            } catch (Throwable ignored) {
+            }
+        }
         if (phone != null) phone.releaseNow();
         dropCarLock();
         if (display != null) {
@@ -752,6 +760,37 @@ public final class DisplayService extends IDisplayService.Stub {
             reader.close();
             reader = null;
         }
+    }
+
+    @Override
+    public synchronized int startDeX(int w, int h, int d) {
+        try {
+            if (dex == null) dex = new Dex();
+            int id = dex.start(w, h, d);
+            Log.i(TAG, "startDeX: display " + id);
+            return id;
+        } catch (Throwable t) {
+            lastError = "dex: " + describe(t);
+            Log.w(TAG, lastError, t);
+            return -1;
+        }
+    }
+
+    @Override
+    public synchronized void stopDeX() {
+        if (dex != null) {
+            try {
+                dex.stop();
+            } catch (Throwable t) {
+                lastError = "dex stop: " + describe(t);
+                Log.w(TAG, lastError, t);
+            }
+        }
+    }
+
+    @Override
+    public synchronized String dexState() {
+        return dex != null ? dex.state() : Dex.OFF;
     }
 
     @Override

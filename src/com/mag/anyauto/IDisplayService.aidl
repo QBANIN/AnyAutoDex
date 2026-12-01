@@ -76,4 +76,17 @@ interface IDisplayService {
     // surface (its apps move to the phone for a moment: open the app again). Returns the display
     // id, which then differs from the old one; -1 = no display yet. Kept for new displays.
     int stretchPortrait(boolean on) = 16;
+
+    // Samsung DeX without a computer (Dex.java): the phone's wifi display stack connects to
+    // itself over the loopback and system_server makes a DeX display. Returns its display id,
+    // or -1 (lastError() then says why: not a samsung device, no dex api, one ui too old,
+    // rtsp port busy, handshake timeout, display not found).
+    int startDeX(int width, int height, int dpi) = 17;
+
+    // Ends the session: closes the rtsp socket, releases the udp ports and disconnects the
+    // wifi display, so the DeX display goes away.
+    void stopDeX() = 18;
+
+    // The session state: "off", "starting", "active" or "stopped".
+    String dexState() = 19;
 }
