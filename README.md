@@ -275,7 +275,7 @@ The desktop head unit doesn't need UnknownAuto; a plain `adb install` is enough 
 on every push and pull request, signs it with the release keystore from the repo secrets
 (`qbanin.keystore`), and publishes a release APK when a `v*` tag is pushed.
 
-`src/com/mag/anyauto/` holds the phone app and the Shizuku service, `src/com/mag/anyauto/car/`
+`src/pl/qbanin/anyautodex/` holds the phone app and the Shizuku service, `src/pl/qbanin/anyautodex/car/`
 the Android Auto side. Logs: `adb logcat -s AnyAuto AnyAuto.shell AnyAuto.car`.
 
 ## Support
