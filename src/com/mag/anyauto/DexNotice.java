@@ -8,14 +8,13 @@ import android.content.Context;
 import android.content.Intent;
 
 /**
- * The app's notifications: the persistent "DeX running" line with a Stop action, and the
- * post-boot notice that the session waits for Shizuku. One low-importance channel: the
+ * The app's notifications: the persistent "DeX running" line with a Stop action.
+ * One low-importance channel: the
  * notifications are status, not interruptions.
  */
 public final class DexNotice {
     static final String CHANNEL = "anyauto";
     static final int SESSION_ID = 1;
-    static final int BOOT_ID = 2;
     static final String ACTION_STOP_DEX = "com.mag.anyauto.action.STOP_DEX";
 
     private DexNotice() {
@@ -49,14 +48,4 @@ public final class DexNotice {
         c.getApplicationContext().getSystemService(NotificationManager.class).cancel(SESSION_ID);
     }
 
-    /** The phone just booted with DeX as the mode: the session starts when Shizuku is up. */
-    public static void showBoot(Context c) {
-        Context app = c.getApplicationContext();
-        nm(c).notify(BOOT_ID, new Notification.Builder(app, CHANNEL)
-                .setSmallIcon(R.drawable.ic_car)
-                .setContentTitle("AnyAuto: waiting for Shizuku")
-                .setContentText("DeX will start automatically once Shizuku is running")
-                .setAutoCancel(true)
-                .build());
-    }
 }
