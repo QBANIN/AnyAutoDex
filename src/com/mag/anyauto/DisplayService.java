@@ -791,7 +791,6 @@ public final class DisplayService extends IDisplayService.Stub {
         }
         return new int[]{width, height};
     }
-    }
 
     /** Where input goes: the DeX display while its session is active, else our own. */
     private int inputTarget() {
