@@ -765,6 +765,17 @@ public final class DisplayService extends IDisplayService.Stub {
         }
     }
 
+    /** A character from the phone's on-screen keyboard: one event carries it. */
+    @Override
+    public void keyChar(int unicodeChar) {
+        int id = inputTarget();
+        if (id < 0) return;
+        long now = SystemClock.uptimeMillis();
+        // metaState must be 0: in this slot VIRTUAL_KEYBOARD (=1) reads as META_SHIFT_LEFT
+        KeyEvent e = new KeyEvent(now, String.valueOf((char) unicodeChar), 0, 0);
+        inject(e, id);
+    }
+
     @Override
     public void keyEvent(KeyEvent e) {
         int id = inputTarget();

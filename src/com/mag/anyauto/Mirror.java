@@ -751,6 +751,99 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         });
     }
 
+    // ---- the phone's control surface (ControlModeActivity)
+
+    /** The Mirror that owns the car display right now, or null (any thread). */
+    public static Mirror carMirror() {
+        return carShowing;
+    }
+
+    /**
+     * A finger distance on the phone's touchpad, as fractions of the pad's size (main thread):
+     * the pointer crosses the same fraction of the screen's content, times the sensitivity
+     * setting. Continuous, no nudge steps; clamped to the pointer area like the knob's pointer.
+     */
+    public void touchpadMove(float fx, float fy) {
+        io.post(() -> {
+            if (screen == null || content.isEmpty()) return;
+            float sens = Prefs.touchpadSensitivity(context);
+            placePointer();
+            Rect a = pointerArea();
+            px = clamp(px + fx * content.width() * sens, a.left, a.right - 1);
+            py = clamp(py + fy * content.height() * sens, a.top, a.bottom - 1);
+            compositor.cursor(px, py, true);
+        });
+    }
+
+    /** A tap of the phone's touchpad: a click where the pointer is (main thread). */
+    public void touchpadClick() {
+        io.post(() -> {
+            if (screen == null) return;
+            if (px < 0) placePointer();
+            if (px < 0) return;
+            compositor.cursorPressed();
+            tap(px, py);
+        });
+    }
+
+    /** A held touch of the phone's touchpad: the app's long-press at the pointer (main thread). */
+    public void touchpadLongClick() {
+        io.post(() -> {
+            if (screen == null || content.isEmpty()) return;
+            if (px < 0) placePointer();
+            if (px < 0) return;
+            touch.longClick(px - content.left, py - content.top);
+        });
+    }
+
+    /** Three fingers on the phone's touchpad: the cursor goes to the middle of the screen (main thread). */
+    public void touchpadCenter() {
+        io.post(() -> {
+            if (screen == null || content.isEmpty()) return;
+            px = content.exactCenterX();
+            py = content.exactCenterY();
+            placePointer();
+            compositor.cursor(px, py, true);
+        });
+    }
+
+    /** A two-finger drag on the phone's touchpad: a scroll of the app (main thread). */
+    public void touchpadScroll(float dx, float dy) {
+        io.post(() -> touch.scroll(dx, dy));
+    }
+
+    /** The pointer as fractions of the content (0..1 each), or null when not placed yet. */
+    public float[] pointerFrac() {
+        if (px < 0 || content.width() <= 0 || content.height() <= 0) return null;
+        return new float[]{(px - content.left) / content.width(), (py - content.top) / content.height()};
+    }
+
+    /** A character typed on the phone's keyboard (main thread). */
+    public void typeChar(int ch) {
+        io.post(() -> {
+            IDisplayService s = pushedTo;
+            if (s == null) return;
+            try {
+                s.keyChar(ch);
+            } catch (RemoteException e) {
+                lost(s);
+            }
+        });
+    }
+
+    /** A key of the phone's keyboard (space, delete, enter) (main thread). */
+    public void typeKey(int keyCode) {
+        io.post(() -> {
+            IDisplayService s = pushedTo;
+            if (s == null) return;
+            try {
+                s.key(keyCode);
+            } catch (RemoteException e) {
+                lost(s);
+            }
+        });
+    }
+
     /** Closes the display and stops the worker. */
     public void release() {
         Shell.removeListener(this);
