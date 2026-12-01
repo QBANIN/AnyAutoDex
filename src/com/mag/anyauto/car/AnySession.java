@@ -44,7 +44,7 @@ public final class AnySession extends Session {
             @Override
             public void onDestroy(@NonNull LifecycleOwner owner) {
                 mirror.release();
-                if (dexAutoStarted) DexSession.get().stop();
+                if (dexAutoStarted && Prefs.dexStopOnDisconnect(c)) DexSession.get().stop();
             }
         });
         ComponentName last = Prefs.last(c);

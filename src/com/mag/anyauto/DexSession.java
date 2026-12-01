@@ -252,7 +252,17 @@ public final class DexSession {
         videoSocket = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
             videoSocket.setReceiveBufferSize(1 << 20);
             Log.i(TAG, "video socket bound " + videoSocket.getLocalAddress() + ":" + videoSocket.getLocalPort() + " pid=" + android.os.Process.myPid() + " uid=" + android.os.Process.myUid());
-            int id = s.startDeX(Prefs.dexW(c), Prefs.dexH(c), Prefs.dexDpi(c), videoSocket.getLocalPort());
+            int w = Prefs.dexW(c), h = Prefs.dexH(c);
+            if (Prefs.dexResolutionAuto(c)) {
+                // "Auto": match the DeX display to the last car screen size and remember it in the settings
+                int[] car = Prefs.carSize(c);
+                if (car != null && car[0] > 0 && car[1] > 0) {
+                    w = car[0];
+                    h = car[1];
+                    Prefs.setDexSize(c, w, h);
+                }
+            }
+            int id = s.startDeX(w, h, Prefs.dexDpi(c), videoSocket.getLocalPort());
             if (id < 0) {
                 videoSocket.close();
                 videoSocket = null;

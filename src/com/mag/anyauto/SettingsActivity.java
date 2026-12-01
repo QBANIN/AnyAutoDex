@@ -149,6 +149,12 @@ public final class SettingsActivity extends Activity {
             ab.setOnClickListener(v -> onSessionAction(reason));
             row.addView(ab);
         }
+        if (state == DexSession.ACTIVE) {
+            // an explicit stop, independent of the mode and auto-start settings
+            Button stopB = Ui.textButton(this, "Stop DeX");
+            stopB.setOnClickListener(v -> DexSession.get().stop());
+            row.addView(stopB);
+        }
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -171,7 +177,7 @@ public final class SettingsActivity extends Activity {
         content.addView(header("DeX options", false));
         LinearLayout card = card();
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
-        card.addView(optionRow("Resolution", w + " × " + h, v -> chooseResolution()));
+        card.addView(optionRow("Resolution", Prefs.dexResolutionAuto(this) ? "Auto (car screen)" : w + " × " + h, v -> chooseResolution()));
         if (Prefs.dexCustom(this)) {
             card.addView(optionRow("Custom width", String.valueOf(w), v -> chooseCustomDim(true)));
             card.addView(optionRow("Custom height", String.valueOf(h), v -> chooseCustomDim(false)));
@@ -203,6 +209,8 @@ public final class SettingsActivity extends Activity {
                     Prefs.setKeepPhoneOn(this, on);
                     Mirror.settingsChanged();
                 }));
+        card.addView(switchRow("Stop DeX when Android Auto ends", Prefs.dexStopOnDisconnect(this),
+                (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
         card.addView(switchRow("Pointer buttons (knob)", Prefs.pointerButtons(this), (sw, on) -> {
             Prefs.setPointerButtons(this, on);
             Mirror.settingsChanged();
@@ -383,19 +391,28 @@ public final class SettingsActivity extends Activity {
 
     private void chooseResolution() {
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
-        String[] items = {"1280 × 800", "1600 × 900", "Custom"};
-        int current = w == 1280 && h == 800 ? 0 : w == 1600 && h == 900 ? 1 : 2;
+        String[] items = {"Auto (car screen)", "1280 × 800", "1600 × 900", "Custom"};
+        int current = Prefs.dexResolutionAuto(this) ? 0
+                : w == 1280 && h == 800 ? 1 : w == 1600 && h == 900 ? 2 : 3;
         new AlertDialog.Builder(this)
                 .setTitle("Resolution")
                 .setSingleChoiceItems(items, current, (d, which) -> {
                     if (which == 0) {
+                        // Auto: at DeX start the display is sized to the car screen
+                        Prefs.setDexResolutionAuto(this, true);
+                        Prefs.setDexCustom(this, false);
+                        refresh();
+                    } else if (which == 1) {
+                        Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, false);
                         applyDexSize(1280, 800);
-                    } else if (which == 1) {
+                    } else if (which == 2) {
+                        Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, false);
                         applyDexSize(1600, 900);
                     } else {
                         // Custom: keep the current values, show the two rows below
+                        Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, true);
                         refresh();
                     }
