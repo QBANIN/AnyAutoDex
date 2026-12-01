@@ -4,7 +4,8 @@ import android.content.Context;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-
+import android.os.Looper;
+import android.util.Log;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
@@ -23,6 +24,7 @@ import java.util.concurrent.Executors;
  */
 public final class DexSession {
     public static final int OFF = 0, STARTING = 1, ACTIVE = 2, ERROR = 3;
+    private static final String TAG = "AnyAuto.dex";
 
     // ERROR reasons
     public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
@@ -188,6 +190,7 @@ public final class DexSession {
             } catch (Exception ignored) {
             }
         }
+        Log.i(TAG, "stopService: closing video socket " + (videoSocket == null ? "null" : videoSocket.getLocalPort()));
         stopDrain();
         if (videoSocket != null) {
             videoSocket.close();
@@ -244,12 +247,16 @@ public final class DexSession {
         }
         try {
             if (videoSocket != null) videoSocket.close();
-            videoSocket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+            // Explicit IPv4 loopback: on this device getLoopbackAddress() returns ::1, and the system's
+        // WFD sender streams to 127.0.0.1 — an IPv4 datagram never reaches a socket bound to [::1].
+        videoSocket = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
             videoSocket.setReceiveBufferSize(1 << 20);
+            Log.i(TAG, "video socket bound " + videoSocket.getLocalAddress() + ":" + videoSocket.getLocalPort() + " pid=" + android.os.Process.myPid() + " uid=" + android.os.Process.myUid());
             int id = s.startDeX(Prefs.dexW(c), Prefs.dexH(c), Prefs.dexDpi(c), videoSocket.getLocalPort());
             if (id < 0) {
                 videoSocket.close();
                 videoSocket = null;
+                Log.w(TAG, "startDeX failed: " + s.lastError());
                 set(ERROR, mapError(s.lastError()));
             } else {
                 startedAt = System.currentTimeMillis();
@@ -262,6 +269,7 @@ public final class DexSession {
                 videoSocket.close();
                 videoSocket = null;
             }
+            Log.w(TAG, "startNow failed", e);
             set(ERROR, ERR_STREAM_FAILED);
         }
     }
