@@ -100,6 +100,8 @@ public final class DisplayService extends IDisplayService.Stub {
     private PowerManager.WakeLock carLock;
     // the samsung dex session (Dex.java), made on the first startDeX
     private Dex dex;
+    // the size startDeX asked for: the system makes the DeX display at it
+    private int dexW, dexH;
 
     // the headless car for tests: an ImageReader instead of the car's surface
     private static final File HEADLESS_PNG = new File("/data/local/tmp/anyauto-headless.png");
@@ -763,6 +765,22 @@ public final class DisplayService extends IDisplayService.Stub {
         }
     }
 
+    @Override
+    public void keyEvent(KeyEvent e) {
+        int id = inputTarget();
+        if (id >= 0) inject(e, id);
+    }
+
+    @Override
+    public synchronized int[] inputSize() {
+        int id = inputTarget();
+        if (id < 0) return new int[]{-1, -1};
+        if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() == id) {
+            return new int[]{dexW, dexH};
+        }
+        return new int[]{width, height};
+    }
+
     /** Where input goes: the DeX display while its session is active, else our own. */
     private int inputTarget() {
         if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() >= 0) return dex.displayId();
@@ -819,6 +837,8 @@ public final class DisplayService extends IDisplayService.Stub {
         try {
             if (dex == null) dex = new Dex();
             int id = dex.start(w, h, d, videoPort);
+            dexW = w;
+            dexH = h;
             Log.i(TAG, "startDeX: display " + id);
             return id;
         } catch (Throwable t) {
