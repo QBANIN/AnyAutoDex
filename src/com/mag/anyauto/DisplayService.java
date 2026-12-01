@@ -769,7 +769,8 @@ public final class DisplayService extends IDisplayService.Stub {
         int id = inputTarget();
         if (id < 0) return;
         long now = SystemClock.uptimeMillis();
-        KeyEvent e = new KeyEvent(now, String.valueOf((char) unicodeChar), KeyCharacterMap.VIRTUAL_KEYBOARD, 0);
+        // metaState must be 0: in this slot VIRTUAL_KEYBOARD (=1) reads as META_SHIFT_LEFT
+        KeyEvent e = new KeyEvent(now, String.valueOf((char) unicodeChar), 0, 0);
         inject(e, id);
     }
 
