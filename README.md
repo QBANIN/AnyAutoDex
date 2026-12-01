@@ -1,77 +1,147 @@
-# AnyAuto
+# AnyAutoDex
 
-[![Download APK](https://img.shields.io/github/v/release/GitMag/AnyAuto?label=download%20APK&logo=android&color=success)](https://github.com/GitMag/AnyAuto/releases/latest)
-[![Support on Ko-fi](https://img.shields.io/badge/support-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/forsblomdev)
+[![Download APK](https://img.shields.io/github/v/release/QBANIN/AnyAutoDex?label=download%20APK&logo=android&color=success)](https://github.com/QBANIN/AnyAutoDex/releases/latest)
 
-<p align="center"><img src="docs/icon.svg" alt="AnyAuto icon" width="128"></p>
+<p align="center"><img src="docs/icon.svg" alt="AnyAutoDex icon" width="128"></p>
 
-AnyAuto puts **ordinary phone apps on the Android Auto screen**: a browser, a video app,
-Settings, or anything else with a launcher icon. You don't change the apps. AnyAuto runs them
-on a car-sized virtual display and draws it onto the car screen. Touch screens work as you'd
-expect, and cars with a rotary knob or a touchpad get a pointer.
+**AnyAutoDex** puts a **full Samsung DeX desktop on the Android Auto screen** — and, like its
+parent project, ordinary phone apps on the car screen too. You don't change the apps: AnyAutoDex
+runs them on a car-sized virtual display (or streams the DeX desktop to the car screen), and
+draws the result where you can see it. Touch works as you'd expect; cars with a rotary knob or a
+touchpad get a pointer.
 
-It uses [Shizuku](https://shizuku.rikka.app/), so you don't need root or a computer in the
-car. No account, no analytics. The only thing it does online is check GitHub for a new version
-when you open it, and you can turn that off.
+AnyAutoDex is a fork of [AnyAuto](https://github.com/GitMag/AnyAuto) (GitMag, GPL-3.0). Same
+foundation: [Shizuku](https://shizuku.rikka.app/), so no root and no computer in the car. No
+account, no analytics; the only thing it does online is check GitHub for a new release when you
+open it, and you can turn that off.
 
-**[Download the APK](https://github.com/GitMag/AnyAuto/releases/latest)** from the latest release.
+**[Download the APK](https://github.com/QBANIN/AnyAutoDex/releases)** from the latest release.
 
-<p align="center"><img src="docs/screenshots/car-video.png" alt="YouTube playing Big Buck Bunny full screen on the Android Auto screen through AnyAuto, with AnyAuto's navigation bar (Back, Apps, Keyboard, Close, Hide) at the left" width="800"></p>
+## What AnyAutoDex adds on top of AnyAuto
 
-<p align="center"><em>YouTube on the Android Auto screen, with AnyAuto's navigation bar at the left.
-Video: <a href="https://peach.blender.org/">Big Buck Bunny</a> © Blender Foundation, CC BY 3.0.</em></p>
+| | AnyAuto (upstream) | AnyAutoDex (this fork) |
+|---|---|---|
+| Display mode | Phone apps on a car-sized virtual display | **Samsung DeX desktop** as an optional display mode, alongside the classic app mode |
+| Starting DeX | — (no DeX support) | **Without a computer:** the Shizuku service runs ScrcpyDex's WFD/Miracast loopback in-process (see [How it works](#how-it-works)) |
+| Input on DeX | — | In progress: touch, knob pointer and the navigation bar on the car screen ([#7](https://github.com/QBANIN/AnyAutoDex/pull/7)) |
+| Build & releases | Author-published APKs | CI-built, keystore-signed APKs from [GitHub Releases](https://github.com/QBANIN/AnyAutoDex/releases); build & verify on every push/PR |
+| Identity | `com.mag.anyauto` | `pl.qbanin.anyautodex` (in progress, [#1](https://github.com/QBANIN/AnyAutoDex/pull/1)) |
 
-<p align="center">
-  <img src="docs/screenshots/phone-home.png" alt="AnyAuto's home screen: Shizuku is running, seven apps chosen for the car, each with a Try button" width="260">
-  &nbsp;
-  <img src="docs/screenshots/phone-picker.png" alt="Choose apps: search at the top, the apps in the car ticked, other apps below" width="260">
-</p>
+Everything else — the virtual display, the navigation bar, the knob pointer, the options — comes
+from AnyAuto and is kept in sync with upstream.
 
-<p align="center">
-  <img src="docs/screenshots/car-app.png" alt="Firefox showing a Wikipedia page on the Android Auto screen, with AnyAuto's navigation bar at the left" width="400">
-  &nbsp;
-  <img src="docs/screenshots/car-dashboard.png" alt="Android Auto's dashboard with the app in AnyAuto's card on the left and the media card on the right" width="400">
-</p>
+## Features
 
-<p align="center"><em>The apps you chose, a browser on the car screen, and AnyAuto on the Android Auto dashboard.</em></p>
+### In the car (shipped, inherited from AnyAuto)
+
+- Any phone app with a launcher icon on a car-sized virtual display: a browser, a video app,
+  Settings, or anything else.
+- Touch screens: taps, drags, flings, pinch.
+- Cars without a touch screen: a pointer ring for the rotary knob (such as BMW's iDrive) or
+  touchpad, plus a **Pointer buttons** fallback for cars where Android Auto hides the pan button.
+- A keyboard on the car screen (or on the phone, if you prefer).
+- Edge-to-edge full screen, including beside the media card in Android Auto's split screen.
+- Portrait-only apps stretched to fill the car screen on Android 15+ (per-app on 15).
+- AnyAutoDex's navigation bar: Back, Apps, Keyboard, Close, Hide.
+
+### Samsung DeX (this fork — current state)
+
+- **DeX activator (shipped):** the Shizuku service starts a DeX session on the phone itself —
+  no computer, no scrcpy. The phone's own Wi-Fi Display stack is looped back to itself, the WFD
+  handshake is completed in-process, and `system_server` creates the DeX display, optionally
+  resized to the requested dimensions.
+- **DeX on the car screen (in progress, [#7](https://github.com/QBANIN/AnyAutoDex/pull/7)):**
+  decode the DeX WFD stream, draw it on the car screen, and forward touch/knob input to it.
+- **DeX mode in the settings (in progress, [#6](https://github.com/QBANIN/AnyAutoDex/pull/6)):**
+  an optional **Samsung DeX** display mode beside the default **Apps** mode, with options
+  (resolution, DPI, auto-start) and a session state indicator. Spec:
+  [docs/ui-dex-mode.md](docs/ui-dex-mode.md).
+
+## Options
+
+Settings live in the ⋮ menu on the phone (a dedicated Settings screen is coming with the DeX
+mode). Current options:
+
+| Option | What it does |
+|---|---|
+| Nav bar side | AnyAutoDex's bar on the left or right of the car screen |
+| Full screen in the car | edge-to-edge; Android Auto's round button floats over the app and hides by itself |
+| Stretch portrait apps | portrait-only apps fill the car screen (Android 15+; on 15 it's set per app, from the app's next start) |
+| Keyboard | opens on the car screen or on the phone |
+| Keep the phone's screen on | for phones where the car display needs the phone awake |
+| Pointer buttons (knob) | for cars where Android Auto never shows the pan button (✥) |
+| Check for updates automatically | check GitHub for a new release when AnyAutoDex is opened |
+
+Planned with the DeX mode ([#6](https://github.com/QBANIN/AnyAutoDex/pull/6), spec in
+[docs/ui-dex-mode.md](docs/ui-dex-mode.md)): a **Display mode** selector (Apps / Samsung DeX),
+DeX **resolution** (default 1280×800), **DPI** (default 240), and **auto-start DeX** when
+Android Auto starts.
+
+## Implementation status
+
+<!-- STATUS:BEGIN — auto-generated by tools/update-status.sh; do not edit between these markers -->
+
+_Last refreshed: 2026-12-01._
+
+**Recently merged**
+
+- #5 ci: sign APK with release keystore (qbanin.keystore) (2026-12-01)
+- #4 feat: DeX activator — WFD/Miracast loopback in the Shizuku service (2026-12-01)
+- #3 CI/CD: build & verify APK on push/PR, release APK on version tags (2026-12-01)
+- #2 docs: UI spec — tryb DeX w ustawieniach (opcjonalny) (2026-12-01)
+
+**In progress**
+
+- #7 feat: DeX on the car screen — WFD stream decoder, touch, nav (PRIV-3) — branch `feat/dex-aamirror`
+- #6 feat: DeX mode in settings (mode selector, session state, options, auto-start) — branch `feat/dex-mode-settings`
+- #1 AnyAutoDex: rename package to pl.qbanin.anyautodex + DeX implementation plan — branch `chore/rename-package-pl-qbanin-anyautodex`
+
+**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch
+portrait apps on Android 15"); this fork is 5 commits ahead.
+
+<!-- STATUS:END -->
 
 ## What you need
 
-- An Android phone with Android 10 or newer.
+- An Android phone with Android 10 or newer. For the DeX mode: a Samsung phone with
+  **Samsung DeX**.
 - **[Shizuku](https://shizuku.rikka.app/)**, installed and running. On Android 11 and newer it
   starts on the phone itself; Android 10 needs a computer after every reboot. On a rooted phone
   with Android 13 or older, start Shizuku with Wireless debugging, not with root. Shizuku forks
   work too, also ones with their own package name such as
   [Shevery](https://github.com/HmnDev-Tech/shevery).
 - **[UnknownAuto](https://github.com/GitMag/UnknownAuto)**. Android Auto only runs car apps
-  installed from Google Play, and UnknownAuto installs AnyAuto so that it counts as one.
+  installed from Google Play, and UnknownAuto installs AnyAutoDex so that it counts as one.
 
 ## Install and set up
 
-1. Download **AnyAuto-&lt;version&gt;.apk** from the
-   [latest release](https://github.com/GitMag/AnyAuto/releases/latest) on the phone.
+1. Download **AnyAutoDex-&lt;version&gt;.apk** from the
+   [latest release](https://github.com/QBANIN/AnyAutoDex/releases/latest) on the phone.
 2. Open UnknownAuto, tap **Load APK or XAPK…**, pick the APK and tap **Install**.
 3. Start Shizuku: follow *Set up Shizuku* in
    [UnknownAuto's README](https://github.com/GitMag/UnknownAuto#set-up-shizuku-once). No
    computer is needed, but Shizuku has to be started again after every reboot.
-4. Open AnyAuto, tap **Allow** on the Shizuku card and choose **Allow all the time**.
+4. Open AnyAutoDex, tap **Allow** on the Shizuku card and choose **Allow all the time**.
 5. Tap **Choose apps** and tick the apps you want in the car.
-6. If AnyAuto isn't in Android Auto's launcher, add it under Android Auto settings →
+6. If AnyAutoDex isn't in Android Auto's launcher, add it under Android Auto settings →
    *Customize launcher*.
 
-AnyAuto's home screen shows a card whenever something still needs doing.
+**Switching between builds:** AnyAutoDex is a separate build from GitMag's AnyAuto — different
+signature, same package name. You can't update one over the other; uninstall the first one.
 
-**Updates:** when you open AnyAuto, it checks GitHub for a new release. The home screen then
-shows *AnyAuto x.y is ready*: tap **Update**, then **Install** in UnknownAuto. To turn this off,
-use ⋮ → **Check for updates automatically**.
+AnyAutoDex's home screen shows a card whenever something still needs doing.
+
+**Updates:** when you open AnyAutoDex, it checks GitHub for a new release. The home screen then
+shows *AnyAutoDex x.y is ready*: tap **Update**, then **Install** in UnknownAuto. To turn this
+off, use ⋮ → **Check for updates automatically**.
 
 ## Use
 
 **On the phone:** **Try** next to an app opens it at car size on the phone, so you can check it
 before a drive. The ⋮ menu has the settings and **Help**.
 
-**In the car:** open AnyAuto and pick an app. AnyAuto's navigation bar runs down the side of the
-car screen:
+**In the car:** open AnyAutoDex and pick an app. AnyAutoDex's navigation bar runs down the side
+of the car screen:
 
 - **Back:** the app's Back.
 - **Apps:** pick another app.
@@ -91,9 +161,6 @@ Android 15 and newer. To have them upright in a column in the middle instead, tu
 counts from the app's next start: if an app that was already open still stands in a column, tap
 **Close** on the car screen and open it again.
 
-Settings in ⋮: the bar on the left or right, full screen, stretching portrait apps, the keyboard
-on the car screen or the phone, keeping the phone's screen on, and pointer buttons for a knob.
-
 ### Cars without a touch screen
 
 With a rotary knob (such as BMW's iDrive) or a touchpad, select Android Auto's pan button
@@ -102,7 +169,7 @@ With a rotary knob (such as BMW's iDrive) or a touchpad, select Android Auto's p
 - **Move:** push the knob, or slide on the touchpad. Quick pushes the same way go further.
 - **Click:** press the knob. For the next click, press the pan button again.
 - **Scroll:** push past the top or bottom edge.
-- **AnyAuto's bar:** push the ring into the bar and it lands on a button; up and down go from
+- **AnyAutoDex's bar:** push the ring into the bar and it lands on a button; up and down go from
   button to button.
 - **Back:** the car's Back button. Android Auto's buttons at the top also get **Apps**.
 
@@ -110,65 +177,73 @@ After 10 seconds without the knob, the ring goes away. Pressing the pan button t
 nothing; press it again to get the ring back.
 
 **No pan button?** Some wireless adapters tell Android Auto that the car has a touch screen, so
-✥ never shows. Turn on ⋮ → **Pointer buttons (knob)** in AnyAuto. Android Auto's buttons at
+✥ never shows. Turn on ⋮ → **Pointer buttons (knob)** in AnyAutoDex. Android Auto's buttons at
 the top then get **Pointer** (✥); push the knob up to reach them. Press Pointer, and they
 become **Tap**, **Done** and four arrows: turn the knob to an arrow and press to move the ring
 (quick presses go further), then press **Tap** to click there. An arrow at the edge scrolls, and
-the ring goes into AnyAuto's bar like above. **Done** brings the usual buttons back. After
+the ring goes into AnyAutoDex's bar like above. **Done** brings the usual buttons back. After
 10 seconds without the knob, Android Auto puts the focus back on **Tap**.
 
 ## Good to know
 
 - **The phone's screen:** on many phones the car screen runs on its own, and you can use the
   phone as usual. On some (Android 17 on a Pixel, for example) the car screen would sleep with
-  the phone, so AnyAuto keeps the phone awake with its screen off. That's on purpose, and the
-  phone goes back to normal when you leave AnyAuto. To use the phone meanwhile, turn on
+  the phone, so AnyAutoDex keeps the phone awake with its screen off. That's on purpose, and the
+  phone goes back to normal when you leave AnyAutoDex. To use the phone meanwhile, turn on
   ⋮ → **Keep the phone's screen on**.
 - **Apps on the car screen skip the phone's lock,** like Android Auto's own apps.
 - **Some apps show black:** apps that protect their windows, such as banking apps, Netflix and
   other DRM video, and Chrome incognito tabs. YouTube works.
-- **Portrait-only apps** show upright in a column in the middle on Android 14 and older. Android
-  15 and newer stretch them to fill the car screen (⋮ → **Stretch portrait apps**). On Android 15
-  AnyAuto does it with Android's own per-app compatibility option, which only affects screens that
-  ignore an app's orientation, such as the car screen; turning the setting off takes it off again.
-- **AnyAuto is listed as a navigation app** because only those get the whole car screen. It
+- **AnyAutoDex is listed as a navigation app** because only those get the whole car screen. It
   never starts navigation, so Google Maps keeps your directions.
-- **GrapheneOS and some custom ROMs can't list AnyAuto.** Android Auto accepts a car app only
-  when the install was started by Google's package installer (`com.google.android.packageinstaller`).
-  These ROMs ship the AOSP installer (`com.android.packageinstaller`) instead, so the Google Play
-  mark is ignored and *Unknown sources* doesn't cover this kind of app — AnyAuto never appears,
-  and UnknownAuto can't fix it. Without root the only ways in are to put your own build on a
-  Google Play internal-testing track, or to use a developer head unit (such as AAWireless's
-  developer mode).
+- **GrapheneOS and some custom ROMs can't list AnyAutoDex.** Android Auto accepts a car app only
+  when the install was started by Google's package installer
+  (`com.google.android.packageinstaller`). These ROMs ship the AOSP installer
+  (`com.android.packageinstaller`) instead, so the Google Play mark is ignored and
+  *Unknown sources* doesn't cover this kind of app — AnyAutoDex never appears, and UnknownAuto
+  can't fix it. Without root the only ways in are to put your own build on a Google Play
+  internal testing track, or to use a developer head unit (such as AAWireless's developer mode).
 
-**Drive safely.** AnyAuto doesn't lock anything while the car is moving. Use video and other
+**Drive safely.** AnyAutoDex doesn't lock anything while the car is moving. Use video and other
 distracting apps only when the car is parked, and follow the traffic laws where you drive.
 
 ## How it works
 
 ```
-Android Auto (car screen)                AnyAuto app process              Shizuku process (shell user)
+Android Auto (car screen)                AnyAutoDex app process              Shizuku process (shell user)
  NavigationTemplate surface ──Surface──▶ MirrorScreen ─▶ Mirror ──AIDL──▶ DisplayService
  taps, drags, flings, pinches, knob ───▶ Touch / pointer → MotionEvents ─▶ inject into the display
-                                                                          VirtualDisplay (trusted, public,
-                                                                          always unlocked, own focus)
-                                                                          └─ any app, started on it
+                                                                                VirtualDisplay (trusted, public,
+                                                                                always unlocked, own focus)
+                                                                                └─ any app, started on it
  Compositor (GL): the display's frames → the visible part of the car surface
 ```
 
-- **Shizuku** gives AnyAuto's `DisplayService` the shell user's rights, which it needs to make a
-  *trusted* virtual display that other apps can start on, and to inject input into it (like
+- **Shizuku** gives AnyAutoDex's `DisplayService` the shell user's rights, which it needs to make
+  a *trusted* virtual display that other apps can start on, and to inject input into it (like
   scrcpy's `--new-display`).
 - **No video encoding:** the display draws straight into Android Auto's surface, through OpenGL,
   into the part of the car screen you can see.
 - **Input:** Android Auto gives a navigation app gestures, not raw touches (a tap point, scroll
-  distances, flings and pinch steps), and AnyAuto turns them back into touches. A knob or
-  touchpad only reaches the app in Android Auto's pan mode, so AnyAuto draws its own pointer
+  distances, flings and pinch steps), and AnyAutoDex turns them back into touches. A knob or
+  touchpad only reaches the app in Android Auto's pan mode, so AnyAutoDex draws its own pointer
   there.
 - **Keyboard:** the display's keyboard policy is *local*, so the keyboard opens on the car
   screen.
-- **The phone's screen:** where the virtual display shares the phone's display group, AnyAuto
+- **The phone's screen:** where the virtual display shares the phone's display group, AnyAutoDex
   keeps the phone awake and powers off only the phone's own panel.
+
+### DeX mode (this fork)
+
+`src/com/mag/anyauto/Dex.java` ports ScrcpyDex's `DexActivator` and `DisplayWatch` into the
+Shizuku shell process, where the hidden Samsung APIs are ours. The phone's own Wi-Fi Display
+(Miracast) stack is pointed at itself: a hidden Samsung method on the display service,
+`connectWifiDisplayWithConfig`, starts the system's RemoteDisplay, which listens on
+127.0.0.1:7236. The activator then completes the WFD RTSP handshake (OPTIONS, GET_PARAMETER
+advertising the HIDC input capabilities, SETUP, PLAY), so `system_server` believes a wireless
+DeX sink is connected and makes a DeX display. A display listener catches the display id as it
+appears; if a size was requested, the display is resized to it. No scrcpy, no computer — all
+Samsung- and hidden-API access is by reflection, so the code compiles against the plain SDK.
 
 ## Build
 
@@ -183,20 +258,24 @@ The first build downloads the libraries into `libs/` and creates a signing key i
 you build yourself has your own key, so it can't update the release APK: uninstall that first.
 The desktop head unit doesn't need UnknownAuto; a plain `adb install` is enough there.
 
+**CI:** [`.github/workflows/build.yml`](.github/workflows/build.yml) builds and verifies the APK
+on every push and pull request, signs it with the release keystore from the repo secrets
+(`qbanin.keystore`), and publishes a release APK when a `v*` tag is pushed.
+
 `src/com/mag/anyauto/` holds the phone app and the Shizuku service, `src/com/mag/anyauto/car/`
 the Android Auto side. Logs: `adb logcat -s AnyAuto AnyAuto.shell AnyAuto.car`.
 
 ## Support
 
-AnyAuto is free and stays free. If it got your apps into the car and you'd like to say
-thanks, you can [buy me a coffee on Ko‑fi](https://ko-fi.com/forsblomdev).
+AnyAutoDex is a fork: if the original project got your apps into the car and you'd like to say
+thanks, support [GitMag on Ko‑fi](https://ko-fi.com/forsblomdev). AnyAutoDex stays free too.
 
 ## License
 
-Copyright (C) 2026 GitMag
+Copyright (C) 2026 GitMag (AnyAuto); AnyAutoDex modifications: QBANIN (2026)
 
-AnyAuto is free software: you can use, study, share and change it under the terms of the
-[GNU General Public License, version 3](LICENSE). If you distribute AnyAuto or a modified
+AnyAutoDex is free software: you can use, study, share and change it under the terms of the
+[GNU General Public License, version 3](LICENSE). If you distribute AnyAutoDex or a modified
 version of it, you must make its source code available under the same license.
 
 The libraries built into the APK keep their own licenses: AndroidX and the Car App Library
