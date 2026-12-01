@@ -11,8 +11,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -107,6 +109,23 @@ public final class MainActivity extends Activity implements Shell.Listener {
             return insets;
         });
         setContentView(root);
+    }
+
+    /**
+     * A Bluetooth (or other hardware) keyboard: the keys go to the car's display, not to this
+     * screen — BtInputBridge decides, and only when a display is there to type into.
+     */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (BtInputBridge.key(e, this)) return true;
+        return super.dispatchKeyEvent(e);
+    }
+
+    /** A Bluetooth (or other hardware) mouse: the pointer goes to the car's display. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent e) {
+        if (BtInputBridge.mouse(e, this)) return true;
+        return super.dispatchTouchEvent(e);
     }
 
     @Override
