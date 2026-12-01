@@ -83,7 +83,7 @@ public final class DexSession {
             case OFF:
                 return "DeX off";
             case STARTING:
-                return "Starting DeX…";
+                return "Starting DeX… may take ~30 s";
             case ACTIVE:
                 return "DeX running";
             default:
