@@ -73,6 +73,7 @@ public final class BtInputBridge {
         if ((e.getSource() & InputDevice.SOURCE_MOUSE) == 0) return false;
         IDisplayService s = Shell.service();
         if (s == null || !haveSize(s)) return false;
+        askPermission(a);
         remember(e.getDevice());
         float pw = a.getResources().getDisplayMetrics().widthPixels;
         float ph = a.getResources().getDisplayMetrics().heightPixels;
@@ -94,8 +95,9 @@ public final class BtInputBridge {
         } catch (RemoteException ex) {
             Shell.lost(s);
             sizeW = sizeH = 0;
-            m.recycle();
             return false;
+        } finally {
+            m.recycle();
         }
     }
 
@@ -111,17 +113,16 @@ public final class BtInputBridge {
     /** The input target's size from the service, cached; true when there is a display to send to. */
     private static boolean haveSize(IDisplayService s) {
         long now = SystemClock.uptimeMillis();
-        if (sizeW > 0 && now - sizeAt < SIZE_TTL_MS) return true;
+        if (now - sizeAt < SIZE_TTL_MS) return sizeW > 0; // a "no display" answer is cached too
         try {
             int[] sz = s.inputSize();
             sizeW = sz[0];
             sizeH = sz[1];
-            sizeAt = now;
         } catch (RemoteException ex) {
             Shell.lost(s);
             sizeW = sizeH = 0;
-            return false;
         }
+        sizeAt = now;
         return sizeW > 0 && sizeH > 0;
     }
 
