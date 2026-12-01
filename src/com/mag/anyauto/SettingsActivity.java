@@ -4,12 +4,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -42,6 +44,15 @@ public final class SettingsActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.addView(content);
         setContentView(scroll);
+        // Edge-to-edge (Android 15+): the content is drawn under the status bar and the title
+        // bar; keep the first section clear of the top inset, like MainActivity does.
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = Build.VERSION.SDK_INT >= 30
+                    ? insets.getInsets(WindowInsets.Type.systemBars()).top
+                    : insets.getSystemWindowInsetTop();
+            content.setPadding(dp(16), dp(8) + top, dp(16), dp(32));
+            return insets;
+        });
         refresh();
     }
 
