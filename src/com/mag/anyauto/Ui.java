@@ -57,6 +57,16 @@ final class Ui {
                 : sys(c, android.R.color.system_neutral1_50, 0xFFEEF0F6);
     }
 
+    static int errorContainer(Context c) {
+        return night(c) ? sys(c, android.R.color.system_error_container_dark, 0xFF601410)
+                : sys(c, android.R.color.system_error_container_light, 0xFFF9DEDC);
+    }
+
+    static int onErrorContainer(Context c) {
+        return night(c) ? sys(c, android.R.color.system_on_error_container_dark, 0xFFFFB4AB)
+                : sys(c, android.R.color.system_on_error_container_light, 0xFFBA1A1A);
+    }
+
     static int outline(Context c) {
         return night(c) ? sys(c, android.R.color.system_neutral2_700, 0xFF44474F)
                 : sys(c, android.R.color.system_neutral2_200, 0xFFC5C6CC);

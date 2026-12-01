@@ -12,6 +12,7 @@ import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
 import com.mag.anyauto.Apps;
+import com.mag.anyauto.DexSession;
 import com.mag.anyauto.Mirror;
 import com.mag.anyauto.Prefs;
 import com.mag.anyauto.Shell;
@@ -23,12 +24,18 @@ import com.mag.anyauto.Shell;
 public final class AnySession extends Session {
     private Mirror mirror;
     private MirrorScreen screen;
+    private boolean dexAutoStarted; // this car session started the DeX session: end it with the car
 
     @NonNull
     @Override
     public Screen onCreateScreen(@NonNull Intent intent) {
         CarContext c = getCarContext();
         Shell.init(c);
+        // DeX mode + "Start DeX with Android Auto": the session starts with the car session
+        if (Prefs.displayModeIsDex(c) && Prefs.dexAutoStart(c)) {
+            DexSession.get().start(c);
+            dexAutoStarted = true;
+        }
         mirror = new Mirror(c, () -> {
             if (screen != null) screen.invalidate();
         }, true);
@@ -37,6 +44,7 @@ public final class AnySession extends Session {
             @Override
             public void onDestroy(@NonNull LifecycleOwner owner) {
                 mirror.release();
+                if (dexAutoStarted) DexSession.get().stop();
             }
         });
         ComponentName last = Prefs.last(c);

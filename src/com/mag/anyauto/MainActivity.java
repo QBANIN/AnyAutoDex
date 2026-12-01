@@ -37,8 +37,7 @@ import java.util.List;
 public final class MainActivity extends Activity implements Shell.Listener {
     static final String UNKNOWNAUTO = "com.mag.unknownauto";
     static final String UNKNOWNAUTO_RELEASES = "https://github.com/GitMag/UnknownAuto/releases/latest";
-    private static final int MENU_HELP = 1, MENU_INSTALL = 2, MENU_KEYBOARD = 3, MENU_FULL = 4, MENU_PHONE_ON = 5,
-            MENU_AUTO_UPDATE = 6, MENU_CHECK_UPDATE = 7, MENU_NAV_SIDE = 8, MENU_POINTER = 9, MENU_STRETCH = 10;
+    private static final int MENU_SETTINGS = 1;
 
     private LinearLayout cards;
     private TextView section, sectionCount;
@@ -116,6 +115,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
         Shell.addListener(this);
         Mirror.addCarListener(carChanged);
         Shell.connect();
+        DexSession.get().addListener(this::refresh);
+        DexSession.get().sync();
         new Thread(() -> {
             List<Apps.App> apps = Apps.chosen(this);
             runOnUiThread(() -> {
@@ -132,6 +133,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     protected void onPause() {
         Shell.removeListener(this);
         Mirror.removeCarListener(carChanged);
+        DexSession.get().removeListener(this::refresh);
         super.onPause();
     }
 
@@ -142,123 +144,15 @@ public final class MainActivity extends Activity implements Shell.Listener {
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        menu.add(0, MENU_FULL, 0, "Full screen in the car").setCheckable(true)
-                .setChecked(Prefs.fullScreen(this));
-        // Android 15+ only (Stretch): older Android keeps such apps upright
-        if (Stretch.available()) {
-            menu.add(0, MENU_STRETCH, 0, "Stretch portrait apps").setCheckable(true)
-                    .setChecked(Prefs.stretchPortrait(this));
-        }
-        menu.add(0, MENU_PHONE_ON, 1, "Keep the phone's screen on").setCheckable(true)
-                .setChecked(Prefs.keepPhoneOn(this));
-        menu.add(0, MENU_KEYBOARD, 2, "Keyboard");
-        menu.add(0, MENU_NAV_SIDE, 3, "Navigation bar side");
-        menu.add(0, MENU_POINTER, 3, "Pointer buttons (knob)").setCheckable(true)
-                .setChecked(Prefs.pointerButtons(this));
-        menu.add(0, MENU_AUTO_UPDATE, 4, "Check for updates automatically").setCheckable(true)
-                .setChecked(Prefs.autoUpdate(this));
-        menu.add(0, MENU_CHECK_UPDATE, 5, "Check for updates now");
-        menu.add(0, MENU_HELP, 6, "Help");
-        menu.add(0, MENU_INSTALL, 7, "Install for the car");
+        // the settings moved to the Settings screen (docs/ui-dex-mode.md §2)
+        menu.add(0, MENU_SETTINGS, 0, "Settings");
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == MENU_FULL) {
-            boolean on = !item.isChecked();
-            item.setChecked(on);
-            Prefs.setFullScreen(this, on);
-            Mirror.settingsChanged();
-            return true;
-        }
-        if (item.getItemId() == MENU_STRETCH) {
-            boolean on = !item.isChecked();
-            item.setChecked(on);
-            Prefs.setStretchPortrait(this, on);
-            Mirror.settingsChanged();
-            Stretch.syncLater(this);
-            return true;
-        }
-        if (item.getItemId() == MENU_PHONE_ON) {
-            boolean on = !item.isChecked();
-            item.setChecked(on);
-            Prefs.setKeepPhoneOn(this, on);
-            Mirror.settingsChanged();
-            return true;
-        }
-        if (item.getItemId() == MENU_POINTER) {
-            boolean on = !item.isChecked();
-            item.setChecked(on);
-            Prefs.setPointerButtons(this, on);
-            Mirror.settingsChanged();
-            if (on) {
-                new AlertDialog.Builder(this)
-                        .setTitle("Pointer buttons")
-                        .setMessage("For cars with a knob where Android Auto shows no pan button (✥). "
-                                + "Android Auto's buttons on the car screen get Pointer: press it, then use the arrows "
-                                + "to move the ring and Tap to click there. Done brings the usual buttons back.")
-                        .setPositiveButton("OK", null)
-                        .show();
-            }
-            return true;
-        }
-        if (item.getItemId() == MENU_AUTO_UPDATE) {
-            boolean on = !item.isChecked();
-            item.setChecked(on);
-            Prefs.setAutoUpdate(this, on);
-            return true;
-        }
-        if (item.getItemId() == MENU_CHECK_UPDATE) {
-            android.widget.Toast.makeText(this, "Checking for updates…", android.widget.Toast.LENGTH_SHORT).show();
-            Updater.check(this, true, r -> {
-                String m = r.error != null ? "Couldn't check for updates: " + r.error
-                        : r.version != null ? "AnyAuto " + r.version + " is ready to install"
-                        : "AnyAuto is up to date";
-                android.widget.Toast.makeText(this, m, android.widget.Toast.LENGTH_LONG).show();
-                refresh();
-            });
-            return true;
-        }
-        if (item.getItemId() == MENU_KEYBOARD) {
-            String[] choices = {"On the car screen", "On the phone (its screen then stays on)"};
-            new AlertDialog.Builder(this)
-                    .setTitle("Where the keyboard opens")
-                    .setSingleChoiceItems(choices, Prefs.keyboardOnCar(this) ? 0 : 1, (d, which) -> {
-                        Prefs.setKeyboardOnCar(this, which == 0);
-                        Mirror.settingsChanged();
-                        d.dismiss();
-                    })
-                    .setNegativeButton("Close", null)
-                    .show();
-            return true;
-        }
-        if (item.getItemId() == MENU_NAV_SIDE) {
-            String[] choices = {"Left", "Right"};
-            new AlertDialog.Builder(this)
-                    .setTitle("Navigation bar on the car screen")
-                    .setSingleChoiceItems(choices, Prefs.navRight(this) ? 1 : 0, (d, which) -> {
-                        Prefs.setNavRight(this, which == 1);
-                        Mirror.settingsChanged();
-                        d.dismiss();
-                    })
-                    .setNegativeButton("Close", null)
-                    .show();
-            return true;
-        }
-        if (item.getItemId() == MENU_HELP) {
-            startActivity(new Intent(this, HelpActivity.class));
-            return true;
-        }
-        if (item.getItemId() == MENU_INSTALL) {
-            new AlertDialog.Builder(this)
-                    .setTitle(installedForCar(this) ? "Installed for the car" : "Not installed for the car")
-                    .setMessage(installedForCar(this)
-                            ? "AnyAuto was installed in a way Android Auto accepts. After an update, install it with UnknownAuto again."
-                            : INSTALL_BODY)
-                    .setPositiveButton(unknownAutoLabel(this), (d, w) -> openUnknownAuto(this))
-                    .setNegativeButton("Close", null)
-                    .show();
+        if (item.getItemId() == MENU_SETTINGS) {
+            startActivity(new Intent(this, SettingsActivity.class));
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -316,6 +210,35 @@ public final class MainActivity extends Activity implements Shell.Listener {
                         shizuku + " asks once. Choose Allow all the time.",
                         Ui.filled(this, "Allow"), v -> Shell.requestPermission()));
                 break;
+        }
+
+        // DeX mode: the home card only while the session needs attention (spec §5)
+        int dexReason = DexSession.get().attentionReason(this);
+        if (dexReason != 0) {
+            String action = DexSession.actionLabel(DexSession.ERROR, dexReason);
+            Button dbtn = null;
+            View.OnClickListener dact = null;
+            if ("Open Shizuku".equals(action)) {
+                dbtn = Ui.filled(this, "Open " + shizuku);
+                dact = v -> openShizuku();
+            } else if ("Allow AnyAuto in Shizuku".equals(action)) {
+                dbtn = Ui.filled(this, "Allow");
+                dact = v -> Shell.requestPermission();
+            } else if ("Retry".equals(action)) {
+                dbtn = Ui.filled(this, "Retry");
+                dact = v -> DexSession.get().start(this);
+            }
+            String body;
+            if (dexReason == DexSession.ERR_DEX_UNSUPPORTED) {
+                // variant B (spec §5): no button, the hint says where the switch is
+                body = "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)";
+            } else if (DexSession.get().state() == DexSession.ERROR) {
+                body = "";
+            } else {
+                body = "DeX mode is on; fix Shizuku to use it.";
+            }
+            cards.addView(card(R.drawable.ic_phone_alert, DexSession.label(DexSession.ERROR, dexReason),
+                    body, dbtn, dact));
         }
         String update = Updater.readyVersion(this);
         if (update != null) {

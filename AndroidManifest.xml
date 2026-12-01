@@ -74,6 +74,11 @@
             android:name=".HelpActivity"
             android:exported="false" />
 
+        <!-- Settings: display mode (apps / DeX), the DeX session and options, in-car toggles, updates -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false" />
+
         <!-- the car screen simulated on the phone: same display, launch and gesture path as the car -->
         <activity
             android:name=".PreviewActivity"
