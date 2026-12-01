@@ -27,10 +27,30 @@ jobs:
           yes | "$SDKMGR" --licenses > /dev/null
           "$SDKMGR" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Restore release keystore (needs QBANIN_KEYSTORE_B64 + QBANIN_KEYSTORE_PASS)
+        env:
+          KEYSTORE_B64: ${{ secrets.QBANIN_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.QBANIN_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            mkdir -p keys
+            echo "$KEYSTORE_B64" | base64 -d > keys/qbanin.keystore
+            echo "KEYSTORE_FILE=keys/qbanin.keystore" >> "$GITHUB_ENV"
+            echo "Signing with the release keystore (alias: ${KEY_ALIAS:-anyauto})"
+          else
+            echo "Release keystore secrets not complete; using build.sh generated key"
+          fi
+
       - name: Build APK
+        env:
+          KEYSTORE_PASS: ${{ secrets.QBANIN_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.QBANIN_KEY_ALIAS }}
         run: ./build.sh
 
       - name: Verify manifest and signing
+        env:
+          KEYSTORE_PASS: ${{ secrets.QBANIN_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.QBANIN_KEY_ALIAS }}
         run: ./build.sh verify
 
       - name: Upload APK artifact
