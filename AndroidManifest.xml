@@ -24,6 +24,8 @@
         <package android:name="moe.shizuku.privileged.api" />
         <!-- "Open UnknownAuto" when it is installed (install-for-the-car guidance) -->
         <package android:name="com.mag.unknownauto" />
+        <!-- "Enable DeX" (the DeX session's error card) opens Samsung's settings when it's there -->
+        <package android:name="com.sec.android.app.settings" />
     </queries>
 
     <application
@@ -72,6 +74,11 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".HelpActivity"
+            android:exported="false" />
+
+        <!-- Settings: display mode (apps / DeX), the DeX session and options, in-car toggles, updates -->
+        <activity
+            android:name=".SettingsActivity"
             android:exported="false" />
 
         <!-- the car screen simulated on the phone: same display, launch and gesture path as the car -->

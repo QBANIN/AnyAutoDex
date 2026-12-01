@@ -246,4 +246,55 @@ public final class Prefs {
     static void setUpdateVersion(Context c, String v) {
         p(c).edit().putString(UPDATE_VERSION, v).apply();
     }
+
+    // ---- DeX mode (spec: docs/ui-dex-mode.md) ----
+
+    private static final String DISPLAY_MODE = "display_mode";
+    private static final String DEX_W = "dex_w";
+    private static final String DEX_H = "dex_h";
+    private static final String DEX_DPI = "dex_dpi";
+    private static final String DEX_AUTO_START = "dex_auto_start";
+
+    /** "apps" (the current mode, default) or "dex" (Samsung DeX on the car screen). */
+    public static String displayMode(Context c) {
+        return p(c).getString(DISPLAY_MODE, "apps");
+    }
+
+    public static void setDisplayMode(Context c, String mode) {
+        p(c).edit().putString(DISPLAY_MODE, "dex".equals(mode) ? "dex" : "apps").apply();
+    }
+
+    public static boolean displayModeIsDex(Context c) {
+        return "dex".equals(displayMode(c));
+    }
+
+    /** The DeX display size (default 1280 × 800) and dpi (default 240): startDeX(width, height, dpi). */
+    public static int dexW(Context c) {
+        return p(c).getInt(DEX_W, 1280);
+    }
+
+    public static int dexH(Context c) {
+        return p(c).getInt(DEX_H, 800);
+    }
+
+    public static void setDexSize(Context c, int w, int h) {
+        p(c).edit().putInt(DEX_W, w).putInt(DEX_H, h).apply();
+    }
+
+    public static int dexDpi(Context c) {
+        return p(c).getInt(DEX_DPI, 240);
+    }
+
+    public static void setDexDpi(Context c, int dpi) {
+        p(c).edit().putInt(DEX_DPI, dpi).apply();
+    }
+
+    /** "Start DeX with Android Auto" (default off): the session starts when the car session does. */
+    public static boolean dexAutoStart(Context c) {
+        return p(c).getBoolean(DEX_AUTO_START, false);
+    }
+
+    public static void setDexAutoStart(Context c, boolean on) {
+        p(c).edit().putBoolean(DEX_AUTO_START, on).apply();
+    }
 }
