@@ -69,7 +69,7 @@ public final class Dex {
     private int displayId = -1;
     private int rtpVideoPort, rtpAudioPort;
     private Socket rtspSocket;
-    private DatagramSocket videoDrain, audioDrain;
+    private DatagramSocket audioDrain;
     private HandlerThread watchThread;
     private Object listenerProxy;
 
@@ -216,8 +216,6 @@ public final class Dex {
     private void releaseResources() {
         closeQuietly(rtspSocket);
         rtspSocket = null;
-        closeQuietly(videoDrain);
-        videoDrain = null;
         closeQuietly(audioDrain);
         audioDrain = null;
         if (watchThread != null) {

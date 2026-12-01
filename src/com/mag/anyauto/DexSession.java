@@ -25,7 +25,7 @@ public final class DexSession {
 
     // ERROR reasons
     public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
-            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5;
+            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5, ERR_WFD_PORT_BUSY = 6;
 
     private static final long START_TIMEOUT_MS = 20_000;
     private static final DexSession INSTANCE = new DexSession();
@@ -89,6 +89,8 @@ public final class DexSession {
                         return "This phone has no Samsung DeX";
                     case ERR_TIMEOUT:
                         return "DeX didn't start (20 s)";
+                    case ERR_WFD_PORT_BUSY:
+                        return "WFD port busy";
                     default:
                         return "DeX video stream failed";
                 }
@@ -249,6 +251,10 @@ public final class DexSession {
                 poll();
             }
         } catch (Exception e) {
+            if (videoSocket != null) {
+                videoSocket.close();
+                videoSocket = null;
+            }
             set(ERROR, ERR_STREAM_FAILED);
         }
     }
@@ -300,6 +306,7 @@ public final class DexSession {
         if (s.contains("samsung") || s.contains("dex api") || s.contains("one ui")) return ERR_DEX_UNSUPPORTED;
         if (s.contains("shizuku")) return ERR_NO_SHIZUKU;
         if (s.contains("timeout") || s.contains("handshake")) return ERR_TIMEOUT;
+        if (s.contains("port busy")) return ERR_WFD_PORT_BUSY;
         return ERR_STREAM_FAILED;
     }
 }

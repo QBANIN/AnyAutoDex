@@ -573,8 +573,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         float y = vertical ? content.exactCenterY() : clamp(py, content.top, content.bottom - 1);
         float v = dir == DOWN ? -n : dir == UP ? n : 0;
         float h = dir == RIGHT ? n : dir == LEFT ? -n : 0;
+        float sx = touch.scaleX(), sy = touch.scaleY();
         Log.d(TAG, "pointer scroll " + (vertical ? "v " + v : "h " + h));
-        inject(Touch.wheel(x - content.left, y - content.top, v, h));
+        inject(Touch.wheel((x - content.left) * sx, (y - content.top) * sy, v * sy, h * sx));
     }
 
     private static float clamp(float v, float lo, float hi) {
@@ -897,7 +898,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             content.set(r);
             Log.i(TAG, "content " + content.toShortString() + " of " + screenW + "x" + screenH);
             compositor.content(content, dpi);
-            touch.area(content.width(), content.height(), dpi, null);
+            touch.area(content.width(), content.height(), dpi, null, content.width(), content.height());
         }
         if (px >= 0) showPointer(pointerShown); // still inside the app and the bar
         sync();
@@ -1081,7 +1082,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 Log.i(TAG, "opened " + app.flattenToShortString() + " on display " + displayId);
                 compositor.nav(navBar, navSkip, navRight, true);
             }
-            if (launched == null) compositor.nav(navBar, navSkip, navRight, false);
+            if (launched == null && !dexActive) compositor.nav(navBar, navSkip, navRight, false);
             setProblem(null);
         } catch (DeadObjectException e) {
             lost(s);
@@ -1101,7 +1102,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         int dw = Prefs.dexW(context), dh = Prefs.dexH(context); // the display the stream was made for
         if (dexActive) {
             compositor.nav(navBar, navSkip, navRight, true);
-            touch.area(dw, dh, Prefs.dexDpi(context), null);
+            touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
             setProblem(null);
             return;
         }
@@ -1118,7 +1119,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 vdPaused = true;
             }
             dexSurface = compositor.attachInput(dw, dh);
-            dexStream = new DexStream(sock, dexSurface, dw, dh);
+            dexStream = new DexStream(sock, dexSurface, dw, dh, (ok, detail) -> io.post(() -> setProblem(
+                    ok ? null : new Problem("DeX video stream failed", detail))));
             dexStream.start();
             dexActive = true;
             Log.i(TAG, "dex mode: video stream on port " + sock.getLocalPort());
@@ -1130,7 +1132,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             return;
         }
         compositor.nav(navBar, navSkip, navRight, true);
-        touch.area(dw, dh, Prefs.dexDpi(context), null);
+        touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
         setProblem(null);
     }
 

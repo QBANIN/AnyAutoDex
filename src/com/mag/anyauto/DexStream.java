@@ -12,6 +12,7 @@ import java.net.DatagramSocket;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 
 /**
  * Decodes the DeX display's video and feeds it to the compositor's input surface, the way the
@@ -30,8 +31,10 @@ import java.util.ArrayDeque;
  */
 public final class DexStream {
     private static final String TAG = "AnyAuto";
-    // NALs wait here between the packet and the codec's input buffer
-    private static final int MAX_NALS = 8192;
+    // NALs wait here between the packet and the codec's input buffer; limited by bytes, not by
+    // count (one IDR can be hundreds of KB, and the queue must not grow unbounded while the
+    // codec output is full)
+    private static final int MAX_NAL_BYTES = 32 * 1024 * 1024;
 
     private final DatagramSocket sock;
     private final Surface out;
@@ -39,24 +42,33 @@ public final class DexStream {
 
     private Thread thread;
     private final ArrayDeque<byte[]> nals = new ArrayDeque<>();
-    private MediaCodec codec;
+    private int nalBytes; // the queue is limited by bytes, not by count
+    private volatile MediaCodec codec;
     private volatile boolean running;
-    private boolean codecFailed;
-
+    // the last parameter sets seen: a stream that starts mid-way, or a codec retry, needs them
+    private byte[] vps, sps, pps;
+    private boolean hevc;
+    private final CodecState listener;
     // the in-flight FU-A
     private byte[] fu;
     private int fuLen;
+
+    /** Codec state changes; off the stream thread. */
+    interface CodecState {
+        void codec(boolean ok, String detail);
+    }
 
     /**
      * @param sock  a socket already bound to the loopback port the activator will advertise;
      *              its packets are the DeX display's video
      * @param out   where the decoded frames go (the compositor's input surface)
      */
-    public DexStream(DatagramSocket sock, Surface out, int width, int height) {
+    public DexStream(DatagramSocket sock, Surface out, int width, int height, CodecState listener) {
         this.sock = sock;
         this.out = out;
         this.width = width;
         this.height = height;
+        this.listener = listener;
     }
 
     /** Runs until {@link #release()} (the socket close ends the loop). */
@@ -72,6 +84,14 @@ public final class DexStream {
     public void release() {
         running = false;
         sock.close();
+        Thread t = thread;
+        thread = null;
+        if (t != null) {
+            try {
+                t.join(1000); // let it finish the iteration and drop a codec it created under us
+            } catch (InterruptedException ignored) {
+            }
+        }
         MediaCodec c = codec;
         codec = null;
         if (c != null) {
@@ -84,7 +104,6 @@ public final class DexStream {
             } catch (IllegalStateException ignored) {
             }
         }
-        thread = null;
     }
 
     // ------------------------------------------------------------------ the one thread
@@ -154,6 +173,7 @@ public final class DexStream {
                 nals.addFirst(nal);
                 return; // leave the buffer and the NAL for the next pump
             }
+            nalBytes -= nal.length;
             b.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 1);
             b.put(nal, 0, nal.length);
             c.queueInputBuffer(i, 0, nal.length + 4, 0, 0);
@@ -214,31 +234,56 @@ public final class DexStream {
     }
 
     /** A complete NAL unit; the first parameter set picks the codec. */
+    /** A complete NAL unit. Parameter sets are cached; the codec is created — or retried after a
+     *  failure — on the next SPS (with its VPS, for HEVC); the phone re-sends them before keyframes,
+     *  so a stream that started mid-way recovers. */
     private void emit(byte[] nal, int len) {
         if (len == 0) return;
-        if (codec == null && !codecFailed) chooseCodec(nal[0] & 0x1F);
-        if (codec == null) return; // not decodable, or the codec failed
-        if (nals.size() >= MAX_NALS) nals.removeFirst();
-        nals.addLast(nal);
+        int type = nal[0] & 0x1F;
+        byte[] n = Arrays.copyOf(nal, len);
+        if (type == 32) {
+            vps = n;
+            hevc = true;
+        } else if (type == 7 || type == 33) {
+            sps = n;
+            if (type == 33) hevc = true;
+        } else if (type == 8 || type == 34) {
+            pps = n;
+            if (type == 34) hevc = true;
+        }
+        boolean param = type == 7 || type == 8 || type == 32 || type == 33 || type == 34;
+        if (codec == null && param && sps != null && (!hevc || vps != null)) chooseCodec();
+        nals.addLast(n);
+        nalBytes += n.length;
+        while (nalBytes > MAX_NAL_BYTES && !nals.isEmpty()) nalBytes -= nals.removeFirst().length;
     }
 
-    /** AVC: SPS (7), PPS (8), IDR (5); HEVC: VPS (32), SPS (33), PPS (34), IRAP (19-21). */
-    private void chooseCodec(int type) {
-        String mime = null;
-        if (type == 7 || type == 8 || type == 5) mime = "video/avc";
-        else if (type == 32 || type == 33 || type == 34 || (type >= 19 && type <= 21)) mime = "video/hevc";
-        if (mime == null) return;
+    /** Creates (or re-tries) the codec from the parameter sets seen so far. */
+    private void chooseCodec() {
+        String mime = hevc ? "video/hevc" : "video/avc";
         try {
             MediaFormat fmt = MediaFormat.createVideoFormat(mime, width, height);
+            if (hevc) {
+                fmt.setByteBuffer("csd-0", ByteBuffer.wrap(vps));
+                fmt.setByteBuffer("csd-1", ByteBuffer.wrap(sps));
+                if (pps != null) fmt.setByteBuffer("csd-2", ByteBuffer.wrap(pps));
+            } else {
+                fmt.setByteBuffer("csd-0", ByteBuffer.wrap(sps));
+                if (pps != null) fmt.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
+            }
             MediaCodec c = MediaCodec.createDecoderByType(mime);
             c.configure(fmt, out, null, 0);
             c.start();
+            if (!running) {
+                c.release(); // released under us: don't publish it
+                return;
+            }
             codec = c;
             Log.i(TAG, "dex stream: decoding " + mime + " " + width + "x" + height);
+            if (listener != null) listener.codec(true, null);
         } catch (Exception e) {
             Log.e(TAG, "dex stream: cannot decode: " + e, e);
-            codecFailed = true;
-            running = false;
+            if (listener != null) listener.codec(false, String.valueOf(e));
         }
     }
 }
