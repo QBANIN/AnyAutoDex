@@ -69,7 +69,7 @@ public final class Dex {
     private int displayId = -1;
     private int rtpVideoPort, rtpAudioPort;
     private Socket rtspSocket;
-    private DatagramSocket videoDrain, audioDrain;
+    private DatagramSocket audioDrain;
     private HandlerThread watchThread;
     private Object listenerProxy;
 
@@ -92,11 +92,13 @@ public final class Dex {
     }
 
     /**
-     * Creates the DeX display and returns its display id. Throws with a readable reason on
-     * failure: not a samsung device, android too old, no dex api, one ui too old, rtsp port
-     * busy, the system did not open the rtsp port, handshake timeout, display not found.
+     * Creates the DeX display and returns its display id. The phone's WFD client will stream the
+     * display's video (H.264 over RTP) to the loopback port the caller bound; the caller's
+     * decoder consumes it. Throws with a readable reason on failure: not a samsung device,
+     * android too old, no dex api, one ui too old, rtsp port busy, the system did not open the
+     * rtsp port, handshake timeout, display not found.
      */
-    public synchronized int start(int width, int height, int dpi) throws Exception {
+    public synchronized int start(int width, int height, int dpi, int videoPort) throws Exception {
         if (state.equals(ACTIVE)) return displayId;
         if (state.equals(STARTING)) throw new IllegalStateException("dex is already starting");
         verifyDevice();
@@ -108,9 +110,8 @@ public final class Dex {
         try {
             releaseResources(); // leftovers from an earlier attempt, if any
             waitPortFree(RTSP_PORT, 5000);
-            rtpVideoPort = allocatePort();
+            rtpVideoPort = videoPort; // the app's decoder owns the socket
             rtpAudioPort = allocatePort();
-            videoDrain = startDrain(rtpVideoPort);
             audioDrain = startDrain(rtpAudioPort);
             startWatching();
             connectWifiDisplayWithConfig.invoke(idm, buildConfig(), buildCallback());
@@ -215,8 +216,6 @@ public final class Dex {
     private void releaseResources() {
         closeQuietly(rtspSocket);
         rtspSocket = null;
-        closeQuietly(videoDrain);
-        videoDrain = null;
         closeQuietly(audioDrain);
         audioDrain = null;
         if (watchThread != null) {

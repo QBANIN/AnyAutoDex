@@ -44,6 +44,7 @@ public final class Touch {
     private final Sink sink;
     private int width = 1, height = 1;
     private float slop = 10, cx, cy; // slop in px; centre of the visible area
+    private float sx = 1f, sy = 1f; // input space (the car's content rect) -> display space
     private int mode = IDLE;
     private int gen; // gesture number, so stale fling steps stop
     private long downTime;
@@ -67,11 +68,13 @@ public final class Touch {
     }
 
     /** Display size and dpi, and the part of it the car does not cover with its own buttons. */
-    void area(int w, int hgt, int dpi, Rect visible) {
+    void area(int w, int hgt, int dpi, Rect visible, int srcW, int srcH) {
         h.post(() -> {
             endNow();
             width = Math.max(1, w);
             height = Math.max(1, hgt);
+            sx = srcW > 0 ? (float) width / srcW : 1f;
+            sy = srcH > 0 ? (float) height / srcH : 1f;
             slop = 10f * dpi / 160f; // a bit over ViewConfiguration's 8 dp touch slop
             Rect r = visible != null && !visible.isEmpty() ? visible : new Rect(0, 0, width, height);
             cx = clampX(r.exactCenterX());
@@ -82,8 +85,8 @@ public final class Touch {
     public void click(float px, float py) {
         h.post(() -> {
             endNow();
-            x = clampX(px);
-            y = clampY(py);
+            x = clampX(px * sx);
+            y = clampY(py * sy);
             begin(TAP);
             h.postDelayed(end, TAP_MS);
         });
@@ -91,18 +94,18 @@ public final class Touch {
 
     public void scroll(float dx, float dy) {
         h.post(() -> {
-            if (mode != DRAG) startDrag(-dx, -dy);
+            if (mode != DRAG) startDrag(-dx * sx, -dy * sy);
             h.removeCallbacks(end);
-            if (moveBy(-dx, -dy)) endNow();
+            if (moveBy(-dx * sx, -dy * sy)) endNow();
             else h.postDelayed(end, DRAG_END_MS);
         });
     }
 
     public void fling(float vx, float vy) {
         h.post(() -> {
-            if (mode != DRAG) startDrag(vx, vy);
+            if (mode != DRAG) startDrag(vx * sx, vy * sy);
             h.removeCallbacks(end);
-            flingStep(gen, vx, vy, 0);
+            flingStep(gen, vx * sx, vy * sy, 0);
         });
     }
 
@@ -111,13 +114,13 @@ public final class Touch {
             if (factor <= 0 || Float.isNaN(factor)) return;
             if (mode != PINCH) {
                 endNow();
-                x = clampX(fx);
-                y = clampY(fy);
+                x = clampX(fx * sx);
+                y = clampY(fy * sy);
                 span = Math.max(slop * 4, Math.min(width, height) / 8f);
                 begin(PINCH);
             }
-            x = clampX(fx);
-            y = clampY(fy);
+            x = clampX(fx * sx);
+            y = clampY(fy * sy);
             span = Math.max(slop, Math.min(span * factor, Math.max(width, height) / 2f));
             emit2(MotionEvent.ACTION_MOVE);
             h.removeCallbacks(end);
@@ -142,6 +145,14 @@ public final class Touch {
         long now = SystemClock.uptimeMillis();
         return MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, pp, pc, 0, 0, 1f, 1f, 0, 0,
                 InputDevice.SOURCE_MOUSE, 0);
+    }
+    /** The input -> display scale factors; the wheel builds its event in the car's space, so it scales too. */
+    public float scaleX() {
+        return sx;
+    }
+
+    public float scaleY() {
+        return sy;
     }
 
     /** Lifts any finger now (e.g. when the surface goes away). */

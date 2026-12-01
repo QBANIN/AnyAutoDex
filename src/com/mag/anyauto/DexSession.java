@@ -5,6 +5,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -23,7 +25,7 @@ public final class DexSession {
 
     // ERROR reasons
     public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
-            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5;
+            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5, ERR_WFD_PORT_BUSY = 6;
 
     private static final long START_TIMEOUT_MS = 20_000;
     private static final DexSession INSTANCE = new DexSession();
@@ -40,6 +42,8 @@ public final class DexSession {
     private int errorReason;
     private long startedAt; // 0 = not started from this process: no timeout of its own
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
+    // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
+    private DatagramSocket videoSocket;
 
     private DexSession() {
         // Shizuku died mid-session: the session is gone, even if the service can't be reached
@@ -85,6 +89,8 @@ public final class DexSession {
                         return "This phone has no Samsung DeX";
                     case ERR_TIMEOUT:
                         return "DeX didn't start (20 s)";
+                    case ERR_WFD_PORT_BUSY:
+                        return "WFD port busy";
                     default:
                         return "DeX video stream failed";
                 }
@@ -177,6 +183,10 @@ public final class DexSession {
             } catch (Exception ignored) {
             }
         }
+        if (videoSocket != null) {
+            videoSocket.close();
+            videoSocket = null;
+        }
     }
 
     /**
@@ -227,8 +237,13 @@ public final class DexSession {
             return;
         }
         try {
-            int id = s.startDeX(Prefs.dexW(c), Prefs.dexH(c), Prefs.dexDpi(c));
+            if (videoSocket != null) videoSocket.close();
+            videoSocket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+            videoSocket.setReceiveBufferSize(1 << 20);
+            int id = s.startDeX(Prefs.dexW(c), Prefs.dexH(c), Prefs.dexDpi(c), videoSocket.getLocalPort());
             if (id < 0) {
+                videoSocket.close();
+                videoSocket = null;
                 set(ERROR, mapError(s.lastError()));
             } else {
                 startedAt = System.currentTimeMillis();
@@ -236,10 +251,27 @@ public final class DexSession {
                 poll();
             }
         } catch (Exception e) {
+            if (videoSocket != null) {
+                videoSocket.close();
+                videoSocket = null;
+            }
             set(ERROR, ERR_STREAM_FAILED);
         }
     }
 
+    /** The socket the DeX display's video flows to; the car's decoder takes it once (or null). */
+    public synchronized DatagramSocket takeVideoSocket() {
+        DatagramSocket s = videoSocket;
+        videoSocket = null;
+        return s;
+    }
+    /** The car closed its screen but the session is still on: keep the socket for the next
+     *  takeVideoSocket, so re-opening the card resumes the same stream. */
+    public synchronized void putBackVideoSocket(DatagramSocket s) {
+        if (s == null) return;
+        if (videoSocket != null) videoSocket.close();
+        videoSocket = s;
+    }
     /**
      * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
      * can't see the "starting" state to time it out, and "Starting DeX…" would hang forever.
@@ -281,6 +313,7 @@ public final class DexSession {
         if (s.contains("samsung") || s.contains("dex api") || s.contains("one ui")) return ERR_DEX_UNSUPPORTED;
         if (s.contains("shizuku")) return ERR_NO_SHIZUKU;
         if (s.contains("timeout") || s.contains("handshake")) return ERR_TIMEOUT;
+        if (s.contains("port busy")) return ERR_WFD_PORT_BUSY;
         return ERR_STREAM_FAILED;
     }
 }

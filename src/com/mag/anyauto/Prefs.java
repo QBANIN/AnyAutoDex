@@ -174,6 +174,7 @@ public final class Prefs {
         p(c).edit().putBoolean(POINTER_BUTTONS, on).apply();
     }
 
+
     /** How many drives the car explained the pointer (knob and touchpad cars). */
     static int pointerTold(Context c) {
         return p(c).getInt(POINTER_TOLD, 0);

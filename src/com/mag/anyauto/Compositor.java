@@ -160,6 +160,12 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         return input;
     }
 
+    /** A fresh surface on the input SurfaceTexture, for a producer that is not the virtual display (the DeX stream). */
+    Surface attachInput(int w, int h) {
+        runSync(() -> texIn.setDefaultBufferSize(Math.max(1, w), Math.max(1, h)));
+        return new Surface(texIn);
+    }
+
     /** Draws into this screen surface from now on (waits until done). */
     void attach(Surface s, int w, int h) {
         runSync(() -> {
