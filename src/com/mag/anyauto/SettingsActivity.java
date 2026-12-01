@@ -31,6 +31,8 @@ import android.widget.Toast;
 public final class SettingsActivity extends Activity {
     private ScrollView scroll;
     private LinearLayout content;
+    // the session state already announced for screen readers (spec item 11), -1 = none yet
+    private int announcedSession = -1;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -53,6 +55,13 @@ public final class SettingsActivity extends Activity {
             content.setPadding(dp(16), dp(8) + top, dp(16), dp(32));
             return insets;
         });
+        // Android 13+: the session notification is a runtime permission
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
         refresh();
     }
 
@@ -75,10 +84,12 @@ public final class SettingsActivity extends Activity {
     private void refresh() {
         int sy = scroll.getScrollY();
         content.removeAllViews();
+        refreshSetup();
         refreshMode();
         refreshSession();
         if (Prefs.displayModeIsDex(this)) refreshOptions();
         refreshInCar();
+        refreshTrust();
         refreshUpdates();
         // a state change shouldn't lose the scroll position (the rebuild during STARTING)
         scroll.post(() -> scroll.scrollTo(0, sy));
@@ -118,6 +129,11 @@ public final class SettingsActivity extends Activity {
         content.addView(header("DeX session", false));
         int state = DexSession.get().state();
         int reason = DexSession.get().errorReason();
+        // a screen reader should hear a state change, once per change (spec item 11)
+        if (announcedSession != state) {
+            announcedSession = state;
+            content.announceForAccessibility(DexSession.label(state, reason));
+        }
         int bg = state == DexSession.ERROR ? Ui.errorContainer(this) : Ui.card(this);
         int fg = state == DexSession.ERROR ? Ui.onErrorContainer(this) : Ui.text(this);
 
@@ -149,6 +165,24 @@ public final class SettingsActivity extends Activity {
             ab.setOnClickListener(v -> onSessionAction(reason));
             row.addView(ab);
         }
+        if (state == DexSession.ACTIVE) {
+            // an explicit stop, independent of the mode and auto-start settings
+            Button stopB = Ui.textButton(this, "Stop DeX");
+            stopB.setOnClickListener(v -> DexSession.get().stop());
+            row.addView(stopB);
+        }
+        if (state == DexSession.OFF && Prefs.displayModeIsDex(this)) {
+            // DeX is the mode but the session is off: start it right here (review n2)
+            Button startB = Ui.textButton(this, "Start DeX");
+            startB.setOnClickListener(v -> DexSession.get().start(this));
+            row.addView(startB);
+        }
+        if (state == DexSession.ACTIVE) {
+            // the app that is on the DeX display now, back with one tap (spec item 7)
+            Button lastB = Ui.textButton(this, "Last app");
+            lastB.setOnClickListener(v -> launchLastDexApp());
+            row.addView(lastB);
+        }
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -156,6 +190,21 @@ public final class SettingsActivity extends Activity {
         card.setBackground(Ui.round(bg, dp(12)));
         card.setLayoutParams(margins(dp(16), dp(8)));
         card.addView(row);
+        // the raw service error under the card, collapsed behind "Details" (spec item 1)
+        if (state == DexSession.ERROR) {
+            String det = DexSession.get().lastErrorDetail();
+            if (det != null && !det.isEmpty()) {
+                final TextView details = Ui.text(this, det, 12, false, Ui.text2(this));
+                details.setPadding(0, dp(8), 0, 0);
+                details.setVisibility(View.GONE);
+                TextView detailsToggle = Ui.text(this, "Details", 14, false, Ui.accent(this));
+                detailsToggle.setPadding(0, dp(4), 0, 0);
+                detailsToggle.setOnClickListener(v -> details.setVisibility(
+                        details.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+                card.addView(detailsToggle);
+                card.addView(details);
+            }
+        }
         // variant B (spec §5): no button, a hint where the switch is
         if (state == DexSession.ERROR && reason == DexSession.ERR_DEX_UNSUPPORTED) {
             TextView hint = Ui.text(this,
@@ -171,7 +220,7 @@ public final class SettingsActivity extends Activity {
         content.addView(header("DeX options", false));
         LinearLayout card = card();
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
-        card.addView(optionRow("Resolution", w + " × " + h, v -> chooseResolution()));
+        card.addView(optionRow("Resolution", Prefs.dexResolutionAuto(this) ? "Auto (car screen)" : w + " × " + h, v -> chooseResolution()));
         if (Prefs.dexCustom(this)) {
             card.addView(optionRow("Custom width", String.valueOf(w), v -> chooseCustomDim(true)));
             card.addView(optionRow("Custom height", String.valueOf(h), v -> chooseCustomDim(false)));
@@ -185,6 +234,14 @@ public final class SettingsActivity extends Activity {
     private void refreshInCar() {
         content.addView(header("In the car", false));
         LinearLayout card = card();
+        if (Prefs.last(this) == null) {
+            // nothing has run on the car screen yet: say where to go (spec item 4)
+            TextView first = Ui.text(this,
+                    "Not connected to Android Auto yet: connect the phone to the car and choose AnyAuto for it.",
+                    14, false, Ui.text2(this));
+            first.setPadding(0, dp(8), 0, dp(4));
+            card.addView(first);
+        }
         card.addView(switchRow("Full screen in the car", Prefs.fullScreen(this),
                 (sw, on) -> {
                     Prefs.setFullScreen(this, on);
@@ -203,6 +260,8 @@ public final class SettingsActivity extends Activity {
                     Prefs.setKeepPhoneOn(this, on);
                     Mirror.settingsChanged();
                 }));
+        card.addView(switchRow("Stop DeX when Android Auto ends", Prefs.dexStopOnDisconnect(this),
+                (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
         card.addView(switchRow("Pointer buttons (knob)", Prefs.pointerButtons(this), (sw, on) -> {
             Prefs.setPointerButtons(this, on);
             Mirror.settingsChanged();
@@ -243,6 +302,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout card = card();
         card.addView(switchRow("Check for updates automatically", Prefs.autoUpdate(this),
                 (sw, on) -> Prefs.setAutoUpdate(this, on)));
+        card.addView(valueRow("Copy diagnostic report", null, v -> copyReport()));
         card.addView(valueRow("Check for updates now", null, v -> {
             Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show();
             Updater.check(this, true, r -> {
@@ -383,19 +443,28 @@ public final class SettingsActivity extends Activity {
 
     private void chooseResolution() {
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
-        String[] items = {"1280 × 800", "1600 × 900", "Custom"};
-        int current = w == 1280 && h == 800 ? 0 : w == 1600 && h == 900 ? 1 : 2;
+        String[] items = {"Auto (car screen)", "1280 × 800", "1600 × 900", "Custom"};
+        int current = Prefs.dexResolutionAuto(this) ? 0
+                : w == 1280 && h == 800 ? 1 : w == 1600 && h == 900 ? 2 : 3;
         new AlertDialog.Builder(this)
                 .setTitle("Resolution")
                 .setSingleChoiceItems(items, current, (d, which) -> {
                     if (which == 0) {
+                        // Auto: at DeX start the display is sized to the car screen
+                        Prefs.setDexResolutionAuto(this, true);
+                        Prefs.setDexCustom(this, false);
+                        refresh();
+                    } else if (which == 1) {
+                        Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, false);
                         applyDexSize(1280, 800);
-                    } else if (which == 1) {
+                    } else if (which == 2) {
+                        Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, false);
                         applyDexSize(1600, 900);
                     } else {
                         // Custom: keep the current values, show the two rows below
+                        Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, true);
                         refresh();
                     }
@@ -485,5 +554,117 @@ public final class SettingsActivity extends Activity {
 
     private int dp(float v) {
         return Ui.dp(this, v);
+    }
+
+    /**
+     * The one setup checklist (spec items 3+4): Shizuku running, AnyAuto allowed in it,
+     * DeX mode (when the phone has DeX), the car connected once. Shown until all work.
+     */
+    private void refreshSetup() {
+        Shell.State shell = Shell.state();
+        boolean running = shell == Shell.State.READY || shell == Shell.State.CONNECTING;
+        boolean allowed = shell == Shell.State.READY;
+        boolean dexSupported = DexSession.dexSupported();
+        boolean dexOn = Prefs.displayModeIsDex(this);
+        boolean carEver = Prefs.last(this) != null;
+        if (running && allowed && (!dexSupported || dexOn) && carEver) return;
+        content.addView(header("Finish setup", false));
+        LinearLayout card = card();
+        setupRow(card, "Shizuku",
+                running ? "Running" : shell == Shell.State.NO_SHIZUKU ? "Not installed" : "Not running",
+                running ? null : v -> openShizuku());
+        setupRow(card, "AnyAuto in Shizuku", allowed ? "Allowed" : "Not allowed",
+                allowed ? null : v -> openShizuku());
+        if (dexSupported)
+            setupRow(card, "DeX mode", dexOn ? "On" : "Off", dexOn ? null : v -> selectMode("dex"));
+        setupRow(card, "Connected to Android Auto", carEver ? "Yes" : "Not yet", null);
+        content.addView(card);
+    }
+
+    private void setupRow(LinearLayout card, String title, String value, View.OnClickListener fix) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = Ui.text(this, title, 14, false, Ui.text(this));
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView v = Ui.text(this, value, 14, true, fix == null ? Ui.accent(this) : Ui.text2(this));
+        row.addView(v);
+        row.setPadding(0, fix == null ? dp(4) : dp(8), 0, fix == null ? dp(4) : dp(8));
+        if (fix != null) row.setOnClickListener(fix);
+        card.addView(row);
+    }
+
+    /** One tap: the version, session and the settings, on the clipboard (spec item 5). */
+    private void copyReport() {
+        String version;
+        try {
+            android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            version = pi.versionName + " (code " + pi.versionCode + ")";
+        } catch (Exception e) {
+            version = "unknown";
+        }
+        DexSession session = DexSession.get();
+        StringBuilder sb = new StringBuilder("AnyAuto report\n");
+        sb.append("App: ").append(version).append('\n');
+        sb.append("Android: ").append(Build.VERSION.RELEASE)
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
+        sb.append("Shizuku: ").append(Shell.state()).append('\n');
+        sb.append("DeX session: ").append(DexSession.label(session.state(), session.errorReason()));
+        String detail = session.lastErrorDetail();
+        if (detail != null && !detail.isEmpty()) sb.append('\n').append("Last error: ").append(detail);
+        sb.append("\nMode: ").append(Prefs.displayModeIsDex(this) ? "DeX" : "apps").append('\n');
+        sb.append("Resolution: ").append(Prefs.dexResolutionAuto(this)
+                        ? "auto (" + Prefs.dexW(this) + " x " + Prefs.dexH(this) + ")"
+                        : Prefs.dexW(this) + " x " + Prefs.dexH(this))
+                .append(", DPI ").append(Prefs.dexDpi(this)).append('\n');
+        sb.append("Start DeX with Android Auto: ").append(Prefs.dexAutoStart(this) ? "on" : "off").append('\n');
+        sb.append("Stop DeX on disconnect: ").append(Prefs.dexStopOnDisconnect(this) ? "on" : "off").append('\n');
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("AnyAuto report", sb));
+        Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show();
+    }
+
+    /**
+     * What AnyAuto does with the shell rights (spec item 6): the user should be able to answer
+     * "what is this app doing in Shizuku?" without reading the README.
+     */
+    private void refreshTrust() {
+        content.addView(header("What AnyAuto does via Shizuku", false));
+        LinearLayout card = card();
+        String[] lines = {
+                "One service with the shell user's rights",
+                "One virtual display, the size of the car screen",
+                "DeX video over the local loopback (127.0.0.1)",
+                "No data leaves the phone",
+        };
+        for (String l : lines) {
+            TextView t = Ui.text(this, "• " + l, 13, false, Ui.text2(this));
+            t.setPadding(0, dp(2), 0, dp(2));
+            card.addView(t);
+        }
+        content.addView(card);
+    }
+
+    /** The app that is on the DeX display now, back with one tap (spec item 7). */
+    private void launchLastDexApp() {
+        try {
+            IDisplayService s = Shell.service();
+            if (s == null) {
+                Toast.makeText(this, "Shizuku service unavailable", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String component = s.dexTopApp();
+            if (component == null || component.isEmpty() || component.contains("launcher")) {
+                Toast.makeText(this, "No app open in DeX", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String result = s.launchDexApp(component);
+            Toast.makeText(this, "ok".equals(result) ? "Opened " + component.split("/")[0] : result,
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, e.toString(), Toast.LENGTH_SHORT).show();
+        }
     }
 }

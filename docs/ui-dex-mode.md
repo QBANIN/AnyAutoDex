@@ -52,7 +52,7 @@ Stany komponentu:
 | **transition** (sesja `STARTING` lub stop w toku) | oba segmenty `disabled` | zmiana trybu zablokowana do końca operacji |
 | **focus** | ring 4 dp, `primary` @ 40% opacity, na zewnątrz segmentu | nawigacja klawiaturą/pointerem |
 
-Zasada zmiany trybu: `APPS → DEX` od razu uruchamia sesję (przepływ §6); `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`).
+Zasada zmiany trybu: `APPS → DEX` od razu uruchamia sesję (przepływ §6); `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`). Tryb `dex` sam w sobie zapewnia sesję przy połączeniu z Android Auto — `AnySession` wczytuje stan po stronie usługi (`DexSession.ensureRunning`), a jeśli sesja nie należy do bieżącego procesu (jej port wideo zginął ze starym procesem), restartuje ją; przełącznik „Start DeX with Android Auto" nie jest wymagany — sam tryb dex wystarcza (PRIV-12).
 
 ## 4. Panel „DeX options"
 
@@ -101,12 +101,12 @@ flowchart TD
     H -->|Retry| F
     G -->|Ustawienia: wybór 'Apps'| I[Zatrzymanie streamu + zamknięcie DeX]
     I --> J[Sesja: OFF — ekran AA z siatką aplikacji]
-    J -->|auto-start po starcie AA + mode=Dex| D
+    J -->|start AA + mode=Dex (sesja zapewniana)| D
 ```
 
 Warianty:
 
-- **Uruchamianie w tle**: auto-start (`dex_auto_start`) wchodzi w gałąź `D` po starcie AA; wynik błędu trafia do karty statusu (bez dźwięku — to samochód).
+- **Uruchamianie w tle**: przy starcie sesji AA w trybie `dex` sesja jest zapewniana (gałąź `D`); wynik błędu trafia do karty statusu (bez dźwięku — to samochód).
 - **Utrata DeX w locie** (np. OTA usunęła DeX): sesja `ERROR(DexUnsupported)`, ekran auta automatycznie wraca do siatki aplikacji + banner §7.
 - **Przerwana sesja** (telefon wylogowany/Shizuku zgasł): tożsame z `NoShizuku`.
 

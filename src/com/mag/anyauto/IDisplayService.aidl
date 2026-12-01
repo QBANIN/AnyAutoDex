@@ -97,12 +97,18 @@ interface IDisplayService {
     // The session state: "off", "starting", "active" or "stopped".
     String dexState() = 20;
 
+    // The activity resumed on the DeX display, as "pkg/.act"; "" when none or unknown.
+    String dexTopApp() = 21;
+
+    // Starts the component (as "pkg/.act") on the DeX display. Returns "ok" or the reason.
+    String launchDexApp(String component) = 22;
+
     // One key event from the phone's (e.g. Bluetooth) keyboard: down or up, its meta state and
     // repeats kept, injected on the display the input goes to right now.
-    oneway void keyEvent(in KeyEvent event) = 21;
+    oneway void keyEvent(in KeyEvent event) = 23;
 
     // The size in pixels of the display the input goes to right now (the DeX display while its
     // session is active, otherwise the virtual display), width and height, or -1, -1 when there
     // is no display.
-    int[] inputSize() = 22;
+    int[] inputSize() = 24;
 }
