@@ -5,6 +5,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -29,6 +31,8 @@ public final class DexSession {
     private int state = OFF;
     private int errorReason;
     private long startedAt; // 0 = not started from this process: no timeout of its own
+    // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
+    private DatagramSocket videoSocket;
 
     private DexSession() {
     }
@@ -152,8 +156,13 @@ public final class DexSession {
             return;
         }
         try {
-            int id = s.startDeX(Prefs.dexW(c), Prefs.dexH(c), Prefs.dexDpi(c));
+            if (videoSocket != null) videoSocket.close();
+            videoSocket = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+            videoSocket.setReceiveBufferSize(1 << 20);
+            int id = s.startDeX(Prefs.dexW(c), Prefs.dexH(c), Prefs.dexDpi(c), videoSocket.getLocalPort());
             if (id < 0) {
+                videoSocket.close();
+                videoSocket = null;
                 set(ERROR, mapError(s.lastError()));
             } else {
                 startedAt = System.currentTimeMillis();
@@ -175,12 +184,23 @@ public final class DexSession {
                 } catch (Exception ignored) {
                 }
             }
+            if (videoSocket != null) {
+                videoSocket.close();
+                videoSocket = null;
+            }
             startedAt = 0;
             main.removeCallbacks(pollTask);
             set(OFF, 0);
         }, "anyauto-dex-stop").start();
     }
 
+
+    /** The socket the DeX display's video flows to; the car's decoder takes it once (or null). */
+    public synchronized DatagramSocket takeVideoSocket() {
+        DatagramSocket s = videoSocket;
+        videoSocket = null;
+        return s;
+    }
     /**
      * Re-reads the service (the state is ephemeral, and the car process may have started the
      * session). Safe from any thread; the service call runs on one.
