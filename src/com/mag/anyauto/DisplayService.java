@@ -100,6 +100,8 @@ public final class DisplayService extends IDisplayService.Stub {
     private PowerManager.WakeLock carLock;
     // the samsung dex session (Dex.java), made on the first startDeX
     private Dex dex;
+    // the size startDeX asked for: the system makes the DeX display at it
+    private int dexW, dexH;
 
     // the headless car for tests: an ImageReader instead of the car's surface
     private static final File HEADLESS_PNG = new File("/data/local/tmp/anyauto-headless.png");
@@ -763,7 +765,7 @@ public final class DisplayService extends IDisplayService.Stub {
         }
     }
 
-    /** A character from the phone's on-screen keyboard: one event carries it (main thread of the app). */
+    /** A character from the phone's on-screen keyboard: one event carries it. */
     @Override
     public void keyChar(int unicodeChar) {
         int id = inputTarget();
@@ -772,6 +774,23 @@ public final class DisplayService extends IDisplayService.Stub {
         // metaState must be 0: in this slot VIRTUAL_KEYBOARD (=1) reads as META_SHIFT_LEFT
         KeyEvent e = new KeyEvent(now, String.valueOf((char) unicodeChar), 0, 0);
         inject(e, id);
+    }
+
+    @Override
+    public void keyEvent(KeyEvent e) {
+        int id = inputTarget();
+        if (id >= 0) inject(e, id);
+    }
+
+    @Override
+    public synchronized int[] inputSize() {
+        int id = inputTarget();
+        if (id < 0) return new int[]{-1, -1};
+        if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() == id) {
+            return new int[]{dexW, dexH};
+        }
+        return new int[]{width, height};
+    }
     }
 
     /** Where input goes: the DeX display while its session is active, else our own. */
@@ -830,6 +849,8 @@ public final class DisplayService extends IDisplayService.Stub {
         try {
             if (dex == null) dex = new Dex();
             int id = dex.start(w, h, d, videoPort);
+            dexW = w;
+            dexH = h;
             Log.i(TAG, "startDeX: display " + id);
             return id;
         } catch (Throwable t) {
@@ -854,6 +875,49 @@ public final class DisplayService extends IDisplayService.Stub {
     @Override
     public synchronized String dexState() {
         return dex != null ? dex.state() : Dex.OFF;
+    }
+
+    @Override
+    public synchronized String dexTopApp() {
+        if (dex == null || dex.displayId() < 0) return "";
+        // the activity resumed on the DeX display, as "pkg/.act", from dumpsys
+        try {
+            java.lang.Process p = Runtime.getRuntime().exec("dumpsys activity activities");
+            StringBuilder sb = new StringBuilder();
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream()));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+            r.close();
+            String text = sb.toString();
+            int i = text.indexOf("Display #" + dex.displayId() + ":");
+            if (i < 0) i = text.indexOf("Display #" + dex.displayId() + " ");
+            if (i < 0) return "";
+            String section = text.substring(i);
+            int j = section.indexOf("Display #", 8);
+            if (j > 0 && j < section.length()) section = section.substring(0, j);
+            int k = section.indexOf("mResumedActivity: ActivityRecord{");
+            if (k < 0) return "";
+            int a = section.indexOf(" u0 ", k);
+            if (a < 0) return "";
+            int b = section.indexOf(' ', a + 4);
+            return b > a ? section.substring(a + 4, b) : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Override
+    public synchronized String launchDexApp(String component) {
+        if (dex == null || dex.displayId() < 0) return "no DeX display";
+        try {
+            java.lang.Process p = Runtime.getRuntime().exec(
+                    new String[]{"am", "start", "-n", component, "--display", String.valueOf(dex.displayId())});
+            p.waitFor();
+            return p.exitValue() == 0 ? "ok" : "start failed";
+        } catch (Exception e) {
+            return e.toString();
+        }
     }
 
     @Override
