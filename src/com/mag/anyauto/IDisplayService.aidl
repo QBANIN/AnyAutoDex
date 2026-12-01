@@ -81,7 +81,8 @@ interface IDisplayService {
     // itself over the loopback and system_server makes a DeX display. Returns its display id,
     // or -1 (lastError() then says why: not a samsung device, no dex api, one ui too old,
     // rtsp port busy, handshake timeout, display not found).
-    int startDeX(int width, int height, int dpi) = 17;
+    // The caller binds a loopback socket on videoPort and decodes the DeX display's video from it
+    int startDeX(int width, int height, int dpi, int videoPort) = 17;
 
     // Ends the session: closes the rtsp socket, releases the udp ports and disconnects the
     // wifi display, so the DeX display goes away.
