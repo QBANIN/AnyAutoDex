@@ -78,7 +78,7 @@ Wiersz statusu (ikonka 18 dp + tekst labelLarge + opcjonalne działanie text but
 | `ACTIVE` | `ic_car` w `primary` | `DeX running` | — |
 | `ERROR(NoShizuku)` | `ic_phone_alert` w `error` | `Shizuku isn't running` | `Open Shizuku` |
 | `ERROR(ShizukuNotAllowed)` | `ic_phone_alert` | `Allow AnyAuto in Shizuku` | `Open Shizuku` |
-| `ERROR(DexUnsupported)` | `ic_phone_alert` | `This phone has no Samsung DeX` | `Enable DeX` (otwiera ustawienia Samsunga; ukryte, gdy nie da się otworzyć) |
+| `ERROR(DexUnsupported)` | `ic_phone_alert` | `This phone has no Samsung DeX` + podpowiedź tekstowa `Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)` (bodyMedium) | brak przycisku (decyzja: wariant B) |
 | `ERROR(Timeout)` | `ic_phone_alert` | `DeX didn't start (20 s)` | `Retry` |
 | `ERROR(StreamFailed)` | `ic_phone_alert` | `DeX video stream failed` | `Retry` |
 
@@ -226,6 +226,6 @@ Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`
 - **Domyślne DPI = 240** — potwierdzone (decyzja Qba, 2026-12-01).
 - **Zmiana trybu: tylko z telefonu** — brak przełącznika `Mode` na nawigacji auta (decyzja Qba, 2026-12-01).
 
-## 14. Otwarte pytanie (do decyzji przed wdrożeniem)
+## 14. Rozstrzygnięte pytania (dalsze)
 
-1. **Akcja w błędzie `DexUnsupported`** (Samsung, na którym DeX jest niewykryte/wyłączone): przycisk ma otwierać bezpośrednio ekran ustawień DeX w ustawieniach Samsunga (wymaga stabilnego intentu do tego ekranu — do zweryfikowania na realnym One UI), czy karta ma mieć tylko podpowiedź tekstową („Enable DeX in phone Settings: General management → Advanced features → Samsung DeX")? Rekomendacja: podpowiedź tekstowa (nie zależy od firmware Samsunga); jeśli znajdzie się stabilny intent — wariant z przyciskiem.
+1. **Akcja w błędzie `DexUnsupported`** — wariant B: brak przycisku, tylko podpowiedź tekstowa „Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)" (decyzja Qba, 2026-12-01).
