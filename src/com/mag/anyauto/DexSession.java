@@ -44,6 +44,7 @@ public final class DexSession {
     private int state = OFF;
     private int errorReason;
     private long startedAt; // 0 = not started from this process: no timeout of its own
+    private boolean streamOurs; // this process started the session: the video socket is alive (or the decoder holds it)
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
     // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
     private DatagramSocket videoSocket;
@@ -162,6 +163,34 @@ public final class DexSession {
         exec.execute(() -> startNow(c));
     }
 
+    /**
+     * Makes the session run for a car session that shows the DeX desktop (display mode dex):
+     * the state is ephemeral per process, so a restarted process reads the session as off even
+     * when the service runs it — and a session it didn't start streams to a socket it can't
+     * see. Give the still-binding service a bounded moment, keep a live session of this
+     * process, or restart the rest with this process's own video port. One attempt, like start().
+     */
+    public void ensureRunning(Context c) {
+        exec.execute(() -> {
+            if (state == STARTING || stopping) return;
+            // a fresh process is still binding the service: give it a moment
+            long deadline = System.currentTimeMillis() + 15_000;
+            while (Shell.service() == null && Shell.state() == Shell.State.CONNECTING
+                    && System.currentTimeMillis() < deadline) {
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+            if (state == STARTING || stopping) return;
+            if (state == ACTIVE && streamOurs) return; // this process started it: the stream is alive
+            stopService(); // a session from an earlier lifetime, or none yet
+            streamOurs = false;
+            startNow(c);
+        });
+    }
+
     /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
     public void restart(Context c) {
         exec.execute(() -> {
@@ -176,6 +205,7 @@ public final class DexSession {
         exec.execute(() -> {
             stopService();
             startedAt = 0;
+            streamOurs = false;
             stopping = false;
             main.removeCallbacks(pollTask);
             set(OFF, 0);
@@ -270,6 +300,7 @@ public final class DexSession {
                 set(ERROR, mapError(s.lastError()));
             } else {
                 startedAt = System.currentTimeMillis();
+                streamOurs = true;
                 set(STARTING, 0);
                 startDrain(videoSocket);
                 poll();
