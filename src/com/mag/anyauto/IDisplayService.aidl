@@ -94,6 +94,10 @@ interface IDisplayService {
     // wifi display, so the DeX display goes away.
     void stopDeX() = 19;
 
+    // A character typed on the phone's on-screen keyboard (ControlModeActivity): down + up is
+    // not needed, one ACTION_MULTIPLE event carries it (the focused field inserts it).
+    oneway void keyChar(int unicodeChar) = 25;
+
     // The session state: "off", "starting", "active" or "stopped".
     String dexState() = 20;
 

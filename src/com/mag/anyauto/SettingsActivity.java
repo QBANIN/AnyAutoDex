@@ -281,6 +281,26 @@ public final class SettingsActivity extends Activity {
                     .setNegativeButton("Close", null)
                     .show();
         }));
+
+        card.addView(optionRow("Touchpad + keyboard on the phone", null,
+                v -> startActivity(new Intent(this, ControlModeActivity.class))));
+        card.addView(valueRow("Touchpad sensitivity", Prefs.touchpadSensitivity(this) + "×", v -> {
+            String[] choices = {"0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "1.75×", "2.0×"};
+            float[] values = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+            int current = 0;
+            for (int i = 0; i < values.length; i++) {
+                if (Math.abs(values[i] - Prefs.touchpadSensitivity(this)) < 0.01f) current = i;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Touchpad sensitivity")
+                    .setSingleChoiceItems(choices, current, (d, which) -> {
+                        Prefs.setTouchpadSensitivity(this, values[which]);
+                        refresh();
+                        d.dismiss();
+                    })
+                    .setNegativeButton("Close", null)
+                    .show();
+        }));
         card.addView(valueRow("Navigation bar side", Prefs.navRight(this) ? "Right" : "Left", v -> {
             String[] choices = {"Left", "Right"};
             new AlertDialog.Builder(this)
