@@ -1108,6 +1108,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 syncDex(s);
                 return;
             }
+            if (car && Prefs.displayModeIsDex(context)) {
+                // DeX mode but the session isn't active yet (or failed): say why, instead of
+                // showing the launcher with no explanation
+                DexSession ds = DexSession.get();
+                setProblem(dexProblem(ds.state(), ds.errorReason()));
+                return;
+            }
             if (dexActive) stopDex(s); // the DeX session ended: the virtual display takes back the screen
             // before the display is made: Android reads it only then. A change while the display
             // is up makes a new one, and the app moved to the phone with the old one: open it again
@@ -1345,5 +1352,30 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             default:
                 return null;
         }
+    }
+    /** DeX mode but the session isn't active: the state's label as title, one sentence with the fix. */
+    private static Problem dexProblem(int state, int reason) {
+        String title = DexSession.label(state, reason);
+        String text;
+        if (state == DexSession.ERROR) {
+            switch (reason) {
+                case DexSession.ERR_DEX_UNSUPPORTED:
+                    text = "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX).";
+                    break;
+                case DexSession.ERR_NO_SHIZUKU:
+                    text = "Start Shizuku on the phone.";
+                    break;
+                case DexSession.ERR_SHIZUKU_NOT_ALLOWED:
+                    text = "Open AnyAuto on the phone and allow it in Shizuku.";
+                    break;
+                default:
+                    text = "Retry from the phone's settings.";
+            }
+        } else if (state == DexSession.STARTING) {
+            text = "This can take up to 20 seconds.";
+        } else {
+            text = "Start DeX from the phone's settings.";
+        }
+        return new Problem(title, text);
     }
 }

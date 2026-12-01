@@ -2,6 +2,7 @@ package com.mag.anyauto.car;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.car.app.CarContext;
@@ -24,17 +25,26 @@ import com.mag.anyauto.Shell;
 public final class AnySession extends Session {
     private Mirror mirror;
     private MirrorScreen screen;
-    private boolean dexAutoStarted; // this car session started the DeX session: end it with the car
+    private boolean dexAutoStarted; // dex mode is on for this car session: keep the session alive with it
 
     @NonNull
     @Override
     public Screen onCreateScreen(@NonNull Intent intent) {
         CarContext c = getCarContext();
         Shell.init(c);
-        // DeX mode + "Start DeX with Android Auto": the session starts with the car session
-        if (Prefs.displayModeIsDex(c) && Prefs.dexAutoStart(c)) {
-            DexSession.get().start(c);
+        // DeX mode: the car screen shows the DeX desktop — pick up a session the service
+        // already runs (a restarted process reads it as off) or start one; the mode alone
+        // implies it (spec §3: choosing the mode starts the session)
+        if (Prefs.displayModeIsDex(c)) {
+            DexSession.get().ensureRunning(c);
             dexAutoStarted = true;
+            // watchdog: startDeX takes ~30 s — after 60 s of OFF, leave a note in logcat
+            new android.os.Handler(c.getMainLooper()).postDelayed(() -> Log.i("AnySession",
+                            "DeX auto-start: state=" + DexSession.get().state()
+                                    + (DexSession.get().state() == DexSession.OFF
+                                            ? " (still OFF after 60 s — check the \"Details\" in the app's Settings)"
+                                            : " (running)")),
+                    60_000);
         }
         mirror = new Mirror(c, () -> {
             if (screen != null) screen.invalidate();
@@ -44,7 +54,7 @@ public final class AnySession extends Session {
             @Override
             public void onDestroy(@NonNull LifecycleOwner owner) {
                 mirror.release();
-                if (dexAutoStarted) DexSession.get().stop();
+                if (dexAutoStarted && Prefs.dexStopOnDisconnect(c)) DexSession.get().stop();
             }
         });
         ComponentName last = Prefs.last(c);

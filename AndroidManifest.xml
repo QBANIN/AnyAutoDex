@@ -14,6 +14,10 @@
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
     <!-- only to check GitHub for a new release while AnyAuto is open (Updater; can be turned off) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the name of a paired Bluetooth keyboard or mouse (Android 12+; asked at first use) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- the DeX session notification and the post-boot Shizuku notice (Android 13+ asks at runtime) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <queries>
         <!-- the apps that can be put in the car: everything with a launcher icon -->
@@ -107,6 +111,24 @@
             android:name=".Headless"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+
+
+        <!-- the "Stop" action of the DeX session notification -->
+        <receiver
+            android:name=".DexActions"
+            android:exported="false" />
+
+        <!-- Quick Settings tile (the phone's own): start / stop the DeX session -->
+        <service
+            android:name=".DexTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_car"
+            android:label="AnyAuto DeX"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider

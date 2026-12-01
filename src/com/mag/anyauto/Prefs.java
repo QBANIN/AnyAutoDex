@@ -327,4 +327,22 @@ public final class Prefs {
     public static void setDexAutoStart(Context c, boolean on) {
         p(c).edit().putBoolean(DEX_AUTO_START, on).apply();
     }
+
+    /** "Stop DeX when Android Auto ends" (default on = the fix m4 behavior): off keeps DeX active after leaving the car. */
+    public static boolean dexStopOnDisconnect(Context c) {
+        return p(c).getBoolean("dex_stop_on_disconnect", true);
+    }
+
+    public static void setDexStopOnDisconnect(Context c, boolean on) {
+        p(c).edit().putBoolean("dex_stop_on_disconnect", on).apply();
+    }
+
+    /** Resolution "Auto" (default off): at DeX start the display is sized to the last car screen and the values are remembered in Prefs. */
+    public static boolean dexResolutionAuto(Context c) {
+        return p(c).getBoolean("dex_resolution_auto", false);
+    }
+
+    public static void setDexResolutionAuto(Context c, boolean on) {
+        p(c).edit().putBoolean("dex_resolution_auto", on).apply();
+    }
 }
