@@ -1,0 +1,228 @@
+# Specyfikacja UI: tryb DeX w ustawieniach AnyAuto
+
+Status: **propozycja do wdrożenia** (bez kodu produkcyjnego — to specyfikacja dla Android Developera).
+Zakres: opcjonalny **tryb DeX** obok aktualnego trybu (aplikacje na ekranie AA — zostaje domyślny), opcje DeX (rozdzielczość, DPI, auto-start), indicator stanu sesji, przepływ włączania/wyłączania oraz layouty pod ekran auta i telefon.
+
+## 1. Kontekst i miejsce w aplikacji
+
+Dzisiaj konfiguracja AnyAuto mieszka w menu overflow ekranu głównego telefonu (przełączniki: Full screen, Stretch portrait, Keep phone on, Keyboard, Nav bar side, Pointer buttons, Auto-update) + karty statusu na home (Shizuku, update, instalacja do auta). Tryb DeX wymaga więcej miejsca niż pojedynczy toggle (opcje panelu, stany błędów, status sesji), dlatego:
+
+- Powstaje **ekran Ustawień** (nowy, w Compose) z sekcjami; obecne przełączniki z menu wchodzą do niego jako sekcja „W pojeździe". W menu zostaje tylko skrót „Settings".
+- Karta statusu sesji DeX pojawia się też na **home** (istniejący wzorzec kart statusu) — tylko gdy coś wymaga uwagi (sesja w błędzie, DeX wybrany a Shizuku zgasł).
+- Ekran telefonu **Preview** pokazuje podgląd aktywnego trybu: w trybie DeX — stream DeX zamiast lustra aplikacji, z tym samym overlayem nawigacji co w aucie.
+
+Nowe klucze `Prefs` (spójne z istniejącym płaskim `SharedPreferences("anyauto")`):
+
+| Klucz | Typ | Domyślnie | Znaczenie |
+|---|---|---|---|
+| `display_mode` | String | `"apps"` | `"apps"` (aktualny tryb) / `"dex"` |
+| `dex_w`, `dex_h` | Int | `1280`, `800` | wymiary displaya DeX |
+| `dex_dpi` | Int | `240` | DPI displaya DeX |
+| `dex_auto_start` | Boolean | `false` | „uruchom DeX po starcie AA" |
+
+Stan sesji DeX jest **efemeryczny** (nie trwały) — wynika z życia procesu sesji; po restarcie aplikacji sesja = `OFF`.
+
+## 2. Ekran Ustawień — struktura
+
+Pionowa lista sekcji (jedna kolumna, działa też w wąskiej kolumnie auta). Nagłówek ekranu: `Settings` (TopAppBar, titleLarge). Sekcje w tej kolejności:
+
+1. **Display mode** — sekcja trybu (patrz §3).
+2. **DeX session** — status sesji + błędy (patrz §5).
+3. **DeX options** — widoczna tylko gdy `mode == DEX` (patrz §4).
+4. **In the car** — istniejące przełączniki przeniesione z menu.
+5. **Updates** — istniejące (auto-update, „Check now").
+
+Reguła widoczności `DeX options`: panel renderuje się tylko dla `mode == DEX`; przejście `APPS → DEX` otwiera panel z animacją wysokości (200 ms, easing standardowy), `DEX → APPS` zamyka. Przy `reduceMotion` — bez animacji.
+
+## 3. Sekcja „Display mode"
+
+Komponent: `SegmentedSingleChoiceButton` (M3) z dwoma segmentami:
+
+| Segment | UI copy | Stan |
+|---|---|---|
+| Aktualny tryb | `Apps` | domyślny, zaznaczony na starcie |
+| Tryb DeX | `Samsung DeX` | zaznaczony gdy `display_mode == "dex"` |
+
+Stany komponentu:
+
+| Stan | Wygląd | Zachowanie |
+|---|---|---|
+| **enabled** (oba tryby dostępne) | segmenty w kolorach `surface`/`onSurface`, zaznaczony: `secondaryContainer`/`onSecondaryContainer` | tap = zmiana trybu (wstrzymuje/uruchamia sesję wg przepływu §6) |
+| **unsupported** (urządzenie bez DeX) | segment `Samsung DeX` wyblakły (`outline` + `onSurfaceVariant`, `disabled`), pod sekcją tekst: `Requires a Samsung phone with Samsung DeX` (bodyMedium, `onSurfaceVariant`) | tap bezskuteczny; panel opcji niewidoczny |
+| **transition** (sesja `STARTING` lub stop w toku) | oba segmenty `disabled` | zmiana trybu zablokowana do końca operacji |
+| **focus** | ring 4 dp, `primary` @ 40% opacity, na zewnątrz segmentu | nawigacja klawiaturą/pointerem |
+
+Zasada zmiany trybu: `APPS → DEX` od razu uruchamia sesję (przepływ §6); `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`).
+
+## 4. Panel „DeX options"
+
+Pojedyncza kolumna `ListItem`-ów (ikonka 18 dp + label + wartość/control po prawej), wewnątrz karty M3 (`surface`, zaokrąglenie 12 dp, wewnętrzne padding 16 dp).
+
+| Wiersz | Control | Walidacja |
+|---|---|---|
+| `Resolution` | `ExposedMenu`: `1280 × 800`, `1600 × 900`, `Custom` | wybór presetu zapisuje `dex_w`/`dex_h`; `Custom` otwiera dwa pola poniżej |
+| `Custom width` / `Custom height` | `OutlinedTextField` (numeric, ime number) — widoczne tylko dla `Custom` | W: 480–3840, H: 320–2160, `W > H` (landscape), oba podzielne przez 2; błąd → `error` pod polem + zapis blokowany; wartość poza zakresem po stracie focus koryguje się do najbliższego dozwolonego (assist text) |
+| `DPI` | `ExposedMenu`: `160`, `213`, `240`, `320` | zapis do `dex_dpi`; brak walidacji (zamknięta lista) |
+| `Start DeX with Android Auto` | `Switch` M3 | zapis do `dex_auto_start`; działa tylko przy `mode == DEX` (panel i tak widoczny tylko w DEX) |
+
+Zmiana `Resolution`/`DPI`, gdy sesja `ACTIVE`: `Snackbar` („DeX will restart") → sesja restartuje się z nowymi parametrami (stop → start, stan `STARTING`). Zmiana, gdy sesja `OFF`: zapis bez restartu (aplikuje się przy kolejnym starcie).
+
+## 5. Indicator stanu sesji (karta „DeX session")
+
+Wiersz statusu (ikonka 18 dp + tekst labelLarge + opcjonalne działanie text button po prawej):
+
+| Stan sesji | Ikona | Tekst | Działanie |
+|---|---|---|---|
+| `OFF` | `ic_shell` (neutralne) | `DeX off` | — |
+| `STARTING` | indeterminate `CircularProgressIndicator` 24 dp | `Starting DeX…` | — (wszystkie kontrole trybu disabled) |
+| `ACTIVE` | `ic_car` w `primary` | `DeX running` | — |
+| `ERROR(NoShizuku)` | `ic_phone_alert` w `error` | `Shizuku isn't running` | `Open Shizuku` |
+| `ERROR(ShizukuNotAllowed)` | `ic_phone_alert` | `Allow AnyAuto in Shizuku` | `Open Shizuku` |
+| `ERROR(DexUnsupported)` | `ic_phone_alert` | `This phone has no Samsung DeX` | `Enable DeX` (otwiera ustawienia Samsunga; ukryte, gdy nie da się otworzyć) |
+| `ERROR(Timeout)` | `ic_phone_alert` | `DeX didn't start (20 s)` | `Retry` |
+| `ERROR(StreamFailed)` | `ic_phone_alert` | `DeX video stream failed` | `Retry` |
+
+Timeout = brak pierwszej klatki streamu w 20 s od startu. Karta błędu używa kontenera `errorContainer` z tekstem `onErrorContainer` (wariant na całej karcie) — czytelne z odległości, w aucie i na telefonie.
+
+Karta statusu na **home** pokazuje ten sam stan tylko dla stanów wymagających uwagi: `ERROR(*)` i `mode == DEX` z Shizuku zgasłym. Po rozwiązaniu (sesja `ACTIVE` lub tryb `APPS`) znika — spójnie z istniejącym wzorcem kart „tylko gdy coś trzeba zrobić".
+
+## 6. Przepływ (diagram)
+
+```mermaid
+flowchart TD
+    A[Ustawienia: wybór trybu] -->|Samsung DeX| B{Urządzenie wspiera DeX?}
+    B -->|nie| C[Segment disabled + opis 'Requires Samsung DeX']
+    B -->|tak| D{Shizuku gotowe?}
+    D -->|brak / zgasł / niezaufane| E[Karta błędu + Open Shizuku]
+    E -->|użytkownik naprawia Shizuku| D
+    D -->|tak| F[Sesja: STARTING]
+    F -->|pierwsza klatka ≤ 20 s| G[Sesja: ACTIVE — ekran AA pokazuje DeX]
+    F -->|timeout / błąd streamu| H[Karta błędu + Retry]
+    H -->|Retry| F
+    G -->|Ustawienia: wybór 'Apps'<br>lub Mode w nawigacji auta| I[Zatrzymanie streamu + zamknięcie DeX]
+    I --> J[Sesja: OFF — ekran AA z siatką aplikacji]
+    J -->|auto-start po starcie AA + mode=Dex| D
+```
+
+Warianty:
+
+- **Uruchamianie w tle**: auto-start (`dex_auto_start`) wchodzi w gałąź `D` po starcie AA; wynik błędu trafia do karty statusu (bez dźwięku — to samochód).
+- **Utrata DeX w locie** (np. OTA usunęła DeX): sesja `ERROR(DexUnsupported)`, ekran auta automatycznie wraca do siatki aplikacji + banner §7.
+- **Przerwana sesja** (telefon wylogowany/Shizuku zgasł): tożsame z `NoShizuku`.
+
+## 7. Ekran auta w trybie DeX
+
+- **Powierzchnia**: pełny, full-bleed stream DeX (scrcpy/MediaCodec) zamiast siatki aplikacji — tak samo, jak `MirrorScreen` robi to dziś dla lustra.
+- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): w trybie DeX pozycje: `Back`, `Keyboard`, `Mode`, `Hide`. `Apps`/`Close` znika (DeX ma własnego launchera i własne zamykanie). `Mode` = ikona przełącznika (dwie litery „A↔D" lub `ic_shell`/`ic_car`); **długi naciśnięcie 1 s** (ochrona przed pomyłką na koźle) przełącza `DEX ⇄ APPS` bez sięgania po telefon: przy przejściu do `APPS` zatrzymuje sesję.
+- **Banner sesji**: gdy `mode == DEX`, ale sesja `!= ACTIVE` (np. po restarcie): wąski pasek na górze powierzchni, `surfaceContainerHigh`, tekst `DeX off — start it from the phone` + text button `Start`. Wysokość 56 dp, tap ≥ 48 dp.
+- Stany interakcji elementów nawigacji: `hover`/`pressed` = state layer `primary` @ 8%/12%, `focus` = ring 4 dp.
+
+## 8. Kompatybilność layoutów
+
+| Cel | Zasady |
+|---|---|
+| **Ekran auta** (wąska kolumna, odległość oglądania) | jedna kolumna, brak layoutów side-by-side; min. target **56 dp** (nawigacja), 48 dp (pozostałe); typografia minimum `titleMedium` (16/24) dla tekstu interaktywnego, statusy `labelLarge`; kolory z §9 — wysokie kontrasty; brak treści zależnej od koloru |
+| **Telefon** (ustawienia + podgląd) | standard M3: grid 4 dp, padding ekranu 16 dp, min. target **48 dp**, typografia wg §9; podgląd DeX skaluje stream do kształtu ostatniego auta (`car_w`/`car_h`) z zachowaniem proporcji (letterbox `surface`) |
+| **Foldable/tablet** (telefon) | sekcje ustawień w jednej kolumnie, maksymalna szerokość treści 640 dp, wyśrodkowana |
+| **Dark theme** | role kolorów §9 (brak hexów w komponentach) — motyw dark generowany z tych samych ról |
+| **Dynamic color (Material You)** | opcjonalny seed z `#2E74F2` (kolor aplikacji) dla Android < 13 i fallbacku; na 12+ standardowe dynamic color |
+
+## 9. Tokeny Material 3
+
+Użycie **tylko ról** (Compose `MaterialTheme.colorScheme` / `typography`), bez wartości ad-hoc.
+
+**Kolor — role używane w tym ekranie:**
+
+| Rola | Zastosowanie |
+|---|---|
+| `primary`, `onPrimary` | przyciski filled, akcenty aktywnego stanu, `ic_car` w `ACTIVE` |
+| `primaryContainer` | podświetlenie wybranego wiersza opcji (tło) |
+| `secondaryContainer`, `onSecondaryContainer` | zaznaczony segment trybu |
+| `surface`, `surfaceVariant`, `surfaceContainerHigh` | tła ekranu, kart, banneru auta |
+| `onSurface`, `onSurfaceVariant` | tytuły/wartości, opisy pomocnicze |
+| `outline`, `outlineVariant` | obramowania, separatory, disabled segmentu |
+| `error`, `errorContainer`, `onErrorContainer` | karty błędów |
+| State layer: `primary` @ 8% (hover) / 12% (pressed) / 10% (selected); focus ring: `primary` @ 40%, 4 dp |
+
+**Typografia (skala M3):**
+
+| Token | Rozmiar/interlinia | Gdzie |
+|---|---|---|
+| `titleLarge` 22/28 | nagłówek ekranu `Settings` |
+| `titleMedium` 16/24 | tytuły sekcji (`Display mode`, `DeX session`, …), statusy na aucie |
+| `bodyLarge` 16/24 | wartości opcji, body kart |
+| `bodyMedium` 14/20 | opisy („Requires Samsung DeX", assist text) |
+| `labelLarge` 14/20 | wiersze opcji, tekst statusu sesji, przyciski |
+| `labelMedium` 12/16 | metryki (np. `1280 × 800`, `240 dpi`) |
+
+**Kształt:** karty sekcji 12 dp (`shape.medium`), segmenty 8 dp, przyciski full (pill), banner auta 8 dp.
+**Elevacja:** domyślnie 0 (płaszczyzny rozróżniane kolorem); nawigacja auta `level 3` (6 dp) nad streamem.
+**Odstępy:** grid 4 dp; wiersz opcji min. 56 dp (48 na telefonie); sekcje oddzielone 24 dp; listy 16 dp wewnątrz kart.
+
+## 10. Stany interakcji — konspekt na komponent
+
+| Komponent | enabled | disabled/unsupported | loading | focus | error |
+|---|---|---|---|---|---|
+| Segment trybu | pełna paleta ról | wyblakły + opis | — (oba disabled przy `STARTING`) | ring 4 dp | — |
+| Wiersz opcji (Resolution/DPI) | tap otwiera menu | wyblakły (gdy sesja `STARTING`) | — | ring 4 dp | — (błędy walidacji w polach custom) |
+| Pola custom W/H | normalne | — | — | ring 4 dp | `error` pod polem, zapis zablokowany |
+| Switch auto-start | normalny | — | — | ring 4 dp | — |
+| Karta sesji | tekst/ikona wg §5 | — | spinner + `Starting DeX…` | ring na działaniu | kontener `errorContainer` + akcja |
+| Nawigacja auta | state layers | `Mode` disabled, gdy sesja `STARTING` | — | ring 4 dp | — |
+| Banner `DeX off` | `Start` filled | — | spinner po `Start` | ring 4 dp | — |
+
+Pusty stan ekranu ustawień nie istnieje (sekcje są statyczne); jedyny „pusty" stan = `DeX off` w karcie sesji.
+
+## 11. Dostępność (WCAG 2.1 AA)
+
+- Kontrast: tekst do tła ≥ 4.5:1 (`onSurface`/`surface`, `onErrorContainer`/`errorContainer`), elementy graficzne/UI ≥ 3:1 (`outline`, ikony).
+- Targety ≥ 48 dp (telefon) / 56 dp (auto) — łącznie z `Switch` i segmentami.
+- Stan sesji niesiony **tekstem + ikoną** (nigdy samym kolorem); zmiany stanu ogłaszane przez `LiveRegion` (np. „Starting DeX", „DeX running").
+- `SegmentedSingleChoiceButton`: `contentDescription` = „Display mode, current: Apps / Samsung DeX"; przełącznik klawiatura + pointer w kolejności wizualnej, widoczny ring focus.
+- Ikony dekoracyjne `aria-hidden` (statusy mają tekst).
+- Animacje (otwieranie panelu, spinner) honorują `reduceMotion`; spinner startu ma tekstowy odpowiednik.
+- Skalowanie tekstu do 200% bez utraty treści (layout nie ma stałych wysokości na wiersze tekstu).
+
+## 12. Struktura komponentów Compose (specyfikacja dla wdrożenia)
+
+```
+DexModeSettingsScreen(state, events)                 // Scaffold + TopAppBar „Settings"
+├── ModeSection(state.mode, dexSupported, busy)      // SegmentedSingleChoiceButton + opis unsupported
+├── DexSessionCard(state.session, onAction)          // wiersz statusu / karta błędu + akcja
+├── DexOptionsPanel(state)                           // widoczny gdy mode == DEX (animacja wysokości)
+│   ├── ResolutionRow(state, onPreset)               // ListItem + ExposedMenu
+│   ├── CustomResolutionRow(state, onCustom)         // 2× OutlinedTextField + walidacja
+│   ├── DpiRow(state, onDpi)                         // ListItem + ExposedMenu
+│   └── AutoStartSwitchRow(state, onToggle)          // ListItem + Switch
+├── InTheCarSection(...)                             // istniejące przełączniki (migracja z menu)
+└── UpdatesSection(...)                              // istniejące
+
+CarSurfaceDex(state)                                 // pełny stream DeX (istniejący kanał scrcpy)
+├── CarNavBar(modeAware)                             // Back, Keyboard, Mode (1 s long-press), Hide
+└── DexOfflineBanner(onStart)                        // gdy mode == DEX i sesja != ACTIVE
+```
+
+Model stanów (single source of truth, np. `StateFlow<DexSettingsUiState>`):
+
+```
+DisplayMode      = APPS | DEX          // perz., domyślnie APPS
+DexSessionState  = OFF | STARTING | ACTIVE
+                | ERROR(NoShizuku | ShizukuNotAllowed | DexUnsupported | Timeout | StreamFailed)
+DexSettingsUiState = {
+    mode: DisplayMode
+    dexW: Int, dexH: Int               // 1280×800 domyślnie
+    dexDpi: Int                        // 240 domyślnie
+    dexAutoStart: Boolean              // false domyślnie
+    session: DexSessionState
+    dexSupported: Boolean              // wykrycie Samsung DeX
+    shizukuReady: Boolean
+}
+```
+
+Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`, `ToggleAutoStart(b)`, `RetrySession()`, `OpenShizuku()`, `StartFromCar()`, `SwitchModeFromCar()`.
+
+## 13. Otwarte pytania (do decyzji zespołu przed wdrożeniem)
+
+1. **Domyślne DPI = 240** — do potwierdzenia na realnym aucie (czytelność z odległości); alternatywa 213.
+2. **Przełącznik `Mode` na nawigacji auta** — zaproponowane długie naciśnięcie 1 s; alternatywa: brak `Mode` na aucie (zmiana tylko z telefonu).
+3. Czy `Enable DeX` w błędzie `DexUnsupported` ma otwierać konkretny ekran ustawień Samsunga (`com.sec.android.app.settings`), czy tylko podpowiedź tekstową.
