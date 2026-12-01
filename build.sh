@@ -87,11 +87,14 @@ cp build/base.apk build/unsigned.apk
 (cd build/dex && zip -q ../unsigned.apk classes*.dex)
 if [ -n "$(ls -A build/javares)" ]; then (cd build/javares && zip -qr ../unsigned.apk .); fi
 $BT/zipalign -f 4 build/unsigned.apk build/aligned.apk
-[ -f keys/anyauto.keystore ] || { mkdir -p keys; keytool -genkeypair -keystore keys/anyauto.keystore \
-    -storepass android -keypass android -alias anyauto -keyalg RSA -keysize 2048 \
+KEYSTORE_FILE=${KEYSTORE_FILE:-keys/anyauto.keystore}
+KEYSTORE_PASS=${KEYSTORE_PASS:-android}
+KEY_ALIAS=${KEY_ALIAS:-anyauto}
+[ -f "$KEYSTORE_FILE" ] || { mkdir -p "$(dirname "$KEYSTORE_FILE")"; keytool -genkeypair -keystore "$KEYSTORE_FILE" \
+    -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 \
     -validity 10000 -dname "CN=AnyAuto" >/dev/null 2>&1; }
-$BT/apksigner -J-enable-native-access=ALL-UNNAMED sign --ks keys/anyauto.keystore \
-    --ks-pass pass:android --ks-key-alias anyauto --out $APK build/aligned.apk
+$BT/apksigner -J-enable-native-access=ALL-UNNAMED sign --ks "$KEYSTORE_FILE" \
+    --ks-pass pass:"$KEYSTORE_PASS" --ks-key-alias "$KEY_ALIAS" --out $APK build/aligned.apk
 rm -f $APK.idsig
 
 # ---- 7. sanity checks: the car service, its permissions and the key classes
