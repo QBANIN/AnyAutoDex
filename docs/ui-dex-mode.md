@@ -99,7 +99,7 @@ flowchart TD
     F -->|pierwsza klatka ≤ 20 s| G[Sesja: ACTIVE — ekran AA pokazuje DeX]
     F -->|timeout / błąd streamu| H[Karta błędu + Retry]
     H -->|Retry| F
-    G -->|Ustawienia: wybór 'Apps'<br>lub Mode w nawigacji auta| I[Zatrzymanie streamu + zamknięcie DeX]
+    G -->|Ustawienia: wybór 'Apps'| I[Zatrzymanie streamu + zamknięcie DeX]
     I --> J[Sesja: OFF — ekran AA z siatką aplikacji]
     J -->|auto-start po starcie AA + mode=Dex| D
 ```
@@ -113,7 +113,7 @@ Warianty:
 ## 7. Ekran auta w trybie DeX
 
 - **Powierzchnia**: pełny, full-bleed stream DeX (scrcpy/MediaCodec) zamiast siatki aplikacji — tak samo, jak `MirrorScreen` robi to dziś dla lustra.
-- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): w trybie DeX pozycje: `Back`, `Keyboard`, `Mode`, `Hide`. `Apps`/`Close` znika (DeX ma własnego launchera i własne zamykanie). `Mode` = ikona przełącznika (dwie litery „A↔D" lub `ic_shell`/`ic_car`); **długi naciśnięcie 1 s** (ochrona przed pomyłką na koźle) przełącza `DEX ⇄ APPS` bez sięgania po telefon: przy przejściu do `APPS` zatrzymuje sesję.
+- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): w trybie DeX pozycje: `Back`, `Keyboard`, `Hide`. `Apps`/`Close` znika (DeX ma własnego launchera i własne zamykanie). **Zmiana trybu (DEX ⇄ APPS) tylko z telefonu** (ekran Ustawień) — na nawigacji auta nie ma przełącznika `Mode` (decyzja zespołu).
 - **Banner sesji**: gdy `mode == DEX`, ale sesja `!= ACTIVE` (np. po restarcie): wąski pasek na górze powierzchni, `surfaceContainerHigh`, tekst `DeX off — start it from the phone` + text button `Start`. Wysokość 56 dp, tap ≥ 48 dp.
 - Stany interakcji elementów nawigacji: `hover`/`pressed` = state layer `primary` @ 8%/12%, `focus` = ring 4 dp.
 
@@ -168,7 +168,7 @@ Użycie **tylko ról** (Compose `MaterialTheme.colorScheme` / `typography`), bez
 | Pola custom W/H | normalne | — | — | ring 4 dp | `error` pod polem, zapis zablokowany |
 | Switch auto-start | normalny | — | — | ring 4 dp | — |
 | Karta sesji | tekst/ikona wg §5 | — | spinner + `Starting DeX…` | ring na działaniu | kontener `errorContainer` + akcja |
-| Nawigacja auta | state layers | `Mode` disabled, gdy sesja `STARTING` | — | ring 4 dp | — |
+| Nawigacja auta | state layers | — | — | ring 4 dp | — |
 | Banner `DeX off` | `Start` filled | — | spinner po `Start` | ring 4 dp | — |
 
 Pusty stan ekranu ustawień nie istnieje (sekcje są statyczne); jedyny „pusty" stan = `DeX off` w karcie sesji.
@@ -198,7 +198,7 @@ DexModeSettingsScreen(state, events)                 // Scaffold + TopAppBar „
 └── UpdatesSection(...)                              // istniejące
 
 CarSurfaceDex(state)                                 // pełny stream DeX (istniejący kanał scrcpy)
-├── CarNavBar(modeAware)                             // Back, Keyboard, Mode (1 s long-press), Hide
+├── CarNavBar                                 // Back, Keyboard, Hide (bez Mode — zmiana trybu z telefonu)
 └── DexOfflineBanner(onStart)                        // gdy mode == DEX i sesja != ACTIVE
 ```
 
@@ -219,10 +219,13 @@ DexSettingsUiState = {
 }
 ```
 
-Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`, `ToggleAutoStart(b)`, `RetrySession()`, `OpenShizuku()`, `StartFromCar()`, `SwitchModeFromCar()`.
+Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`, `ToggleAutoStart(b)`, `RetrySession()`, `OpenShizuku()`, `StartFromCar()`.
 
-## 13. Otwarte pytania (do decyzji zespołu przed wdrożeniem)
+## 13. Rozstrzygnięte pytania
 
-1. **Domyślne DPI = 240** — do potwierdzenia na realnym aucie (czytelność z odległości); alternatywa 213.
-2. **Przełącznik `Mode` na nawigacji auta** — zaproponowane długie naciśnięcie 1 s; alternatywa: brak `Mode` na aucie (zmiana tylko z telefonu).
-3. Czy `Enable DeX` w błędzie `DexUnsupported` ma otwierać konkretny ekran ustawień Samsunga (`com.sec.android.app.settings`), czy tylko podpowiedź tekstową.
+- **Domyślne DPI = 240** — potwierdzone (decyzja Qba, 2026-12-01).
+- **Zmiana trybu: tylko z telefonu** — brak przełącznika `Mode` na nawigacji auta (decyzja Qba, 2026-12-01).
+
+## 14. Otwarte pytanie (do decyzji przed wdrożeniem)
+
+1. **Akcja w błędzie `DexUnsupported`** (Samsung, na którym DeX jest niewykryte/wyłączone): przycisk ma otwierać bezpośrednio ekran ustawień DeX w ustawieniach Samsunga (wymaga stabilnego intentu do tego ekranu — do zweryfikowania na realnym One UI), czy karta ma mieć tylko podpowiedź tekstową („Enable DeX in phone Settings: General management → Advanced features → Samsung DeX")? Rekomendacja: podpowiedź tekstowa (nie zależy od firmware Samsunga); jeśli znajdzie się stabilny intent — wariant z przyciskiem.
