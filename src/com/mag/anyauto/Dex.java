@@ -338,7 +338,20 @@ public final class Dex {
             while (running.get()) {
                 String firstLine = in.readLine();
                 if (firstLine == null) {
-                    Log.w(TAG, "dex rtsp: socket closed by host");
+                    if (running.get()) {
+                        // The system tore the WFD session down (e.g. the video was never consumed
+                        // and its send retries ran out). Mark it stopped so a fresh start doesn't
+                        // hit the stale "active" and silently return the dead display id.
+                        Log.w(TAG, "dex rtsp: host closed the session; stopped");
+                        synchronized (this) {
+                            running.set(false);
+                            state = STOPPED;
+                            displayId = -1;
+                        }
+                        releaseResources();
+                    } else {
+                        Log.w(TAG, "dex rtsp: socket closed by host");
+                    }
                     break;
                 }
                 if (firstLine.trim().isEmpty()) continue;

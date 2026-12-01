@@ -5,6 +5,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -44,6 +45,10 @@ public final class DexSession {
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
     // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
     private DatagramSocket videoSocket;
+    // while no decoder holds the socket, a drain thread discards the stream: the system's WFD
+    // sender gives up (send retries exhausted) when the receive buffer fills, killing the session
+    private Thread drainThread;
+    private volatile boolean draining;
 
     private DexSession() {
         // Shizuku died mid-session: the session is gone, even if the service can't be reached
@@ -183,6 +188,7 @@ public final class DexSession {
             } catch (Exception ignored) {
             }
         }
+        stopDrain();
         if (videoSocket != null) {
             videoSocket.close();
             videoSocket = null;
@@ -248,6 +254,7 @@ public final class DexSession {
             } else {
                 startedAt = System.currentTimeMillis();
                 set(STARTING, 0);
+                startDrain(videoSocket);
                 poll();
             }
         } catch (Exception e) {
@@ -261,8 +268,23 @@ public final class DexSession {
 
     /** The socket the DeX display's video flows to; the car's decoder takes it once (or null). */
     public synchronized DatagramSocket takeVideoSocket() {
+        stopDrain();
+        Thread t = drainThread;
+        drainThread = null;
+        if (t != null) {
+            try {
+                t.join(1000); // the drain loop notices the flag within its 500 ms poll
+            } catch (InterruptedException ignored) {
+            }
+        }
         DatagramSocket s = videoSocket;
         videoSocket = null;
+        if (s != null) {
+            try {
+                s.setSoTimeout(0); // the drain used a timeout; the decoder wants blocking reads
+            } catch (Exception ignored) {
+            }
+        }
         return s;
     }
     /** The car closed its screen but the session is still on: keep the socket for the next
@@ -271,6 +293,34 @@ public final class DexSession {
         if (s == null) return;
         if (videoSocket != null) videoSocket.close();
         videoSocket = s;
+        startDrain(s);
+    }
+
+    private void startDrain(DatagramSocket s) {
+        stopDrain();
+        draining = true;
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[1 << 16];
+            try {
+                s.setSoTimeout(500); // poll the flag every 500 ms
+                while (draining) {
+                    try {
+                        s.receive(new DatagramPacket(buf, buf.length)); // discard
+                    } catch (java.net.SocketTimeoutException e) {
+                        // poll again
+                    }
+                }
+            } catch (Exception ignored) {
+                // socket closed: session stopped, or the decoder took it
+            }
+        }, "anyauto-dex-drain");
+        t.setDaemon(true);
+        drainThread = t;
+        t.start();
+    }
+
+    private void stopDrain() {
+        draining = false;
     }
     /**
      * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
