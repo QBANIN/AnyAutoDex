@@ -82,8 +82,13 @@ public final class DexStream {
 
     /** Stops the decoder and closes the socket; safe to call more than once. */
     public void release() {
+        stopKeepingSocket().close();
+    }
+
+    /** Stops the decoder without closing the socket and returns it: the DeX session keeps
+     *  streaming to it while the car's screen is away, and re-opening the card takes it back. */
+    public DatagramSocket stopKeepingSocket() {
         running = false;
-        sock.close();
         Thread t = thread;
         thread = null;
         if (t != null) {
@@ -104,6 +109,7 @@ public final class DexStream {
             } catch (IllegalStateException ignored) {
             }
         }
+        return sock;
     }
 
     // ------------------------------------------------------------------ the one thread

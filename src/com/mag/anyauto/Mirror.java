@@ -760,7 +760,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             touch.cancel();
             IDisplayService s = pushedTo;
             if (dexStream != null) {
-                dexStream.release();
+                // the session still streams on the phone: the socket goes back to it
+                DexSession.get().putBackVideoSocket(dexStream.stopKeepingSocket());
                 dexStream = null;
             }
             if (dexSurface != null) {

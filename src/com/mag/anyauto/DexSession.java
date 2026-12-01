@@ -265,6 +265,13 @@ public final class DexSession {
         videoSocket = null;
         return s;
     }
+    /** The car closed its screen but the session is still on: keep the socket for the next
+     *  takeVideoSocket, so re-opening the card resumes the same stream. */
+    public synchronized void putBackVideoSocket(DatagramSocket s) {
+        if (s == null) return;
+        if (videoSocket != null) videoSocket.close();
+        videoSocket = s;
+    }
     /**
      * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
      * can't see the "starting" state to time it out, and "Starting DeX…" would hang forever.
