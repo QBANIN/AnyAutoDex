@@ -78,6 +78,13 @@
         <activity
             android:name=".SettingsActivity"
             android:exported="false" />
+        <!-- the phone's control surface: touchpad (top) + keyboard (bottom) driving the car screen -->
+        <activity
+            android:name=".ControlModeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
 
         <!-- the car screen simulated on the phone: same display, launch and gesture path as the car -->
         <activity

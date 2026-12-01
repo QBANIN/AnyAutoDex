@@ -14,6 +14,7 @@ public final class Prefs {
     private static final String CAR_APPS = "car_apps";
     private static final String LAST = "last";
     private static final String KEYBOARD_ON_CAR = "keyboard_on_car";
+    private static final String TOUCHPAD_SENSITIVITY = "touchpad_sensitivity";
     private static final String FULL_SCREEN = "full_screen";
     private static final String STRETCH_PORTRAIT = "stretch_portrait";
     private static final String STRETCHED_APPS = "stretched_apps";
@@ -191,6 +192,15 @@ public final class Prefs {
 
     public static void setKeyboardOnCar(Context c, boolean onCar) {
         p(c).edit().putBoolean(KEYBOARD_ON_CAR, onCar).apply();
+    }
+
+    /** How fast the phone's touchpad moves the cursor on the car screen (0.5–2.0, step 0.25; default 1.0). */
+    public static float touchpadSensitivity(Context c) {
+        return p(c).getFloat(TOUCHPAD_SENSITIVITY, 1.0f);
+    }
+
+    public static void setTouchpadSensitivity(Context c, float v) {
+        p(c).edit().putFloat(TOUCHPAD_SENSITIVITY, v).apply();
     }
 
     /** The app also uses the band Android Auto keeps for Apps and Back (default on). */

@@ -763,6 +763,16 @@ public final class DisplayService extends IDisplayService.Stub {
         }
     }
 
+    /** A character from the phone's on-screen keyboard: one event carries it (main thread of the app). */
+    @Override
+    public void keyChar(int unicodeChar) {
+        int id = inputTarget();
+        if (id < 0) return;
+        long now = SystemClock.uptimeMillis();
+        KeyEvent e = new KeyEvent(now, String.valueOf((char) unicodeChar), KeyCharacterMap.VIRTUAL_KEYBOARD, 0);
+        inject(e, id);
+    }
+
     /** Where input goes: the DeX display while its session is active, else our own. */
     private int inputTarget() {
         if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() >= 0) return dex.displayId();
