@@ -52,6 +52,10 @@ public final class DexSession {
     private Thread drainThread;
     private volatile boolean draining;
 
+    // the raw service error of the last failed start, shown under the error card as "Details"
+    private String lastErrorDetail;
+    // the app's context, for the Shizuku auto-retry and the session notification
+    private Context appCtx;
     private DexSession() {
         // Shizuku died mid-session: the session is gone, even if the service can't be reached
         Shell.addListener(new Shell.Listener() {
@@ -147,6 +151,10 @@ public final class DexSession {
     public synchronized int errorReason() {
         return errorReason;
     }
+    /** The raw service error of the last failed start (the "Details" row), or null. */
+    public synchronized String lastErrorDetail() {
+        return lastErrorDetail;
+    }
 
     /** The segments are disabled while the session is moving: STARTING, or a stop in flight. */
     public synchronized boolean busy() {
@@ -159,6 +167,7 @@ public final class DexSession {
      * does nothing (the service would refuse it anyway, and that used to read as "stream failed").
      */
     public void start(Context c) {
+        appCtx = c.getApplicationContext();
         exec.execute(() -> startNow(c));
     }
 
@@ -231,6 +240,7 @@ public final class DexSession {
 
     private void startNow(Context c) {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
+        lastErrorDetail = null;
         Shell.State st = Shell.state();
         if (st == Shell.State.NO_PERMISSION) {
             set(ERROR, ERR_SHIZUKU_NOT_ALLOWED);
@@ -256,10 +266,15 @@ public final class DexSession {
             if (Prefs.dexResolutionAuto(c)) {
                 // "Auto": match the DeX display to the last car screen size and remember it in the settings
                 int[] car = Prefs.carSize(c);
-                if (car != null && car[0] > 0 && car[1] > 0) {
+                // the same rules as the custom dimensions (review n1): ranges and landscape W > H
+                if (car != null && car[0] >= 480 && car[0] <= 3840 && car[1] >= 320 && car[1] <= 2160
+                        && car[0] > car[1]) {
                     w = car[0];
                     h = car[1];
                     Prefs.setDexSize(c, w, h);
+                } else {
+                    Log.w(TAG, "auto size " + (car == null ? "unknown" : car[0] + "x" + car[1])
+                            + " out of range or not landscape: keeping " + w + "x" + h);
                 }
             }
             int id = s.startDeX(w, h, Prefs.dexDpi(c), videoSocket.getLocalPort());
@@ -267,6 +282,7 @@ public final class DexSession {
                 videoSocket.close();
                 videoSocket = null;
                 Log.w(TAG, "startDeX failed: " + s.lastError());
+                lastErrorDetail = s.lastError();
                 set(ERROR, mapError(s.lastError()));
             } else {
                 startedAt = System.currentTimeMillis();
@@ -280,6 +296,7 @@ public final class DexSession {
                 videoSocket = null;
             }
             Log.w(TAG, "startNow failed", e);
+            lastErrorDetail = "exception: " + e;
             set(ERROR, ERR_STREAM_FAILED);
         }
     }
@@ -360,9 +377,19 @@ public final class DexSession {
     }
 
     private void onShizukuChanged() {
-        if (state != ACTIVE && state != STARTING) return;
         Shell.State st = Shell.state();
-        if (st == Shell.State.READY) return;
+        if (st == Shell.State.READY) {
+            // Shizuku is back (boot, or its service restarted): retry a session that failed only
+            // because of it — the user already asked for DeX, so start it without another tap
+            if (state == ERROR
+                    && (errorReason == ERR_NO_SHIZUKU || errorReason == ERR_SHIZUKU_NOT_ALLOWED)
+                    && appCtx != null && Prefs.displayModeIsDex(appCtx)) {
+                Log.i(TAG, "Shizuku ready: retrying the DeX start");
+                exec.execute(() -> startNow(appCtx));
+            }
+            return;
+        }
+        if (state != ACTIVE && state != STARTING) return;
         startedAt = 0;
         set(ERROR, st == Shell.State.NO_PERMISSION ? ERR_SHIZUKU_NOT_ALLOWED : ERR_NO_SHIZUKU);
     }
@@ -372,6 +399,10 @@ public final class DexSession {
         state = newState;
         errorReason = reason;
         if (newState != STARTING) main.removeCallbacks(pollTask);
+        if (appCtx != null) {
+            if (newState == ACTIVE) DexNotice.showSession(appCtx);
+            else DexNotice.cancelSession(appCtx);
+        }
         for (Runnable l : listeners) main.post(l::run);
     }
 
