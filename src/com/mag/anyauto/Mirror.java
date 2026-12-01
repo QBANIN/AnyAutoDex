@@ -15,6 +15,9 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 
+import java.io.IOException;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -178,6 +181,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private Boolean pushedPhoneOn;    // "Keep the phone's screen on"
     private Boolean pushedStretch;    // "Stretch portrait apps"
     private int displayId = -1;
+    // DeX mode: the DeX session (its own display) feeds the compositor through its WFD stream
+    private DexStream dexStream;
+    private Surface dexSurface;
+    private boolean dexActive;
+    private boolean vdPaused; // the virtual display is paused, its surface given to the decoder
     private volatile ComponentName launched;
     private volatile Problem problem;
     private final Runnable applyContent = this::applyContent;
@@ -582,7 +590,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** A tap on the navigation bar (worker thread). All but Apps need an open app. */
     private void navTap(int button) {
         if (button < 0) return;
-        boolean open = launched != null;
+        boolean open = dexActive || launched != null;
         if (!open && button != Compositor.NAV_APPS) return;
         compositor.navPressed(button);
         // like a finger on the app: wakes the phone again if the user had put it to sleep
@@ -592,16 +600,26 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 call(s -> s.key(KeyEvent.KEYCODE_BACK));
                 break;
             case Compositor.NAV_APPS:
-                main.post(() -> {
-                    Nav n = nav;
-                    if (n != null) n.apps();
-                });
+                if (dexActive) {
+                    call(s -> s.key(KeyEvent.KEYCODE_HOME)); // the DeX launcher
+                } else {
+                    main.post(() -> {
+                        Nav n = nav;
+                        if (n != null) n.apps();
+                    });
+                }
                 break;
             case Compositor.NAV_KEYBOARD:
-                toggleKeyboard(r -> say(keyboardMessage(r), false));
+                if (!dexActive) toggleKeyboard(r -> say(keyboardMessage(r), false));
                 break;
             case Compositor.NAV_CLOSE:
-                closeApp();
+                if (dexActive) {
+                    Prefs.setDexMode(context, false);
+                    applyContent();
+                    main.post(listener::onMirrorChanged);
+                } else {
+                    closeApp();
+                }
                 break;
             case Compositor.NAV_HIDE:
                 Prefs.setNavBar(context, false);
@@ -736,6 +754,15 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         io.post(() -> {
             touch.cancel();
             IDisplayService s = pushedTo;
+            if (dexStream != null) {
+                dexStream.release();
+                dexStream = null;
+            }
+            if (dexSurface != null) {
+                dexSurface.release();
+                dexSurface = null;
+            }
+            dexActive = false;
             if (s != null) {
                 try {
                     s.close();
@@ -798,7 +825,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     @Override
     public void inject(MotionEvent e) {
         IDisplayService s = pushedTo;
-        if (s == null || displayId < 0) {
+        if (s == null || (displayId < 0 && !dexActive)) {
             e.recycle();
             return;
         }
@@ -977,6 +1004,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 setProblem(null); // no surface yet
                 return;
             }
+            if (car && Prefs.dexMode(context)) { // car only: the preview keeps the virtual display
+                syncDex(s);
+                return;
+            }
+            if (dexActive) stopDex(s); // the setting came off: the virtual display takes back the screen
             // before the display is made: Android reads it only then. A change while the display
             // is up makes a new one, and the app moved to the phone with the old one: open it again
             Boolean stretch = Prefs.stretchPortrait(context);
@@ -992,13 +1024,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             }
             boolean on = screen != null;
             int w = content.width(), h = content.height();
-            if (displayId < 0 || on != pushedOn || w != pushedW || h != pushedH || dpi != pushedDpi) {
+            if (displayId < 0 || on != pushedOn || w != pushedW || h != pushedH || dpi != pushedDpi || vdPaused) {
                 // without a screen the display gets no surface: it pauses instead of drawing for nobody
                 displayId = s.show(on ? compositor.input() : null, w, h, dpi);
                 pushedOn = on;
                 pushedW = w;
                 pushedH = h;
                 pushedDpi = dpi;
+                vdPaused = false;
                 if (displayId < 0) {
                     setProblem(Shell.rootOnOldAndroid()
                             ? new Problem("Shizuku runs as root",
@@ -1053,6 +1086,81 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     /**
+     * DeX mode: the car shows the DeX desktop, which lives on the display the activator made
+     * (issue A). That display is not ours, so its video arrives the WFD way: the phone's own
+     * Wi-Fi Display client encodes it and streams it over RTP to the loopback port we advertise;
+     * {@link DexStream} decodes it into the compositor, the way the virtual display does in
+     * normal mode. Touch and keys reach the DeX display (DisplayService routes them there).
+     */
+    private void syncDex(IDisplayService s) {
+        int w = content.width(), h = content.height();
+        if (dexActive) {
+            compositor.nav(navBar, navSkip, navRight, true);
+            touch.area(w, h, dpi, null);
+            setProblem(null);
+            return;
+        }
+        try {
+            if (displayId >= 0) {
+                // the compositor input is the decoder's now: the virtual display pauses
+                s.show(null, 0, 0, 0);
+                vdPaused = true;
+            }
+            DatagramSocket sock = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+            sock.setReceiveBufferSize(1 << 20);
+            int port = sock.getLocalPort();
+            int id;
+            try {
+                id = s.startDeX(w, h, dpi, port);
+            } catch (RemoteException e) {
+                sock.close();
+                throw e;
+            }
+            if (id < 0) {
+                sock.close();
+                setProblem(new Problem("Can't start the DeX session", s.lastError()));
+                return;
+            }
+            dexSurface = compositor.attachInput(w, h);
+            dexStream = new DexStream(sock, dexSurface, w, h);
+            dexStream.start();
+            dexActive = true;
+            Log.i(TAG, "dex mode: session on display " + id + ", video on port " + port);
+        } catch (RemoteException e) {
+            stopDex(null);
+            lost(s);
+            return;
+        } catch (Exception e) {
+            Log.e(TAG, "dex mode: " + e, e);
+            stopDex(null);
+            setProblem(new Problem("Can't start the DeX session", String.valueOf(e)));
+            return;
+        }
+        compositor.nav(navBar, navSkip, navRight, true);
+        touch.area(w, h, dpi, null);
+        setProblem(null);
+    }
+
+    /** Ends the DeX session; the virtual display wakes in {@link #sync()} through vdPaused. */
+    private void stopDex(IDisplayService s) {
+        if (dexStream != null) {
+            dexStream.release();
+            dexStream = null;
+        }
+        if (dexSurface != null) {
+            dexSurface.release();
+            dexSurface = null;
+        }
+        if (dexActive && s != null) {
+            try {
+                s.stopDeX();
+            } catch (RemoteException ignored) {
+            }
+        }
+        dexActive = false;
+    }
+
+    /**
      * The first few drives: the car says that the phone's dark screen is on purpose, once per
      * drive, when this phone's screen does go dark (it shares the car display's group, and no
      * setting keeps it on). New users otherwise take the black phone for a crash.
@@ -1092,6 +1200,16 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         Log.w(TAG, "display service died");
         pushedTo = null;
         displayId = -1;
+        if (dexStream != null) {
+            dexStream.release();
+            dexStream = null;
+        }
+        if (dexSurface != null) {
+            dexSurface.release();
+            dexSurface = null;
+        }
+        dexActive = false;
+        vdPaused = false;
         Shell.lost(s);
         setProblem(shellProblem(Shell.state()));
     }
