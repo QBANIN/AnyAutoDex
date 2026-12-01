@@ -1,0 +1,31 @@
+name: Update README status
+
+# Keeps the "Implementation status" section of README.md current automatically:
+# on every push to main it regenerates the section from live GitHub data
+# (merged/open PRs, upstream sync point) and commits it back to main only when
+# the content changed. Manual trigger: workflow_dispatch.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: update-readme-status
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Authenticate gh
+        run: gh auth login --with-token <<< "${{ secrets.GITHUB_TOKEN }}"
+      - name: Refresh README implementation status
+        run: sh tools/update-status.sh
