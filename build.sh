@@ -73,7 +73,7 @@ $BT/aapt2 link -o build/base.apk -I $JAR --manifest build/AndroidManifest.xml \
 
 # ---- 4. AIDL (the Shizuku user-service interface), then compile app + R classes
 $BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
-    src/com/mag/anyauto/IDisplayService.aidl
+    src/pl/qbanin/anyautodex/IDisplayService.aidl
 javac --release 17 -nowarn -Xlint:-deprecation -Xlint:-options -encoding UTF-8 \
     -classpath "$JAR:$LIB_CP" -d build/classes $(find src build/gen -name '*.java')
 (cd build/classes && jar cf ../classes.jar .)
@@ -113,9 +113,9 @@ for m in $MUST_NOT; do
 done
 for f in build/dex/classes*.dex; do $BT/dexdump "$f" | LC_ALL=C sed -n 's/^  Class descriptor  : .\(L[^;]*;\).*/\1/p'; done > build/dex-classes.txt
 for c in Landroidx/car/app/CarAppService\; Landroidx/car/app/navigation/model/NavigationTemplate\; \
-         Lrikka/shizuku/Shizuku\; Lrikka/shizuku/ShizukuProvider\; Lcom/mag/anyauto/R\; \
-         Lcom/mag/anyauto/DisplayService\; Lcom/mag/anyauto/IDisplayService\$Stub\; \
-         Lcom/mag/anyauto/car/AnyAutoService\; Lcom/mag/anyauto/Touch\; Lkotlin/Unit\;; do
+         Lrikka/shizuku/Shizuku\; Lrikka/shizuku/ShizukuProvider\; Lpl/qbanin/anyautodex/R\; \
+         Lpl/qbanin/anyautodex/DisplayService\; Lpl/qbanin/anyautodex/IDisplayService\$Stub\; \
+         Lpl/qbanin/anyautodex/car/AnyAutoService\; Lpl/qbanin/anyautodex/Touch\; Lkotlin/Unit\;; do
     grep -qxF "$c" build/dex-classes.txt || { echo "missing from dex: $c" >&2; exit 1; }
 done
 # the Car App Library reads this jar resource at start-up; without it the host shows a black screen
