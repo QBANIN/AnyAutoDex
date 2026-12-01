@@ -2,6 +2,7 @@ package com.mag.anyauto.car;
 
 import android.content.ComponentName;
 import android.content.Intent;
+import android.util.Log;
 
 import androidx.annotation.NonNull;
 import androidx.car.app.CarContext;
@@ -37,6 +38,13 @@ public final class AnySession extends Session {
         if (Prefs.displayModeIsDex(c)) {
             DexSession.get().ensureRunning(c);
             dexAutoStarted = true;
+            // watchdog: startDeX takes ~30 s — after 60 s of OFF, leave a note in logcat
+            new android.os.Handler(c.getMainLooper()).postDelayed(() -> Log.i("AnySession",
+                            "DeX auto-start: state=" + DexSession.get().state()
+                                    + (DexSession.get().state() == DexSession.OFF
+                                            ? " (still OFF after 60 s — check the \"Details\" in the app's Settings)"
+                                            : " (running)")),
+                    60_000);
         }
         mirror = new Mirror(c, () -> {
             if (screen != null) screen.invalidate();

@@ -123,6 +123,7 @@ final class Ui {
         Button b = baseButton(c, label, accent(c));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(accent(c) & 0x33FFFFFF),
                 null, round(0xFFFFFFFF, dp(c, 24))));
+        b.setMinimumHeight(dp(c, 48)); // a finger-reachable tap target, not just the text height
         return b;
     }
 

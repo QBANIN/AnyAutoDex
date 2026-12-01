@@ -846,6 +846,49 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
+    public synchronized String dexTopApp() {
+        if (dex == null || dex.displayId() < 0) return "";
+        // the activity resumed on the DeX display, as "pkg/.act", from dumpsys
+        try {
+            java.lang.Process p = Runtime.getRuntime().exec("dumpsys activity activities");
+            StringBuilder sb = new StringBuilder();
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(p.getInputStream()));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+            r.close();
+            String text = sb.toString();
+            int i = text.indexOf("Display #" + dex.displayId() + ":");
+            if (i < 0) i = text.indexOf("Display #" + dex.displayId() + " ");
+            if (i < 0) return "";
+            String section = text.substring(i);
+            int j = section.indexOf("Display #", 8);
+            if (j > 0 && j < section.length()) section = section.substring(0, j);
+            int k = section.indexOf("mResumedActivity: ActivityRecord{");
+            if (k < 0) return "";
+            int a = section.indexOf(" u0 ", k);
+            if (a < 0) return "";
+            int b = section.indexOf(' ', a + 4);
+            return b > a ? section.substring(a + 4, b) : "";
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Override
+    public synchronized String launchDexApp(String component) {
+        if (dex == null || dex.displayId() < 0) return "no DeX display";
+        try {
+            java.lang.Process p = Runtime.getRuntime().exec(
+                    new String[]{"am", "start", "-n", component, "--display", String.valueOf(dex.displayId())});
+            p.waitFor();
+            return p.exitValue() == 0 ? "ok" : "start failed";
+        } catch (Exception e) {
+            return e.toString();
+        }
+    }
+
+    @Override
     public synchronized int showHeadless(int w, int h, int d) {
         if (reader == null || reader.getWidth() != w || reader.getHeight() != h) {
             if (readerThread == null) {

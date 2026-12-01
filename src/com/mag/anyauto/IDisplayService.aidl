@@ -96,4 +96,10 @@ interface IDisplayService {
 
     // The session state: "off", "starting", "active" or "stopped".
     String dexState() = 20;
+
+    // The activity resumed on the DeX display, as "pkg/.act"; "" when none or unknown.
+    String dexTopApp() = 21;
+
+    // Starts the component (as "pkg/.act") on the DeX display. Returns "ok" or the reason.
+    String launchDexApp(String component) = 22;
 }
