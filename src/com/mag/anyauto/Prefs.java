@@ -28,6 +28,7 @@ public final class Prefs {
     private static final String CAR_KNOB = "car_knob";
     private static final String POINTER_TOLD = "pointer_told";
     private static final String POINTER_BUTTONS = "pointer_buttons";
+    private static final String DEX_MODE = "dex_mode";
 
     private Prefs() {
     }
@@ -171,6 +172,18 @@ public final class Prefs {
 
     public static void setPointerButtons(Context c, boolean on) {
         p(c).edit().putBoolean(POINTER_BUTTONS, on).apply();
+    }
+
+    /**
+     * The setting "DeX mode": the car shows the Samsung DeX desktop (its own display, made by the
+     * activator) instead of an app on AnyAuto's virtual display. Off by default.
+     */
+    public static boolean dexMode(Context c) {
+        return p(c).getBoolean(DEX_MODE, false);
+    }
+
+    public static void setDexMode(Context c, boolean on) {
+        p(c).edit().putBoolean(DEX_MODE, on).apply();
     }
 
     /** How many drives the car explained the pointer (knob and touchpad cars). */

@@ -699,14 +699,14 @@ public final class DisplayService extends IDisplayService.Stub {
 
     @Override
     public void touch(MotionEvent event) {
-        int id = displayId;
+        int id = inputTarget();
         if (id >= 0) inject(event, id);
         event.recycle();
     }
 
     @Override
     public void key(int keyCode) {
-        int id = displayId;
+        int id = inputTarget();
         if (id < 0) return;
         long now = SystemClock.uptimeMillis();
         for (int action : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
@@ -716,6 +716,11 @@ public final class DisplayService extends IDisplayService.Stub {
         }
     }
 
+    /** Where input goes: the DeX display while its session is active, else our own. */
+    private int inputTarget() {
+        if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() >= 0) return dex.displayId();
+        return displayId;
+    }
     private void inject(InputEvent e, int id) {
         try {
             if (inject == null) {
@@ -763,10 +768,10 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
-    public synchronized int startDeX(int w, int h, int d) {
+    public synchronized int startDeX(int w, int h, int d, int videoPort) {
         try {
             if (dex == null) dex = new Dex();
-            int id = dex.start(w, h, d);
+            int id = dex.start(w, h, d, videoPort);
             Log.i(TAG, "startDeX: display " + id);
             return id;
         } catch (Throwable t) {
