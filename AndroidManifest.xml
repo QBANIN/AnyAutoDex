@@ -105,14 +105,6 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
-        <!-- Shizuku after a reboot: if DeX is the mode, tell the user the session waits for it -->
-        <receiver
-            android:name=".ShizukuBoot"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
 
         <!-- the "Stop" action of the DeX session notification -->
         <receiver
