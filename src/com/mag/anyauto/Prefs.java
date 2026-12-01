@@ -264,6 +264,7 @@ public final class Prefs {
     private static final String DEX_W = "dex_w";
     private static final String DEX_H = "dex_h";
     private static final String DEX_DPI = "dex_dpi";
+    private static final String DEX_AUTO_START = "dex_auto_start";
 
     /** "apps" (the current mode, default) or "dex" (Samsung DeX on the car screen). */
     public static String displayMode(Context c) {
@@ -308,6 +309,14 @@ public final class Prefs {
         p(c).edit().putBoolean("dex_custom", on).apply();
     }
 
+    /** "Start DeX with Android Auto" (default off): the session starts when the car session does. */
+    public static boolean dexAutoStart(Context c) {
+        return p(c).getBoolean(DEX_AUTO_START, false);
+    }
+
+    public static void setDexAutoStart(Context c, boolean on) {
+        p(c).edit().putBoolean(DEX_AUTO_START, on).apply();
+    }
 
     /** "Stop DeX when Android Auto ends" (default on = the fix m4 behavior): off keeps DeX active after leaving the car. */
     public static boolean dexStopOnDisconnect(Context c) {

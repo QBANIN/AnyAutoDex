@@ -1,7 +1,7 @@
 # Specyfikacja UI: tryb DeX w ustawieniach AnyAuto
 
 Status: **propozycja do wdrożenia** (bez kodu produkcyjnego — to specyfikacja dla Android Developera).
-Zakres: opcjonalny **tryb DeX** obok aktualnego trybu (aplikacje na ekranie AA — zostaje domyślny), opcje DeX (rozdzielczość, DPI), indicator stanu sesji, przepływ włączania/wyłączania oraz layouty pod ekran auta i telefon.
+Zakres: opcjonalny **tryb DeX** obok aktualnego trybu (aplikacje na ekranie AA — zostaje domyślny), opcje DeX (rozdzielczość, DPI, auto-start), indicator stanu sesji, przepływ włączania/wyłączania oraz layouty pod ekran auta i telefon.
 
 ## 1. Kontekst i miejsce w aplikacji
 
@@ -18,6 +18,7 @@ Nowe klucze `Prefs` (spójne z istniejącym płaskim `SharedPreferences("anyauto
 | `display_mode` | String | `"apps"` | `"apps"` (aktualny tryb) / `"dex"` |
 | `dex_w`, `dex_h` | Int | `1280`, `800` | wymiary displaya DeX |
 | `dex_dpi` | Int | `240` | DPI displaya DeX |
+| `dex_auto_start` | Boolean | `false` | „uruchom DeX po starcie AA" |
 
 Stan sesji DeX jest **efemeryczny** (nie trwały) — wynika z życia procesu sesji; po restarcie aplikacji sesja = `OFF`.
 
@@ -51,7 +52,7 @@ Stany komponentu:
 | **transition** (sesja `STARTING` lub stop w toku) | oba segmenty `disabled` | zmiana trybu zablokowana do końca operacji |
 | **focus** | ring 4 dp, `primary` @ 40% opacity, na zewnątrz segmentu | nawigacja klawiaturą/pointerem |
 
-Zasada zmiany trybu: `APPS → DEX` od razu uruchamia sesję (przepływ §6); `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`). Tryb `dex` sam w sobie zapewnia sesję przy połączeniu z Android Auto — `AnySession` wczytuje stan po stronie usługi (`DexSession.ensureRunning`), a jeśli sesja nie należy do bieżącego procesu (jej port wideo zginął ze starym procesem), restartuje ją; osobna opcja auto-startu nie istnieje (PRIV-12).
+Zasada zmiany trybu: `APPS → DEX` od razu uruchamia sesję (przepływ §6); `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`). Tryb `dex` sam w sobie zapewnia sesję przy połączeniu z Android Auto — `AnySession` wczytuje stan po stronie usługi (`DexSession.ensureRunning`), a jeśli sesja nie należy do bieżącego procesu (jej port wideo zginął ze starym procesem), restartuje ją; przełącznik „Start DeX with Android Auto" nie jest wymagany — sam tryb dex wystarcza (PRIV-12).
 
 ## 4. Panel „DeX options"
 
@@ -62,6 +63,7 @@ Pojedyncza kolumna `ListItem`-ów (ikonka 18 dp + label + wartość/control po p
 | `Resolution` | `ExposedMenu`: `1280 × 800`, `1600 × 900`, `Custom` | wybór presetu zapisuje `dex_w`/`dex_h`; `Custom` otwiera dwa pola poniżej |
 | `Custom width` / `Custom height` | `OutlinedTextField` (numeric, ime number) — widoczne tylko dla `Custom` | W: 480–3840, H: 320–2160, `W > H` (landscape), oba podzielne przez 2; błąd → `error` pod polem + zapis blokowany; wartość poza zakresem po stracie focus koryguje się do najbliższego dozwolonego (assist text) |
 | `DPI` | `ExposedMenu`: `160`, `213`, `240`, `320` | zapis do `dex_dpi`; brak walidacji (zamknięta lista) |
+| `Start DeX with Android Auto` | `Switch` M3 | zapis do `dex_auto_start`; działa tylko przy `mode == DEX` (panel i tak widoczny tylko w DEX) |
 
 Zmiana `Resolution`/`DPI`, gdy sesja `ACTIVE`: `Snackbar` („DeX will restart") → sesja restartuje się z nowymi parametrami (stop → start, stan `STARTING`). Zmiana, gdy sesja `OFF`: zapis bez restartu (aplikuje się przy kolejnym starcie).
 
@@ -164,6 +166,7 @@ Użycie **tylko ról** (Compose `MaterialTheme.colorScheme` / `typography`), bez
 | Segment trybu | pełna paleta ról | wyblakły + opis | — (oba disabled przy `STARTING`) | ring 4 dp | — |
 | Wiersz opcji (Resolution/DPI) | tap otwiera menu | wyblakły (gdy sesja `STARTING`) | — | ring 4 dp | — (błędy walidacji w polach custom) |
 | Pola custom W/H | normalne | — | — | ring 4 dp | `error` pod polem, zapis zablokowany |
+| Switch auto-start | normalny | — | — | ring 4 dp | — |
 | Karta sesji | tekst/ikona wg §5 | — | spinner + `Starting DeX…` | ring na działaniu | kontener `errorContainer` + akcja |
 | Nawigacja auta | state layers | — | — | ring 4 dp | — |
 | Banner `DeX off` | `Start` filled | — | spinner po `Start` | ring 4 dp | — |
@@ -189,7 +192,8 @@ DexModeSettingsScreen(state, events)                 // Scaffold + TopAppBar „
 ├── DexOptionsPanel(state)                           // widoczny gdy mode == DEX (animacja wysokości)
 │   ├── ResolutionRow(state, onPreset)               // ListItem + ExposedMenu
 │   ├── CustomResolutionRow(state, onCustom)         // 2× OutlinedTextField + walidacja
-│   └── DpiRow(state, onDpi)                         // ListItem + ExposedMenu
+│   ├── DpiRow(state, onDpi)                         // ListItem + ExposedMenu
+│   └── AutoStartSwitchRow(state, onToggle)          // ListItem + Switch
 ├── InTheCarSection(...)                             // istniejące przełączniki (migracja z menu)
 └── UpdatesSection(...)                              // istniejące
 
@@ -208,13 +212,14 @@ DexSettingsUiState = {
     mode: DisplayMode
     dexW: Int, dexH: Int               // 1280×800 domyślnie
     dexDpi: Int                        // 240 domyślnie
+    dexAutoStart: Boolean              // false domyślnie
     session: DexSessionState
     dexSupported: Boolean              // wykrycie Samsung DeX
     shizukuReady: Boolean
 }
 ```
 
-Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`, `RetrySession()`, `OpenShizuku()`, `StartFromCar()`.
+Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`, `ToggleAutoStart(b)`, `RetrySession()`, `OpenShizuku()`, `StartFromCar()`.
 
 ## 13. Rozstrzygnięte pytania
 

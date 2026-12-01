@@ -183,6 +183,8 @@ public final class SettingsActivity extends Activity {
             card.addView(optionRow("Custom height", String.valueOf(h), v -> chooseCustomDim(false)));
         }
         card.addView(optionRow("DPI", String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
+        card.addView(switchRow("Start DeX with Android Auto", Prefs.dexAutoStart(this),
+                (sw, on) -> Prefs.setDexAutoStart(this, on)));
         content.addView(card);
     }
 
