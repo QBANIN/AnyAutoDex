@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
 import android.util.TypedValue;
@@ -63,12 +62,15 @@ public final class SettingsActivity extends Activity {
     // ------------------------------------------------------------------ sections
 
     private void refresh() {
+        int sy = scroll.getScrollY();
         content.removeAllViews();
         refreshMode();
         refreshSession();
         if (Prefs.displayModeIsDex(this)) refreshOptions();
         refreshInCar();
         refreshUpdates();
+        // a state change shouldn't lose the scroll position (the rebuild during STARTING)
+        scroll.post(() -> scroll.scrollTo(0, sy));
     }
 
     private void refreshMode() {
@@ -105,19 +107,16 @@ public final class SettingsActivity extends Activity {
         content.addView(header("DeX session", false));
         int state = DexSession.get().state();
         int reason = DexSession.get().errorReason();
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(12), dp(16), dp(12));
         int bg = state == DexSession.ERROR ? Ui.errorContainer(this) : Ui.card(this);
         int fg = state == DexSession.ERROR ? Ui.onErrorContainer(this) : Ui.text(this);
-        card.setBackground(Ui.round(bg, dp(12)));
-        card.setLayoutParams(margins(dp(16), dp(8)));
 
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         if (state == DexSession.STARTING) {
             ProgressBar p = new ProgressBar(this);
             p.setIndeterminate(true);
-            card.addView(p, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            row.addView(p, new LinearLayout.LayoutParams(dp(24), dp(24)));
         } else {
             int icon = state == DexSession.ACTIVE ? R.drawable.ic_car
                     : state == DexSession.ERROR ? R.drawable.ic_phone_alert : R.drawable.ic_shell;
@@ -125,18 +124,34 @@ public final class SettingsActivity extends Activity {
                     : state == DexSession.ERROR ? fg : Ui.text2(this);
             ImageView iv = new ImageView(this);
             iv.setImageDrawable(Ui.icon(this, icon, tint));
-            card.addView(iv, new LinearLayout.LayoutParams(dp(18), dp(18)));
+            // decorative: the text next to it carries the state
+            iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(iv, new LinearLayout.LayoutParams(dp(18), dp(18)));
         }
         TextView t = Ui.text(this, DexSession.label(state, reason), 14, true, fg);
         t.setPadding(dp(12), 0, 0, 0);
-        card.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         String action = DexSession.actionLabel(state, reason);
-        if (action != null
-                && !(reason == DexSession.ERR_DEX_UNSUPPORTED && !DexSession.dexSettingsOpenable(this))) {
+        if (action != null) {
             Button ab = Ui.textButton(this, action);
             ab.setOnClickListener(v -> onSessionAction(reason));
-            card.addView(ab);
+            row.addView(ab);
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(12), dp(16), dp(12));
+        card.setBackground(Ui.round(bg, dp(12)));
+        card.setLayoutParams(margins(dp(16), dp(8)));
+        card.addView(row);
+        // variant B (spec §5): no button, a hint where the switch is
+        if (state == DexSession.ERROR && reason == DexSession.ERR_DEX_UNSUPPORTED) {
+            TextView hint = Ui.text(this,
+                    "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)",
+                    14, false, fg);
+            hint.setPadding(0, dp(8), 0, 0);
+            card.addView(hint);
         }
         content.addView(card);
     }
@@ -146,7 +161,7 @@ public final class SettingsActivity extends Activity {
         LinearLayout card = card();
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
         card.addView(optionRow("Resolution", w + " × " + h, v -> chooseResolution()));
-        if (!(w == 1280 && h == 800) && !(w == 1600 && h == 900)) {
+        if (Prefs.dexCustom(this)) {
             card.addView(optionRow("Custom width", String.valueOf(w), v -> chooseCustomDim(true)));
             card.addView(optionRow("Custom height", String.valueOf(h), v -> chooseCustomDim(false)));
         }
@@ -164,11 +179,12 @@ public final class SettingsActivity extends Activity {
                     Prefs.setFullScreen(this, on);
                     Mirror.settingsChanged();
                 }));
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (Stretch.available()) {
             card.addView(switchRow("Stretch portrait apps", Prefs.stretchPortrait(this),
                     (sw, on) -> {
                         Prefs.setStretchPortrait(this, on);
                         Mirror.settingsChanged();
+                        Stretch.syncLater(this);
                     }));
         }
         card.addView(switchRow("Keep the phone's screen on", Prefs.keepPhoneOn(this),
@@ -342,10 +358,6 @@ public final class SettingsActivity extends Activity {
             case DexSession.ERR_SHIZUKU_NOT_ALLOWED:
                 openShizuku();
                 break;
-            case DexSession.ERR_DEX_UNSUPPORTED:
-                Intent i = getPackageManager().getLaunchIntentForPackage("com.sec.android.app.settings");
-                if (i != null) startActivity(i);
-                break;
             default: // timeout, stream failed: try again
                 DexSession.get().start(this);
                 break;
@@ -365,9 +377,17 @@ public final class SettingsActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Resolution")
                 .setSingleChoiceItems(items, current, (d, which) -> {
-                    if (which == 0) applyDexSize(1280, 800);
-                    else if (which == 1) applyDexSize(1600, 900);
-                    d.dismiss();
+                    if (which == 0) {
+                        Prefs.setDexCustom(this, false);
+                        applyDexSize(1280, 800);
+                    } else if (which == 1) {
+                        Prefs.setDexCustom(this, false);
+                        applyDexSize(1600, 900);
+                    } else {
+                        // Custom: keep the current values, show the two rows below
+                        Prefs.setDexCustom(this, true);
+                        refresh();
+                    }
                 })
                 .setNegativeButton("Close", null)
                 .show();

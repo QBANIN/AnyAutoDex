@@ -299,6 +299,15 @@ public final class Prefs {
         p(c).edit().putInt(DEX_DPI, dpi).apply();
     }
 
+    /** The resolution dialog chose "Custom": the custom width/height rows show (spec §4). */
+    public static boolean dexCustom(Context c) {
+        return p(c).getBoolean("dex_custom", false);
+    }
+
+    public static void setDexCustom(Context c, boolean on) {
+        p(c).edit().putBoolean("dex_custom", on).apply();
+    }
+
     /** "Start DeX with Android Auto" (default off): the session starts when the car session does. */
     public static boolean dexAutoStart(Context c) {
         return p(c).getBoolean(DEX_AUTO_START, false);

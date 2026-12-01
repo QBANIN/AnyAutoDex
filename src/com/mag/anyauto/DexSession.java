@@ -6,12 +6,17 @@ import android.os.Handler;
 import android.os.Looper;
 
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * The Samsung DeX session as seen from this process. The service says off/starting/active
  * (IDisplayService.dexState); this adds what only a process can observe: the 20 s start timeout
  * and the spec's error states (docs/ui-dex-mode.md §5). Ephemeral: a restarted process re-reads
  * the service and doesn't apply its own timeout to a session it didn't start.
+ *
+ * <p>All service calls run on one single-threaded executor, so a start from the car (auto-start)
+ * and a stop from the settings can't race; a second start while STARTING is a no-op.
  */
 public final class DexSession {
     public static final int OFF = 0, STARTING = 1, ACTIVE = 2, ERROR = 3;
@@ -25,12 +30,25 @@ public final class DexSession {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "anyauto-dex");
+        t.setDaemon(true);
+        return t;
+    });
 
     private int state = OFF;
     private int errorReason;
     private long startedAt; // 0 = not started from this process: no timeout of its own
+    private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
 
     private DexSession() {
+        // Shizuku died mid-session: the session is gone, even if the service can't be reached
+        Shell.addListener(new Shell.Listener() {
+            @Override
+            public void onShellChanged() {
+                onShizukuChanged();
+            }
+        });
     }
 
     public static DexSession get() {
@@ -46,11 +64,6 @@ public final class DexSession {
         } catch (ClassNotFoundException e) {
             return false;
         }
-    }
-
-    /** "Enable DeX" opens Samsung's settings; false when it can't be opened (the action is hidden). */
-    public static boolean dexSettingsOpenable(Context c) {
-        return c.getPackageManager().getLaunchIntentForPackage("com.sec.android.app.settings") != null;
     }
 
     /** The session card's status text (spec §5). */
@@ -78,7 +91,10 @@ public final class DexSession {
         }
     }
 
-    /** The session card's fixing action, or null (none: OFF/STARTING/ACTIVE, unsupported without settings). */
+    /**
+     * The session card's fixing action, or null. DexUnsupported gets no button (spec §5 variant B):
+     * the hint text under the card says where the switch is.
+     */
     public static String actionLabel(int state, int reason) {
         if (state != ERROR) return null;
         switch (reason) {
@@ -86,10 +102,21 @@ public final class DexSession {
             case ERR_SHIZUKU_NOT_ALLOWED:
                 return "Open Shizuku";
             case ERR_DEX_UNSUPPORTED:
-                return "Enable DeX";
+                return null;
             default:
                 return "Retry";
         }
+    }
+
+    /**
+     * What the UI should show (spec §5): the session's own error reason, or a dead Shizuku while
+     * DeX is the mode (no session error, but the mode can't be used). 0 = nothing to show.
+     */
+    public synchronized int attentionReason(Context c) {
+        if (state == ERROR) return errorReason;
+        if (Prefs.displayModeIsDex(c) && Shell.state() != Shell.State.READY)
+            return Shell.state() == Shell.State.NO_PERMISSION ? ERR_SHIZUKU_NOT_ALLOWED : ERR_NO_SHIZUKU;
+        return 0;
     }
 
     public void addListener(Runnable r) {
@@ -108,35 +135,83 @@ public final class DexSession {
         return errorReason;
     }
 
-    /** The segments are disabled while the session is moving (STARTING). */
+    /** The segments are disabled while the session is moving: STARTING, or a stop in flight. */
     public synchronized boolean busy() {
-        return state == STARTING;
+        return state == STARTING || stopping;
     }
 
     /**
-     * Starts (or restarts) the session with the saved options, on a background thread. The result
-     * lands in state(): STARTING first, then ACTIVE, or an ERROR with a reason.
+     * Starts (or restarts) the session with the saved options. One attempt: the result lands in
+     * state() — STARTING first, then ACTIVE, or an ERROR with a reason. A start while STARTING
+     * does nothing (the service would refuse it anyway, and that used to read as "stream failed").
      */
     public void start(Context c) {
-        new Thread(() -> startNow(c), "anyauto-dex").start();
+        exec.execute(() -> startNow(c));
     }
 
     /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
     public void restart(Context c) {
-        new Thread(() -> {
-            IDisplayService s = Shell.service();
-            if (s != null) {
-                try {
-                    s.stopDeX();
-                } catch (Exception ignored) {
-                }
-            }
+        exec.execute(() -> {
+            stopService();
             startNow(c);
-        }, "anyauto-dex-restart").start();
+        });
     }
 
-    /** One start attempt. Runs on a background thread. */
+    /** Stops the session and reports OFF. Called when the mode goes back to apps. */
+    public void stop() {
+        stopping = true;
+        exec.execute(() -> {
+            stopService();
+            startedAt = 0;
+            stopping = false;
+            main.removeCallbacks(pollTask);
+            set(OFF, 0);
+        });
+    }
+
+    private void stopService() {
+        IDisplayService s = Shell.service();
+        if (s != null) {
+            try {
+                s.stopDeX();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * Re-reads the service (the state is ephemeral, and the car process may have started the
+     * session). Safe from any thread; the service call runs on the executor.
+     */
+    public void sync() {
+        exec.execute(this::syncNow);
+    }
+
+    private void syncNow() {
+        if (state == ERROR) return;
+        IDisplayService s = Shell.service();
+        if (s == null) return;
+        String st;
+        try {
+            st = s.dexState();
+        } catch (Exception e) {
+            return;
+        }
+        switch (st == null ? "" : st) {
+            case "active":
+                set(ACTIVE, 0);
+                break;
+            case "starting":
+                if (state != STARTING) set(STARTING, 0);
+                break;
+            default: // off, stopped
+                if (state == STARTING && startedAt > 0) set(ERROR, ERR_STREAM_FAILED);
+                else if (state != OFF) set(OFF, 0);
+        }
+    }
+
     private void startNow(Context c) {
+        if (state == STARTING || stopping) return; // already moving: the service would refuse
         Shell.State st = Shell.state();
         if (st == Shell.State.NO_PERMISSION) {
             set(ERROR, ERR_SHIZUKU_NOT_ALLOWED);
@@ -165,66 +240,32 @@ public final class DexSession {
         }
     }
 
-    /** Stops the session and reports OFF. Called when the mode goes back to apps. */
-    public void stop() {
-        new Thread(() -> {
-            IDisplayService s = Shell.service();
-            if (s != null) {
-                try {
-                    s.stopDeX();
-                } catch (Exception ignored) {
-                }
-            }
-            startedAt = 0;
-            main.removeCallbacks(pollTask);
-            set(OFF, 0);
-        }, "anyauto-dex-stop").start();
-    }
-
     /**
-     * Re-reads the service (the state is ephemeral, and the car process may have started the
-     * session). Safe from any thread; the service call runs on one.
+     * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
+     * can't see the "starting" state to time it out, and "Starting DeX…" would hang forever.
      */
-    public void sync() {
-        new Thread(() -> {
-            if (state == ERROR) return;
-            IDisplayService s = Shell.service();
-            if (s == null) return;
-            String st;
-            try {
-                st = s.dexState();
-            } catch (Exception e) {
-                return;
-            }
-            switch (st == null ? "" : st) {
-                case "active":
-                    set(ACTIVE, 0);
-                    break;
-                case "starting":
-                    if (state != STARTING) set(STARTING, 0);
-                    if (startedAt > 0 && System.currentTimeMillis() - startedAt > START_TIMEOUT_MS) {
-                        startedAt = 0;
-                        set(ERROR, ERR_TIMEOUT);
-                    }
-                    break;
-                default: // off, stopped
-                    if (state == STARTING && startedAt > 0) set(ERROR, ERR_STREAM_FAILED);
-                    else if (state != OFF) set(OFF, 0);
-            }
-        }, "anyauto-dex-sync").start();
-    }
+    private final Runnable pollTask = () -> {
+        if (state != STARTING) return;
+        if (startedAt > 0 && System.currentTimeMillis() - startedAt > START_TIMEOUT_MS) {
+            startedAt = 0;
+            set(ERROR, Shell.service() == null ? ERR_NO_SHIZUKU : ERR_TIMEOUT);
+        } else {
+            sync();
+        }
+    };
 
     private void poll() {
         main.removeCallbacks(pollTask);
         main.postDelayed(pollTask, 1000);
     }
 
-    private final Runnable pollTask = () -> {
-        if (state == STARTING) {
-            sync();
-            poll();
-        }
-    };
+    private void onShizukuChanged() {
+        if (state != ACTIVE && state != STARTING) return;
+        Shell.State st = Shell.state();
+        if (st == Shell.State.READY) return;
+        startedAt = 0;
+        set(ERROR, st == Shell.State.NO_PERMISSION ? ERR_SHIZUKU_NOT_ALLOWED : ERR_NO_SHIZUKU);
+    }
 
     private synchronized void set(int newState, int reason) {
         if (state == newState && errorReason == reason) return;

@@ -213,38 +213,32 @@ public final class MainActivity extends Activity implements Shell.Listener {
         }
 
         // DeX mode: the home card only while the session needs attention (spec §5)
-        if (Prefs.displayModeIsDex(this)) {
-            int state = DexSession.get().state();
-            int reason = DexSession.get().errorReason();
-            if (state != DexSession.ERROR) {
-                Shell.State dst = Shell.state();
-                if (dst != Shell.State.READY)
-                    reason = dst == Shell.State.NO_PERMISSION ? DexSession.ERR_SHIZUKU_NOT_ALLOWED : DexSession.ERR_NO_SHIZUKU;
-                else reason = 0;
+        int dexReason = DexSession.get().attentionReason(this);
+        if (dexReason != 0) {
+            String action = DexSession.actionLabel(DexSession.ERROR, dexReason);
+            Button dbtn = null;
+            View.OnClickListener dact = null;
+            if ("Open Shizuku".equals(action)) {
+                dbtn = Ui.filled(this, "Open " + shizuku);
+                dact = v -> openShizuku();
+            } else if ("Allow AnyAuto in Shizuku".equals(action)) {
+                dbtn = Ui.filled(this, "Allow");
+                dact = v -> Shell.requestPermission();
+            } else if ("Retry".equals(action)) {
+                dbtn = Ui.filled(this, "Retry");
+                dact = v -> DexSession.get().start(this);
             }
-            if (state == DexSession.ERROR || reason != 0) {
-                String action = DexSession.actionLabel(DexSession.ERROR, reason);
-                Button dbtn = null;
-                View.OnClickListener dact = null;
-                if ("Open Shizuku".equals(action)) {
-                    dbtn = Ui.filled(this, "Open " + shizuku);
-                    dact = v -> openShizuku();
-                } else if ("Allow AnyAuto in Shizuku".equals(action)) {
-                    dbtn = Ui.filled(this, "Allow");
-                    dact = v -> Shell.requestPermission();
-                } else if ("Enable DeX".equals(action) && DexSession.dexSettingsOpenable(this)) {
-                    dbtn = Ui.filled(this, "Enable DeX");
-                    dact = v -> {
-                        Intent i = getPackageManager().getLaunchIntentForPackage("com.sec.android.app.settings");
-                        if (i != null) startActivity(i);
-                    };
-                } else if ("Retry".equals(action)) {
-                    dbtn = Ui.filled(this, "Retry");
-                    dact = v -> DexSession.get().start(this);
-                }
-                cards.addView(card(R.drawable.ic_phone_alert, DexSession.label(DexSession.ERROR, reason),
-                        state == DexSession.ERROR ? "" : "DeX mode is on; fix Shizuku to use it.", dbtn, dact));
+            String body;
+            if (dexReason == DexSession.ERR_DEX_UNSUPPORTED) {
+                // variant B (spec §5): no button, the hint says where the switch is
+                body = "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)";
+            } else if (DexSession.get().state() == DexSession.ERROR) {
+                body = "";
+            } else {
+                body = "DeX mode is on; fix Shizuku to use it.";
             }
+            cards.addView(card(R.drawable.ic_phone_alert, DexSession.label(DexSession.ERROR, dexReason),
+                    body, dbtn, dact));
         }
         String update = Updater.readyVersion(this);
         if (update != null) {
