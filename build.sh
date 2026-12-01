@@ -21,7 +21,7 @@ BT=$SDK/build-tools/35.0.0
 COMPILE_SDK=35
 JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
 
-APP_ID=com.mag.anyauto
+APP_ID=pl.qbanin.anyautodex
 TARGET_SDK=35
 VERSION_CODE=14
 VERSION_NAME=0.14
@@ -102,7 +102,7 @@ $BT/aapt2 dump xmltree --file AndroidManifest.xml $APK > build/manifest.txt
 MUST="androidx.car.app.CarAppService androidx.car.app.category.NAVIGATION
       androidx.car.app.NAVIGATION_TEMPLATES androidx.car.app.ACCESS_SURFACE androidx.car.app.minCarApiLevel
       com.google.android.gms.car.application rikka.shizuku.ShizukuProvider
-      moe.shizuku.manager.permission.API_V23 com.mag.anyauto.PreviewActivity"
+      moe.shizuku.manager.permission.API_V23 pl.qbanin.anyautodex.PreviewActivity"
 # no routing: "navigate to" requests stay with Google Maps
 MUST_NOT="androidx.car.app.action.NAVIGATE androidx.car.app.category.FEATURE_CLUSTER"
 for m in $MUST; do

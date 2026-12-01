@@ -1,0 +1,449 @@
+package pl.qbanin.anyautodex;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Looper;
+import android.util.Log;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The Samsung DeX session as seen from this process. The service says off/starting/active
+ * (IDisplayService.dexState); this adds what only a process can observe: the 20 s start timeout
+ * and the spec's error states (docs/ui-dex-mode.md §5). Ephemeral: a restarted process re-reads
+ * the service and doesn't apply its own timeout to a session it didn't start.
+ *
+ * <p>All service calls run on one single-threaded executor, so a start from the car (auto-start)
+ * and a stop from the settings can't race; a second start while STARTING is a no-op.
+ */
+public final class DexSession {
+    public static final int OFF = 0, STARTING = 1, ACTIVE = 2, ERROR = 3;
+    private static final String TAG = "AnyAuto.dex";
+
+    // ERROR reasons
+    public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
+            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5, ERR_WFD_PORT_BUSY = 6;
+
+    private static final long START_TIMEOUT_MS = 20_000;
+    private static final DexSession INSTANCE = new DexSession();
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final ExecutorService exec = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "anyauto-dex");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private int state = OFF;
+    private int errorReason;
+    private long startedAt; // 0 = not started from this process: no timeout of its own
+    private boolean streamOurs; // this process started the session: the video socket is alive (or the decoder holds it)
+    private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
+    // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
+    private DatagramSocket videoSocket;
+    // while no decoder holds the socket, a drain thread discards the stream: the system's WFD
+    // sender gives up (send retries exhausted) when the receive buffer fills, killing the session
+    private Thread drainThread;
+    private volatile boolean draining;
+
+    // the raw service error of the last failed start, shown under the error card as "Details"
+    private String lastErrorDetail;
+    // the app's context, for the Shizuku auto-retry and the session notification
+    private Context appCtx;
+    private DexSession() {
+        // Shizuku died mid-session: the session is gone, even if the service can't be reached
+        Shell.addListener(new Shell.Listener() {
+            @Override
+            public void onShellChanged() {
+                onShizukuChanged();
+            }
+        });
+    }
+
+    public static DexSession get() {
+        return INSTANCE;
+    }
+
+    /** Samsung, Android 11+ and the DeX display APIs; the service re-checks One UI at start. */
+    public static boolean dexSupported() {
+        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER) || Build.VERSION.SDK_INT < 30) return false;
+        try {
+            Class.forName("android.hardware.display.SemWifiDisplayConfig$Builder");
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** The session card's status text (spec §5). */
+    public static String label(int state, int reason) {
+        switch (state) {
+            case OFF:
+                return "DeX off";
+            case STARTING:
+                return "Starting DeX… may take ~30 s";
+            case ACTIVE:
+                return "DeX running";
+            default:
+                switch (reason) {
+                    case ERR_NO_SHIZUKU:
+                        return "Shizuku isn't running";
+                    case ERR_SHIZUKU_NOT_ALLOWED:
+                        return "Allow AnyAuto in Shizuku";
+                    case ERR_DEX_UNSUPPORTED:
+                        return "This phone has no Samsung DeX";
+                    case ERR_TIMEOUT:
+                        return "DeX didn't start (20 s)";
+                    case ERR_WFD_PORT_BUSY:
+                        return "WFD port busy";
+                    default:
+                        return "DeX video stream failed";
+                }
+        }
+    }
+
+    /**
+     * The session card's fixing action, or null. DexUnsupported gets no button (spec §5 variant B):
+     * the hint text under the card says where the switch is.
+     */
+    public static String actionLabel(int state, int reason) {
+        if (state != ERROR) return null;
+        switch (reason) {
+            case ERR_NO_SHIZUKU:
+            case ERR_SHIZUKU_NOT_ALLOWED:
+                return "Open Shizuku";
+            case ERR_DEX_UNSUPPORTED:
+                return null;
+            default:
+                return "Retry";
+        }
+    }
+
+    /**
+     * What the UI should show (spec §5): the session's own error reason, or a dead Shizuku while
+     * DeX is the mode (no session error, but the mode can't be used). 0 = nothing to show.
+     */
+    public synchronized int attentionReason(Context c) {
+        if (state == ERROR) return errorReason;
+        if (Prefs.displayModeIsDex(c) && Shell.state() != Shell.State.READY)
+            return Shell.state() == Shell.State.NO_PERMISSION ? ERR_SHIZUKU_NOT_ALLOWED : ERR_NO_SHIZUKU;
+        return 0;
+    }
+
+    public void addListener(Runnable r) {
+        if (!listeners.contains(r)) listeners.add(r);
+    }
+
+    public void removeListener(Runnable r) {
+        listeners.remove(r);
+    }
+
+    public synchronized int state() {
+        return state;
+    }
+
+    public synchronized int errorReason() {
+        return errorReason;
+    }
+    /** The raw service error of the last failed start (the "Details" row), or null. */
+    public synchronized String lastErrorDetail() {
+        return lastErrorDetail;
+    }
+
+    /** The segments are disabled while the session is moving: STARTING, or a stop in flight. */
+    public synchronized boolean busy() {
+        return state == STARTING || stopping;
+    }
+
+    /**
+     * Starts (or restarts) the session with the saved options. One attempt: the result lands in
+     * state() — STARTING first, then ACTIVE, or an ERROR with a reason. A start while STARTING
+     * does nothing (the service would refuse it anyway, and that used to read as "stream failed").
+     */
+    public void start(Context c) {
+        appCtx = c.getApplicationContext();
+        exec.execute(() -> startNow(c));
+    }
+
+    /**
+     * Makes the session run for a car session that shows the DeX desktop (display mode dex):
+     * the state is ephemeral per process, so a restarted process reads the session as off even
+     * when the service runs it — and a session it didn't start streams to a socket it can't
+     * see. Give the still-binding service a bounded moment, keep a live session of this
+     * process, or restart the rest with this process's own video port. One attempt, like start().
+     */
+    public void ensureRunning(Context c) {
+        exec.execute(() -> {
+            if (state == STARTING || stopping) return;
+            // a fresh process is still binding the service: give it a moment
+            long deadline = System.currentTimeMillis() + 15_000;
+            while (Shell.service() == null && Shell.state() == Shell.State.CONNECTING
+                    && System.currentTimeMillis() < deadline) {
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+            if (state == STARTING || stopping) return;
+            if (state == ACTIVE && streamOurs) return; // this process started it: the stream is alive
+            stopService(); // a session from an earlier lifetime, or none yet
+            streamOurs = false;
+            startNow(c);
+        });
+    }
+
+    /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
+    public void restart(Context c) {
+        exec.execute(() -> {
+            stopService();
+            startNow(c);
+        });
+    }
+
+    /** Stops the session and reports OFF. Called when the mode goes back to apps. */
+    public void stop() {
+        stopping = true;
+        exec.execute(() -> {
+            stopService();
+            startedAt = 0;
+            streamOurs = false;
+            stopping = false;
+            main.removeCallbacks(pollTask);
+            set(OFF, 0);
+        });
+    }
+
+    private void stopService() {
+        IDisplayService s = Shell.service();
+        if (s != null) {
+            try {
+                s.stopDeX();
+            } catch (Exception ignored) {
+            }
+        }
+        Log.i(TAG, "stopService: closing video socket " + (videoSocket == null ? "null" : videoSocket.getLocalPort()));
+        stopDrain();
+        if (videoSocket != null) {
+            videoSocket.close();
+            videoSocket = null;
+        }
+    }
+
+    /**
+     * Re-reads the service (the state is ephemeral, and the car process may have started the
+     * session). Safe from any thread; the service call runs on the executor.
+     */
+    public void sync() {
+        exec.execute(this::syncNow);
+    }
+
+    private void syncNow() {
+        if (state == ERROR) return;
+        IDisplayService s = Shell.service();
+        if (s == null) return;
+        String st;
+        try {
+            st = s.dexState();
+        } catch (Exception e) {
+            return;
+        }
+        switch (st == null ? "" : st) {
+            case "active":
+                set(ACTIVE, 0);
+                break;
+            case "starting":
+                if (state != STARTING) set(STARTING, 0);
+                break;
+            default: // off, stopped
+                if (state == STARTING && startedAt > 0) set(ERROR, ERR_STREAM_FAILED);
+                else if (state != OFF) set(OFF, 0);
+        }
+    }
+
+    private void startNow(Context c) {
+        if (state == STARTING || stopping) return; // already moving: the service would refuse
+        lastErrorDetail = null;
+        Shell.State st = Shell.state();
+        if (st == Shell.State.NO_PERMISSION) {
+            set(ERROR, ERR_SHIZUKU_NOT_ALLOWED);
+            return;
+        }
+        if (st != Shell.State.READY) {
+            set(ERROR, ERR_NO_SHIZUKU);
+            return;
+        }
+        IDisplayService s = Shell.service();
+        if (s == null) {
+            set(ERROR, ERR_NO_SHIZUKU);
+            return;
+        }
+        try {
+            if (videoSocket != null) videoSocket.close();
+            // Explicit IPv4 loopback: on this device getLoopbackAddress() returns ::1, and the system's
+        // WFD sender streams to 127.0.0.1 — an IPv4 datagram never reaches a socket bound to [::1].
+        videoSocket = new DatagramSocket(0, InetAddress.getByName("127.0.0.1"));
+            videoSocket.setReceiveBufferSize(1 << 20);
+            Log.i(TAG, "video socket bound " + videoSocket.getLocalAddress() + ":" + videoSocket.getLocalPort() + " pid=" + android.os.Process.myPid() + " uid=" + android.os.Process.myUid());
+            int w = Prefs.dexW(c), h = Prefs.dexH(c);
+            if (Prefs.dexResolutionAuto(c)) {
+                // "Auto": match the DeX display to the last car screen size and remember it in the settings
+                int[] car = Prefs.carSize(c);
+                // the same rules as the custom dimensions (review n1): ranges and landscape W > H
+                if (car != null && car[0] >= 480 && car[0] <= 3840 && car[1] >= 320 && car[1] <= 2160
+                        && car[0] > car[1]) {
+                    w = car[0];
+                    h = car[1];
+                    Prefs.setDexSize(c, w, h);
+                } else {
+                    Log.w(TAG, "auto size " + (car == null ? "unknown" : car[0] + "x" + car[1])
+                            + " out of range or not landscape: keeping " + w + "x" + h);
+                }
+            }
+            int id = s.startDeX(w, h, Prefs.dexDpi(c), videoSocket.getLocalPort());
+            if (id < 0) {
+                videoSocket.close();
+                videoSocket = null;
+                Log.w(TAG, "startDeX failed: " + s.lastError());
+                lastErrorDetail = s.lastError();
+                set(ERROR, mapError(s.lastError()));
+            } else {
+                startedAt = System.currentTimeMillis();
+                streamOurs = true;
+                set(STARTING, 0);
+                startDrain(videoSocket);
+                poll();
+            }
+        } catch (Exception e) {
+            if (videoSocket != null) {
+                videoSocket.close();
+                videoSocket = null;
+            }
+            Log.w(TAG, "startNow failed", e);
+            lastErrorDetail = "exception: " + e;
+            set(ERROR, ERR_STREAM_FAILED);
+        }
+    }
+
+    /** The socket the DeX display's video flows to; the car's decoder takes it once (or null). */
+    public synchronized DatagramSocket takeVideoSocket() {
+        stopDrain();
+        Thread t = drainThread;
+        drainThread = null;
+        if (t != null) {
+            try {
+                t.join(1000); // the drain loop notices the flag within its 500 ms poll
+            } catch (InterruptedException ignored) {
+            }
+        }
+        DatagramSocket s = videoSocket;
+        videoSocket = null;
+        if (s != null) {
+            try {
+                s.setSoTimeout(0); // the drain used a timeout; the decoder wants blocking reads
+            } catch (Exception ignored) {
+            }
+        }
+        return s;
+    }
+    /** The car closed its screen but the session is still on: keep the socket for the next
+     *  takeVideoSocket, so re-opening the card resumes the same stream. */
+    public synchronized void putBackVideoSocket(DatagramSocket s) {
+        if (s == null) return;
+        if (videoSocket != null) videoSocket.close();
+        videoSocket = s;
+        startDrain(s);
+    }
+
+    private void startDrain(DatagramSocket s) {
+        stopDrain();
+        draining = true;
+        Thread t = new Thread(() -> {
+            byte[] buf = new byte[1 << 16];
+            try {
+                s.setSoTimeout(500); // poll the flag every 500 ms
+                while (draining) {
+                    try {
+                        s.receive(new DatagramPacket(buf, buf.length)); // discard
+                    } catch (java.net.SocketTimeoutException e) {
+                        // poll again
+                    }
+                }
+            } catch (Exception ignored) {
+                // socket closed: session stopped, or the decoder took it
+            }
+        }, "anyauto-dex-drain");
+        t.setDaemon(true);
+        drainThread = t;
+        t.start();
+    }
+
+    private void stopDrain() {
+        draining = false;
+    }
+    /**
+     * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
+     * can't see the "starting" state to time it out, and "Starting DeX…" would hang forever.
+     */
+    private final Runnable pollTask = () -> {
+        if (state != STARTING) return;
+        if (startedAt > 0 && System.currentTimeMillis() - startedAt > START_TIMEOUT_MS) {
+            startedAt = 0;
+            set(ERROR, Shell.service() == null ? ERR_NO_SHIZUKU : ERR_TIMEOUT);
+        } else {
+            sync();
+        }
+    };
+
+    private void poll() {
+        main.removeCallbacks(pollTask);
+        main.postDelayed(pollTask, 1000);
+    }
+
+    private void onShizukuChanged() {
+        Shell.State st = Shell.state();
+        if (st == Shell.State.READY) {
+            // Shizuku is back (boot, or its service restarted): retry a session that failed only
+            // because of it — the user already asked for DeX, so start it without another tap
+            if (state == ERROR
+                    && (errorReason == ERR_NO_SHIZUKU || errorReason == ERR_SHIZUKU_NOT_ALLOWED)
+                    && appCtx != null && Prefs.displayModeIsDex(appCtx)) {
+                Log.i(TAG, "Shizuku ready: retrying the DeX start");
+                exec.execute(() -> startNow(appCtx));
+            }
+            return;
+        }
+        if (state != ACTIVE && state != STARTING) return;
+        startedAt = 0;
+        set(ERROR, st == Shell.State.NO_PERMISSION ? ERR_SHIZUKU_NOT_ALLOWED : ERR_NO_SHIZUKU);
+    }
+
+    private synchronized void set(int newState, int reason) {
+        if (state == newState && errorReason == reason) return;
+        state = newState;
+        errorReason = reason;
+        if (newState != STARTING) main.removeCallbacks(pollTask);
+        if (appCtx != null) {
+            if (newState == ACTIVE) DexNotice.showSession(appCtx);
+            else DexNotice.cancelSession(appCtx);
+        }
+        for (Runnable l : listeners) main.post(l::run);
+    }
+
+    private static int mapError(String e) {
+        if (e == null) return ERR_STREAM_FAILED;
+        String s = e.toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("samsung") || s.contains("dex api") || s.contains("one ui")) return ERR_DEX_UNSUPPORTED;
+        if (s.contains("shizuku")) return ERR_NO_SHIZUKU;
+        if (s.contains("timeout") || s.contains("handshake")) return ERR_TIMEOUT;
+        if (s.contains("port busy")) return ERR_WFD_PORT_BUSY;
+        return ERR_STREAM_FAILED;
+    }
+}
