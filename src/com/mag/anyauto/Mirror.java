@@ -15,9 +15,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 
-import java.io.IOException;
 import java.net.DatagramSocket;
-import java.net.InetAddress;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -189,6 +187,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private volatile ComponentName launched;
     private volatile Problem problem;
     private final Runnable applyContent = this::applyContent;
+    // the DeX session moved (started, stopped): re-sync on the worker thread
+    private Runnable dexChanged;
     // a car Mirror has the display right now; the phone preview stays out of its way
     private static volatile Mirror carShowing;
     private static final CopyOnWriteArrayList<Runnable> carListeners = new CopyOnWriteArrayList<>();
@@ -200,8 +200,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         compositor = new Compositor(this.context);
         thread.start();
         io = new Handler(thread.getLooper());
+        dexChanged = () -> io.post(this::sync);
         touch = new Touch(io, this);
         Shell.addListener(this);
+        DexSession.get().addListener(dexChanged);
     }
 
     /** A new or changed screen surface (size or dpi), from the main thread. */
@@ -614,7 +616,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 break;
             case Compositor.NAV_CLOSE:
                 if (dexActive) {
-                    Prefs.setDexMode(context, false);
+                    Prefs.setDisplayMode(context, "apps");
+                    DexSession.get().stop();
                     applyContent();
                     main.post(listener::onMirrorChanged);
                 } else {
@@ -750,6 +753,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** Closes the display and stops the worker. */
     public void release() {
         Shell.removeListener(this);
+        DexSession.get().removeListener(dexChanged);
         if (carShowing == this) setCarShowing(null);
         io.post(() -> {
             touch.cancel();
@@ -782,6 +786,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     public void releaseQuietly() {
         Shell.removeListener(this);
         compositor.release();
+        DexSession.get().removeListener(dexChanged);
         thread.quitSafely();
     }
 
@@ -1004,11 +1009,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 setProblem(null); // no surface yet
                 return;
             }
-            if (car && Prefs.dexMode(context)) { // car only: the preview keeps the virtual display
+            if (car && DexSession.get().state() == DexSession.ACTIVE) { // car only: the preview keeps the virtual display
                 syncDex(s);
                 return;
             }
-            if (dexActive) stopDex(s); // the setting came off: the virtual display takes back the screen
+            if (dexActive) stopDex(s); // the DeX session ended: the virtual display takes back the screen
             // before the display is made: Android reads it only then. A change while the display
             // is up makes a new one, and the app moved to the phone with the old one: open it again
             Boolean stretch = Prefs.stretchPortrait(context);
@@ -1093,11 +1098,17 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * normal mode. Touch and keys reach the DeX display (DisplayService routes them there).
      */
     private void syncDex(IDisplayService s) {
-        int w = content.width(), h = content.height();
+        int dw = Prefs.dexW(context), dh = Prefs.dexH(context); // the display the stream was made for
         if (dexActive) {
             compositor.nav(navBar, navSkip, navRight, true);
-            touch.area(w, h, dpi, null);
+            touch.area(dw, dh, Prefs.dexDpi(context), null);
             setProblem(null);
+            return;
+        }
+        DatagramSocket sock = DexSession.get().takeVideoSocket();
+        if (sock == null) {
+            // the session is active, but there is no stream to decode (taken already, or it died)
+            setProblem(new Problem("DeX video unavailable", "Start the DeX session again."));
             return;
         }
         try {
@@ -1106,38 +1117,20 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 s.show(null, 0, 0, 0);
                 vdPaused = true;
             }
-            DatagramSocket sock = new DatagramSocket(0, InetAddress.getLoopbackAddress());
-            sock.setReceiveBufferSize(1 << 20);
-            int port = sock.getLocalPort();
-            int id;
-            try {
-                id = s.startDeX(w, h, dpi, port);
-            } catch (RemoteException e) {
-                sock.close();
-                throw e;
-            }
-            if (id < 0) {
-                sock.close();
-                setProblem(new Problem("Can't start the DeX session", s.lastError()));
-                return;
-            }
-            dexSurface = compositor.attachInput(w, h);
-            dexStream = new DexStream(sock, dexSurface, w, h);
+            dexSurface = compositor.attachInput(dw, dh);
+            dexStream = new DexStream(sock, dexSurface, dw, dh);
             dexStream.start();
             dexActive = true;
-            Log.i(TAG, "dex mode: session on display " + id + ", video on port " + port);
-        } catch (RemoteException e) {
-            stopDex(null);
-            lost(s);
-            return;
+            Log.i(TAG, "dex mode: video stream on port " + sock.getLocalPort());
         } catch (Exception e) {
             Log.e(TAG, "dex mode: " + e, e);
+            sock.close();
             stopDex(null);
-            setProblem(new Problem("Can't start the DeX session", String.valueOf(e)));
+            setProblem(new Problem("Can't start the DeX video", String.valueOf(e)));
             return;
         }
         compositor.nav(navBar, navSkip, navRight, true);
-        touch.area(w, h, dpi, null);
+        touch.area(dw, dh, Prefs.dexDpi(context), null);
         setProblem(null);
     }
 
