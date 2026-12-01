@@ -33,6 +33,7 @@ public final class Touch {
     }
 
     static final long TAP_MS = 40;
+    static final long LONG_CLICK_MS = 550; // just over the view's 500 ms long-press timeout
     static final long DRAG_END_MS = 150;
     static final long PINCH_END_MS = 200;
     private static final long FLING_STEP_MS = 8;
@@ -89,6 +90,17 @@ public final class Touch {
             y = clampY(py * sy);
             begin(TAP);
             h.postDelayed(end, TAP_MS);
+        });
+    }
+
+    /** A press held long enough for the app's long-press (its context menu) at the point. */
+    public void longClick(float px, float py) {
+        h.post(() -> {
+            endNow();
+            x = clampX(px * sx);
+            y = clampY(py * sy);
+            begin(TAP);
+            h.postDelayed(end, LONG_CLICK_MS);
         });
     }
 
