@@ -39,10 +39,13 @@ public final class HelpActivity extends Activity {
         para(col, "Tap a text field and the keyboard opens on the car screen. The Keyboard button opens it for the selected text field, or closes it. To type on the phone instead, choose ⋮ → Keyboard → On the phone; the phone's screen then stays on.");
         para(col, "Back is the app's own Back. Apps goes to the apps grid. Close closes the app, like swiping it away in Recents. Hide gives the app the whole width; Android Auto's round bar button at the top of the car screen brings the bar back.");
         para(col, "That bar button is Android Auto's own: it floats over the app until it hides, and a tap on the screen shows it again. Beside a media card (Android Auto's split screen) the app also fills the band under that button. To keep it out of the app's way, turn off ⋮ → Full screen in the car.");
-        if (android.os.Build.VERSION.SDK_INT >= 36) {
+        if (Stretch.available()) {
             para(col, "Apps made only for portrait, such as Amap or Bilibili, are stretched to fill the car screen. If one looks wrong that way, turn off ⋮ → Stretch portrait apps: they then stand upright in a column in the middle.");
+            if (Stretch.byApp()) {
+                para(col, "On Android 15 this is set app by app and counts from the app's next start: if an app that was already open still stands in a column, or stays stretched after you turn the setting off, tap Close on the car screen and open it again.");
+            }
         } else {
-            para(col, "Apps made only for portrait stand upright in a column in the middle of the car screen. Android 16 and newer can stretch them to fill it.");
+            para(col, "Apps made only for portrait stand upright in a column in the middle of the car screen. Android 15 and newer can stretch them to fill it.");
         }
 
         heading(col, "Cars without a touch screen");

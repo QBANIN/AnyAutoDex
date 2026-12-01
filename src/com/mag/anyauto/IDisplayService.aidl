@@ -77,16 +77,22 @@ interface IDisplayService {
     // id, which then differs from the old one; -1 = no display yet. Kept for new displays.
     int stretchPortrait(boolean on) = 16;
 
+    // Android 15, which has no such switch for a display: Android's own per-app override
+    // OVERRIDE_ANY_ORIENTATION_TO_USER, put on the apps in put and taken off those in remove
+    // (package names). It counts only on screens that ignore apps' orientation (the car's, not
+    // the phone's own), and only for activities started after it is set. Returns "ok" or the error.
+    String stretchApps(in String[] put, in String[] remove) = 17;
+
     // Samsung DeX without a computer (Dex.java): the phone's wifi display stack connects to
     // itself over the loopback and system_server makes a DeX display. Returns its display id,
     // or -1 (lastError() then says why: not a samsung device, no dex api, one ui too old,
     // rtsp port busy, handshake timeout, display not found).
-    int startDeX(int width, int height, int dpi) = 17;
+    int startDeX(int width, int height, int dpi) = 18;
 
     // Ends the session: closes the rtsp socket, releases the udp ports and disconnects the
     // wifi display, so the DeX display goes away.
-    void stopDeX() = 18;
+    void stopDeX() = 19;
 
     // The session state: "off", "starting", "active" or "stopped".
-    String dexState() = 19;
+    String dexState() = 20;
 }

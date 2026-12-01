@@ -144,8 +144,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, MENU_FULL, 0, "Full screen in the car").setCheckable(true)
                 .setChecked(Prefs.fullScreen(this));
-        // Android 16+ only (DisplayService.createDisplay): older Android keeps such apps upright
-        if (Build.VERSION.SDK_INT >= 36) {
+        // Android 15+ only (Stretch): older Android keeps such apps upright
+        if (Stretch.available()) {
             menu.add(0, MENU_STRETCH, 0, "Stretch portrait apps").setCheckable(true)
                     .setChecked(Prefs.stretchPortrait(this));
         }
@@ -177,6 +177,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             item.setChecked(on);
             Prefs.setStretchPortrait(this, on);
             Mirror.settingsChanged();
+            Stretch.syncLater(this);
             return true;
         }
         if (item.getItemId() == MENU_PHONE_ON) {

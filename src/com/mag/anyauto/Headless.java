@@ -50,13 +50,24 @@ public final class Headless extends BroadcastReceiver {
                 }
                 // --ez here false: keyboard on the phone (the setting's "On the phone")
                 if (intent.hasExtra("here")) s.keyboardHere(intent.getBooleanExtra("here", true));
-                // --ez stretch true|false: the setting "Stretch portrait apps" (Android 16+); a
+                // --es choose|unchoose <component>: ticks or unticks an app in Choose apps, then
+                // brings Android 15's stretch overrides up to date (Stretch)
+                for (String k : new String[]{"choose", "unchoose"}) {
+                    ComponentName cn = intent.hasExtra(k) ? ComponentName.unflattenFromString(intent.getStringExtra(k)) : null;
+                    if (cn == null) continue;
+                    Prefs.setCarApp(c, cn, k.equals("choose"));
+                    Stretch.sync(c);
+                    Log.i(TAG, "headless: " + k + " " + cn.flattenToShortString() + "; stretched by app: " + Prefs.stretchedApps(c));
+                    return;
+                }
+                // --ez stretch true|false: the setting "Stretch portrait apps" (Android 15+); a
                 // display that is up is made again, so pass --es app to open the app on it again.
                 // With --ez prefonly true only the setting changes: a Mirror (the preview, the car)
                 // picks it up at its next sync, as after the menu.
                 if (intent.hasExtra("stretch")) {
                     boolean on = intent.getBooleanExtra("stretch", true);
                     Prefs.setStretchPortrait(c, on);
+                    Stretch.sync(c);
                     if (intent.getBooleanExtra("prefonly", false)) {
                         Mirror.settingsChanged();
                         Log.i(TAG, "headless: stretch portrait apps " + on + " (setting only)");

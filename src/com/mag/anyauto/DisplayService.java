@@ -197,6 +197,53 @@ public final class DisplayService extends IDisplayService.Stub {
         return displayId;
     }
 
+    // ActivityInfo.OVERRIDE_ANY_ORIENTATION_TO_USER (Android 15+, @Overridable)
+    private static final long ANY_ORIENTATION_TO_USER = 310816437L;
+
+    /**
+     * Android 15 can't make a display ignore apps' orientation (createDisplay), but it has a
+     * per-app compatibility override for it: with OVERRIDE_ANY_ORIENTATION_TO_USER, on a display
+     * that ignores orientation requests (keepLandscape: the car's; the phone's own screen doesn't)
+     * the app's fixed orientation counts as "user", so it fills the display. Android reads it when
+     * an activity is created and keeps it across reboots. The shell user holds
+     * OVERRIDE_COMPAT_CHANGE_CONFIG_ON_RELEASE_BUILD; IPlatformCompat.putOverridesOnReleaseBuilds
+     * doesn't kill the app (`am compat enable` does). Android 14 doesn't know the change id and
+     * skips it.
+     */
+    @Override
+    public String stretchApps(String[] put, String[] remove) {
+        try {
+            Object binder = Class.forName("android.os.ServiceManager")
+                    .getMethod("getService", String.class).invoke(null, "platform_compat");
+            Object pc = Class.forName("com.android.internal.compat.IPlatformCompat$Stub")
+                    .getMethod("asInterface", android.os.IBinder.class).invoke(null, binder);
+            if (put != null && put.length > 0) {
+                Object b = Class.forName("android.app.compat.PackageOverride$Builder").getConstructor().newInstance();
+                b.getClass().getMethod("setEnabled", boolean.class).invoke(b, true);
+                java.util.Map<Long, Object> m = new java.util.HashMap<>();
+                m.put(ANY_ORIENTATION_TO_USER, b.getClass().getMethod("build").invoke(b));
+                Class<?> cc = Class.forName("com.android.internal.compat.CompatibilityOverrideConfig");
+                Object config = cc.getConstructor(java.util.Map.class).newInstance(m);
+                Method putIt = pc.getClass().getMethod("putOverridesOnReleaseBuilds", cc, String.class);
+                for (String p : put) putIt.invoke(pc, config, p);
+                Log.i(TAG, "portrait apps stretched by app: " + String.join(", ", put));
+            }
+            if (remove != null && remove.length > 0) {
+                Class<?> rc = Class.forName("com.android.internal.compat.CompatibilityOverridesToRemoveConfig");
+                Object config = rc.getConstructor(java.util.Set.class)
+                        .newInstance(new java.util.HashSet<>(java.util.Collections.singleton(ANY_ORIENTATION_TO_USER)));
+                Method removeIt = pc.getClass().getMethod("removeOverridesOnReleaseBuilds", rc, String.class);
+                for (String p : remove) removeIt.invoke(pc, config, p);
+                Log.i(TAG, "portrait apps no longer stretched: " + String.join(", ", remove));
+            }
+            return "ok";
+        } catch (Throwable t) {
+            lastError = "stretch apps: " + describe(t);
+            Log.w(TAG, lastError, t);
+            return lastError;
+        }
+    }
+
     /** VirtualDisplayConfig.Builder.setIgnoreActivitySizeRestrictions (Android 16+), or null. */
     private static Method ignoreSizeLimits() {
         if (Build.VERSION.SDK_INT < 34) return null;

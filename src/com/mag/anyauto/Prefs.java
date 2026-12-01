@@ -16,6 +16,7 @@ public final class Prefs {
     private static final String KEYBOARD_ON_CAR = "keyboard_on_car";
     private static final String FULL_SCREEN = "full_screen";
     private static final String STRETCH_PORTRAIT = "stretch_portrait";
+    private static final String STRETCHED_APPS = "stretched_apps";
     private static final String KEEP_PHONE_ON = "keep_phone_on";
     private static final String AUTO_UPDATE = "auto_update";
     private static final String UPDATE_CHECKED = "update_checked";
@@ -202,7 +203,7 @@ public final class Prefs {
 
     /**
      * Portrait-only apps fill the car screen instead of standing upright in a column in the
-     * middle (default on). Android 16+ only: older Android can't do it.
+     * middle (default on). Android 15+ only (Stretch): older Android can't do it.
      */
     public static boolean stretchPortrait(Context c) {
         return p(c).getBoolean(STRETCH_PORTRAIT, true);
@@ -210,6 +211,15 @@ public final class Prefs {
 
     public static void setStretchPortrait(Context c, boolean on) {
         p(c).edit().putBoolean(STRETCH_PORTRAIT, on).apply();
+    }
+
+    /** Packages AnyAuto put Android 15's stretch override on (Stretch), to take it off again. */
+    static Set<String> stretchedApps(Context c) {
+        return new HashSet<>(p(c).getStringSet(STRETCHED_APPS, new HashSet<>()));
+    }
+
+    static void setStretchedApps(Context c, Set<String> packages) {
+        p(c).edit().putStringSet(STRETCHED_APPS, new HashSet<>(packages)).apply();
     }
 
     /** The phone stays awake with its screen on while the car shows AnyAuto (default off). */

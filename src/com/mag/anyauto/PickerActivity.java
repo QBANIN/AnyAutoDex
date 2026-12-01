@@ -63,6 +63,7 @@ public final class PickerActivity extends Activity {
             if (!(o instanceof Apps.App)) return;
             Apps.App a = (Apps.App) o;
             Prefs.setCarApp(this, a.component, !Prefs.isCarApp(this, a.component));
+            Stretch.syncLater(this);
             updateSubtitle();
             adapter.notifyDataSetChanged();
         });

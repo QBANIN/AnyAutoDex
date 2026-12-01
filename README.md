@@ -86,8 +86,10 @@ screen. Android Auto's round button floats over it and hides by itself after a f
 keep it out of the app's way, turn off ⋮ → **Full screen in the car**.
 
 Apps made only for portrait (Amap, Bilibili and others) are stretched to fill the car screen on
-Android 16 and newer. To have them upright in a column in the middle instead, turn off
-⋮ → **Stretch portrait apps**.
+Android 15 and newer. To have them upright in a column in the middle instead, turn off
+⋮ → **Stretch portrait apps**. On Android 15 this is set app by app for the apps you chose, and
+counts from the app's next start: if an app that was already open still stands in a column, tap
+**Close** on the car screen and open it again.
 
 Settings in ⋮: the bar on the left or right, full screen, stretching portrait apps, the keyboard
 on the car screen or the phone, keeping the phone's screen on, and pointer buttons for a knob.
@@ -125,8 +127,10 @@ the ring goes into AnyAuto's bar like above. **Done** brings the usual buttons b
 - **Apps on the car screen skip the phone's lock,** like Android Auto's own apps.
 - **Some apps show black:** apps that protect their windows, such as banking apps, Netflix and
   other DRM video, and Chrome incognito tabs. YouTube works.
-- **Portrait-only apps** show upright in a column in the middle on Android 15 and older. Android
-  16 and newer stretch them to fill the car screen (⋮ → **Stretch portrait apps**).
+- **Portrait-only apps** show upright in a column in the middle on Android 14 and older. Android
+  15 and newer stretch them to fill the car screen (⋮ → **Stretch portrait apps**). On Android 15
+  AnyAuto does it with Android's own per-app compatibility option, which only affects screens that
+  ignore an app's orientation, such as the car screen; turning the setting off takes it off again.
 - **AnyAuto is listed as a navigation app** because only those get the whole car screen. It
   never starts navigation, so Google Maps keeps your directions.
 - **GrapheneOS and some custom ROMs can't list AnyAuto.** Android Auto accepts a car app only
