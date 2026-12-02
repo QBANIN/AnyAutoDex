@@ -25,7 +25,7 @@ open it, and you can turn that off.
 | Starting DeX | — (no DeX support) | **Without a computer:** the Shizuku service runs ScrcpyDex's WFD/Miracast loopback in-process (see [How it works](#how-it-works)) |
 | Input on DeX | — | In progress: touch, knob pointer and the navigation bar on the car screen ([#7](https://github.com/QBANIN/AnyAutoDex/pull/7)) |
 | Build & releases | Author-published APKs | CI-built, keystore-signed APKs from [GitHub Releases](https://github.com/QBANIN/AnyAutoDex/releases); build & verify on every push/PR |
-| Identity | `com.mag.anyauto` | `pl.qbanin.anyautodex` (in progress, [#1](https://github.com/QBANIN/AnyAutoDex/pull/1)) |
+| Identity | `com.mag.anyauto` | `pl.qbanin.anyautodex` |
 
 Everything else — the virtual display, the navigation bar, the knob pointer, the options — comes
 from AnyAuto and is kept in sync with upstream.
@@ -275,7 +275,7 @@ The desktop head unit doesn't need UnknownAuto; a plain `adb install` is enough 
 on every push and pull request, signs it with the release keystore from the repo secrets
 (`qbanin.keystore`), and publishes a release APK when a `v*` tag is pushed.
 
-`src/com/mag/anyauto/` holds the phone app and the Shizuku service, `src/com/mag/anyauto/car/`
+`src/pl/qbanin/anyautodex/` holds the phone app and the Shizuku service, `src/pl/qbanin/anyautodex/car/`
 the Android Auto side. Logs: `adb logcat -s AnyAuto AnyAuto.shell AnyAuto.car`.
 
 ## Support
