@@ -27,7 +27,9 @@ open=$(gh pr list --repo "$REPO" --state open --limit 20 \
 git fetch --depth 1 "$UPSTREAM_URL" refs/heads/main:refs/remotes/upstream-tip
 up_sha=$(git rev-parse --short upstream-tip)
 up_subj=$(git log -1 --format=%s upstream-tip)
-ahead=$(git rev-list --count upstream-tip..HEAD)
+# exclude the auto-generated refresh commits so the count is stable between runs
+ahead=$(git rev-list --count upstream-tip..HEAD \
+  --fixed-strings --invert-grep --grep="docs: refresh README implementation status")
 
 # --- build the section body ----------------------------------------------------
 
