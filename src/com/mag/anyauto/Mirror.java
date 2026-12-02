@@ -183,6 +183,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private DexStream dexStream;
     private Surface dexSurface;
     private boolean dexActive;
+    private int dexRetries; // review M1: retries while the phone preview holds the video socket
     private boolean vdPaused; // the virtual display is paused, its surface given to the decoder
     private volatile ComponentName launched;
     private volatile Problem problem;
@@ -1211,6 +1212,12 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (sock == null) {
             // the session is active, but there is no stream to decode (taken already, or it died)
             setProblem(new Problem("DeX video unavailable", "Start the DeX session again."));
+            // the phone preview may hold the socket briefly: retry a couple of times before
+            // keeping the problem card for the whole drive (review M1)
+            if (dexRetries < 2) {
+                dexRetries++;
+                io.postDelayed(this::sync, 500);
+            }
             return;
         }
         try {
@@ -1224,6 +1231,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     ok ? null : new Problem("DeX video stream failed", detail))));
             dexStream.start();
             dexActive = true;
+            dexRetries = 0;
             Log.i(TAG, "dex mode: video stream on port " + sock.getLocalPort());
         } catch (Exception e) {
             Log.e(TAG, "dex mode: " + e, e);

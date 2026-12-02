@@ -55,6 +55,9 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private SurfaceView dexView;
     private DexStream dexStream;
     private boolean dexMode;
+    // held in fields so onDestroy can detach them: both registries live as long as the process
+    private final Runnable dexStateListener = () -> runOnUiThread(this::updateDexPreview);
+    private final Runnable carShowingListener = this::onCarShowingChanged;
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -88,6 +91,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             });
         }
 
+        blocked = Mirror.carShowing(); // before the listeners register (review m3)
         dexMode = Prefs.displayModeIsDex(this);
         if (dexMode) {
             // item 9: the second surface, the DeX desktop, beside the virtual display's picture
@@ -102,8 +106,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             });
             area.addView(dexView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-            DexSession.get().addListener(() -> runOnUiThread(this::updateDexPreview));
-            Mirror.addCarListener(this::onCarShowingChanged);
+            DexSession.get().addListener(dexStateListener);
+            Mirror.addCarListener(carShowingListener);
         }
         LinearLayout msg = new LinearLayout(this);
         msg.setOrientation(LinearLayout.VERTICAL);
@@ -258,6 +262,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         }
         if (blocked) mirror.releaseQuietly();
         else mirror.release();
+        DexSession.get().removeListener(dexStateListener);
+        Mirror.removeCarListener(carShowingListener);
         super.onDestroy();
     }
 
@@ -328,6 +334,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private void dexMessage(int state) {
         if (state == DexSession.STARTING)
             showMessage("Starting DeX…", "This takes ~30 s on Samsung phones.");
+        else if (state == DexSession.ERROR)
+            showMessage("DeX failed", "See the app's Settings for details.");
         else
             showMessage("DeX is off", "Start it in Settings or the Quick Settings tile.");
     }
