@@ -104,7 +104,7 @@ public final class DexSession {
                     case ERR_DEX_UNSUPPORTED:
                         return "This phone has no Samsung DeX";
                     case ERR_TIMEOUT:
-                        return "DeX didn't start (20 s)";
+                        return "DeX didn't start (60 s)";
                     case ERR_WFD_PORT_BUSY:
                         return "WFD port busy";
                     default:
