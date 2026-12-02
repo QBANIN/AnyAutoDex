@@ -1202,6 +1202,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      */
     private void syncDex(IDisplayService s) {
         int dw = Prefs.dexW(context), dh = Prefs.dexH(context); // the display the stream was made for
+        // the car shows DeX from here on: the phone preview gives its decoder the video socket
+        // back (its onCarShowingChanged stops the preview stream), the retry below picks it up
+        setCarShowing(this);
         if (dexActive) {
             compositor.nav(navBar, navSkip, navRight, true);
             touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
