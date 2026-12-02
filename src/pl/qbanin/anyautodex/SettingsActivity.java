@@ -6,9 +6,13 @@ import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.RemoteException;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -190,6 +194,48 @@ public final class SettingsActivity extends Activity {
         card.setBackground(Ui.round(bg, dp(12)));
         card.setLayoutParams(margins(dp(16), dp(8)));
         card.addView(row);
+        // "Type into DeX" (spec §5): typing here lands in the focused field on the DeX
+        // desktop (keyChar per char, DEL on delete, ENTER on the IME action); drawn only
+        // while the session is ACTIVE, like the "Stop DeX" button above
+        if (state == DexSession.ACTIVE) {
+            TextView typeLabel = Ui.text(this, "Type into DeX", 14, true, fg);
+            typeLabel.setPadding(0, dp(12), 0, dp(4));
+            card.addView(typeLabel);
+
+            EditText et = new EditText(this);
+            et.setHint("Text goes to the focused field on the DeX screen");
+            et.setTextColor(fg);
+            et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16); // bodyLarge (spec §5/§9)
+            et.setSingleLine(true);
+            et.setMinHeight(dp(48));
+            et.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    // before = chars removed, count = chars inserted at 'start'
+                    IDisplayService svc = Shell.service();
+                    if (svc == null) return; // not connected: nothing to type into
+                    try {
+                        for (int i = 0; i < before; i++) svc.key(KeyEvent.KEYCODE_DEL);
+                        for (int i = 0; i < count; i++) svc.keyChar((int) s.charAt(start + i));
+                    } catch (RemoteException e) {
+                        Shell.lost(svc);
+                    }
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                }
+            });
+            et.setOnEditorActionListener((v, actionId, event) -> {
+                dexKey(KeyEvent.KEYCODE_ENTER);
+                return true;
+            });
+            card.addView(et);
+        }
         // the raw service error under the card, collapsed behind "Details" (spec item 1)
         if (state == DexSession.ERROR) {
             String det = DexSession.get().lastErrorDetail();
@@ -685,6 +731,16 @@ public final class SettingsActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, e.toString(), Toast.LENGTH_SHORT).show();
+        }
+    }
+    /** One key into the display the input goes to right now (spec §5: ENTER from the field). */
+    private void dexKey(int keyCode) {
+        IDisplayService svc = Shell.service();
+        if (svc == null) return;
+        try {
+            svc.key(keyCode);
+        } catch (RemoteException e) {
+            Shell.lost(svc);
         }
     }
 }
