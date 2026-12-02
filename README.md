@@ -88,6 +88,7 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 - #20 fix(update-status): exclude refresh commits from ahead count (2026-12-02)
 - #19 fix(update-status): fetch upstream tip via explicit refspec (2026-12-02)
 - #18 PRIV-21: ratify DeX-mode car nav bar (5 icons) in spec §7 (2026-12-02)
+- #17 feat: DeX desktop preview on the phone (brainstorm item 9) (2026-12-02)
 - #16 fix: drop BOOT_COMPLETED handling — Shizuku restarts itself on boot (2026-12-01)
 - #15 feat: DeX reliability + settings polish (brainstorm items) (2026-12-01)
 - #14 fix: DeX desktop on the car screen when dex mode is selected (PRIV-12) (2026-12-01)
@@ -105,10 +106,9 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 
 **In progress**
 
-- #17 feat: DeX desktop preview on the phone (brainstorm item 9) — branch `feat/dex-preview`
 - #1 AnyAutoDex: rename package to pl.qbanin.anyautodex + DeX implementation plan — branch `chore/rename-package-pl-qbanin-anyautodex`
 
-**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 29 commits ahead.
+**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 32 commits ahead.
 
 <!-- STATUS:END -->
 
