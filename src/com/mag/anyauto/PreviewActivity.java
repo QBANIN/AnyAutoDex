@@ -56,7 +56,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private DexStream dexStream;
     private boolean dexMode;
     // held in fields so onDestroy can detach them: both registries live as long as the process
-    private final Runnable dexStateListener = () -> runOnUiThread(this::updateDexPreview);
+    private final Runnable dexStateListener = this::updateDexPreview; // DexSession.set() posts to main already
     private final Runnable carShowingListener = this::onCarShowingChanged;
     @Override
     protected void onCreate(Bundle b) {
@@ -311,9 +311,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             DatagramSocket sock = DexSession.get().takeVideoSocket();
             if (sock != null) {
                 dexStream = new DexStream(sock, dexView.getHolder().getSurface(),
-                        Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> {
-                            if (!ok) runOnUiThread(() -> showMessage("DeX video failed", detail));
-                        });
+                        Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> runOnUiThread(
+                                () -> showMessage(ok ? null : "DeX video failed", ok ? null : detail)));
                 dexStream.start();
                 dexView.setVisibility(View.VISIBLE);
                 showMessage(null, null);
