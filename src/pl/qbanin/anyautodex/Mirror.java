@@ -1383,7 +1383,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     text = "Retry from the phone's settings.";
             }
         } else if (state == DexSession.STARTING) {
-            text = "This can take up to 20 seconds.";
+            text = "This can take up to a minute.";
         } else {
             text = "Start DeX from the phone's settings.";
         }

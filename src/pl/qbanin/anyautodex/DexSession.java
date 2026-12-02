@@ -15,7 +15,7 @@ import java.util.concurrent.Executors;
 
 /**
  * The Samsung DeX session as seen from this process. The service says off/starting/active
- * (IDisplayService.dexState); this adds what only a process can observe: the 20 s start timeout
+ * (IDisplayService.dexState); this adds what only a process can observe: the 60 s start timeout
  * and the spec's error states (docs/ui-dex-mode.md §5). Ephemeral: a restarted process re-reads
  * the service and doesn't apply its own timeout to a session it didn't start.
  *
@@ -30,7 +30,11 @@ public final class DexSession {
     public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
             ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5, ERR_WFD_PORT_BUSY = 6;
 
-    private static final long START_TIMEOUT_MS = 20_000;
+    // The service side can take up to ~41 s to start (5 s port-free wait + 6 s RTSP loopback
+    // + 15 s RTSP handshake + 15 s display wait). The app timeout must outlive that, or the app
+    // declares ERROR while the service is still starting: retries then hit "dex is already
+    // starting", and a late "active" is never re-read (syncNow bails on ERROR).
+    private static final long START_TIMEOUT_MS = 60_000;
     private static final DexSession INSTANCE = new DexSession();
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -263,7 +267,15 @@ public final class DexSession {
                 if (state != STARTING) set(STARTING, 0);
                 break;
             default: // off, stopped
-                if (state == STARTING && startedAt > 0) set(ERROR, ERR_STREAM_FAILED);
+                if (state == STARTING && startedAt > 0) {
+                    // the service died mid-start: surface its real reason, not a generic one
+                    try {
+                        lastErrorDetail = s.lastError();
+                        set(ERROR, mapError(lastErrorDetail));
+                    } catch (Exception e) {
+                        set(ERROR, ERR_STREAM_FAILED);
+                    }
+                }
                 else if (state != OFF) set(OFF, 0);
         }
     }
