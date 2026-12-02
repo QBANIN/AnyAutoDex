@@ -1,6 +1,11 @@
 package pl.qbanin.anyautodex;
 
 import android.graphics.Point;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaCodec;
+import android.media.MediaFormat;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -18,6 +23,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -35,6 +41,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * believes a wireless DeX sink is connected and makes a DeX display, named {@link #DISPLAY_NAME}.
  * A display listener catches the display id as it appears; if the caller asked for a size, the
  * display is resized to it.
+ * <p>
+ * The DeX desktop's audio rides the fake connection's second rtp channel; this class
+ * consumes it and plays it through AudioTrack, so the sound reaches the car like local
+ * media audio.
  * <p>
  * All Samsung- and hidden-API access is by reflection: this file must compile against the plain
  * SDK, where {@code android.os.ServiceManager}, {@code DisplayManagerGlobal} and the Samsung
@@ -69,7 +79,7 @@ public final class Dex {
     private int displayId = -1;
     private int rtpVideoPort, rtpAudioPort;
     private Socket rtspSocket;
-    private DatagramSocket audioDrain;
+    private DatagramSocket audioRtp;
     private HandlerThread watchThread;
     private Object listenerProxy;
 
@@ -94,7 +104,9 @@ public final class Dex {
     /**
      * Creates the DeX display and returns its display id. The phone's WFD client will stream the
      * display's video (H.264 over RTP) to the loopback port the caller bound; the caller's
-     * decoder consumes it. Throws with a readable reason on failure: not a samsung device,
+     * decoder consumes it; the desktop's audio (the connection's second rtp channel) is
+     * consumed and played by this class. Throws with a readable reason on failure: not a
+     * samsung device,
      * android too old, no dex api, one ui too old, rtsp port busy, the system did not open the
      * rtsp port, handshake timeout, display not found.
      */
@@ -112,7 +124,7 @@ public final class Dex {
             waitPortFree(RTSP_PORT, 5000);
             rtpVideoPort = videoPort; // the app's decoder owns the socket
             rtpAudioPort = allocatePort();
-            audioDrain = startDrain(rtpAudioPort);
+            audioRtp = startAudio(rtpAudioPort);
             startWatching();
             connectWifiDisplayWithConfig.invoke(idm, buildConfig(), buildCallback());
             rtspSocket = connectRtspLoopback(6000);
@@ -216,8 +228,8 @@ public final class Dex {
     private void releaseResources() {
         closeQuietly(rtspSocket);
         rtspSocket = null;
-        closeQuietly(audioDrain);
-        audioDrain = null;
+        closeQuietly(audioRtp);
+        audioRtp = null;
         if (watchThread != null) {
             unregisterListener();
             listenerProxy = null;
@@ -259,23 +271,165 @@ public final class Dex {
         }
     }
 
-    // The dummy rtp streams flow to these ports; drain them so nothing queues up.
-    private DatagramSocket startDrain(int port) throws Exception {
+    // The WFD audio channel: the phone puts the DeX desktop's sound here as rtp packets on
+    // this loopback port. Consume them instead of discarding (see docs/dex-audio.md):
+    // strip the rtp header, decode per the codec the source chose from what we advertised,
+    // and play the result through AudioTrack so it reaches the car like local media audio.
+    private DatagramSocket startAudio(int port) throws Exception {
         DatagramSocket ds = new DatagramSocket(port, InetAddress.getByName("127.0.0.1"));
-        Thread t = new Thread(() -> {
-            byte[] buf = new byte[4096];
-            DatagramPacket dp = new DatagramPacket(buf, buf.length);
+        AudioOut out = new AudioOut();
+        Thread t = new Thread(() -> audioLoop(ds, out), "AnyDex-audio-" + port);
+        t.setDaemon(true);
+        t.start();
+        return ds;
+    }
+
+    // One rtp datagram at a time: strip the header, hand the payload to the player.
+    private void audioLoop(DatagramSocket ds, AudioOut out) {
+        byte[] buf = new byte[65536];
+        DatagramPacket dp = new DatagramPacket(buf, buf.length);
+        try {
             while (running.get() && !Thread.currentThread().isInterrupted()) {
                 try {
                     ds.receive(dp);
                 } catch (Exception e) {
                     break; // the socket was closed by stop()
                 }
+                byte[] d = dp.getData();
+                int off = dp.getOffset();
+                int len = dp.getLength();
+                if (len < 13) continue;
+                int b0 = d[off] & 0xFF;
+                int header = 12 + 4 * (b0 & 0x0F); // the base header plus the CSRC list it claims
+                int pad = (b0 & 0x20) != 0 ? (d[off + len - 1] & 0x7F) : 0;
+                int at = off + header;
+                int n = len - header - pad;
+                if (n <= 0) continue;
+                out.feed(d, at, n);
             }
-        }, "AnyDex-drain-" + port);
-        t.setDaemon(true);
-        t.start();
-        return ds;
+        } finally {
+            out.release();
+        }
+    }
+
+    /** The DeX desktop's sound, fed one rtp payload at a time and played. */
+    private final class AudioOut {
+        // The codec string does not state the lpcm rate, so this is the assumed one: the
+        // rate the phone's mixer usually runs. If the pitch is off on device, adjust this
+        // (docs/dex-audio.md, on-device verification).
+        private static final int LPCM_RATE_HZ = 48000;
+
+        private AudioTrack track; // where the pcm goes (both codec paths)
+        private MediaCodec decoder; // the aac path only
+        private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+        private boolean decided;
+
+        void feed(byte[] d, int at, int n) {
+            if (!decided) {
+                decided = true;
+                // the first payload tells us the codec the source chose: an ADTS sync
+                // word means aac in adts frames, anything else is treated as raw lpcm
+                if ((d[at] & 0xFF) == 0xFF && (d[at + 1] & 0xF0) == 0xF0) {
+                    startAac();
+                } else {
+                    startLpcm();
+                }
+            }
+            if (decoder != null) {
+                queueInput(d, at, n);
+                pump();
+            } else if (track != null) {
+                track.write(d, at, n, -1);
+            }
+        }
+
+        private void startAac() {
+            try {
+                MediaFormat mf = MediaFormat.createAudioFormat("audio/adts", LPCM_RATE_HZ, 2);
+                decoder = MediaCodec.createDecoderByType("audio/adts");
+                decoder.configure(mf, null, null, 0);
+                decoder.start();
+                Log.i(TAG, "dex audio: aac (adts) over rtp");
+            } catch (IOException e) {
+                Log.e(TAG, "dex audio: no aac decoder", e);
+                decoder = null;
+            }
+        }
+
+        private void startLpcm() {
+            int mask = AudioFormat.CHANNEL_OUT_STEREO;
+            int min = AudioTrack.getMinBufferSize(LPCM_RATE_HZ, mask, AudioFormat.ENCODING_PCM_16BIT);
+            track = new AudioTrack(AudioManager.STREAM_MUSIC, LPCM_RATE_HZ, mask,
+                    AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 4096), AudioTrack.MODE_STREAM);
+            track.play();
+            Log.i(TAG, "dex audio: lpcm 16-bit stereo " + LPCM_RATE_HZ + "hz (assumed rate)");
+        }
+
+        private void queueInput(byte[] d, int at, int n) {
+            int i;
+            try {
+                i = decoder.dequeueInputBuffer(0);
+            } catch (IllegalStateException e) {
+                return; // released under us
+            }
+            if (i < 0) return;
+            ByteBuffer b = decoder.getInputBuffer(i);
+            if (b == null || b.capacity() < n) return;
+            b.clear();
+            b.put(d, at, n);
+            decoder.queueInputBuffer(i, 0, n, System.nanoTime() / 1000, 0);
+        }
+
+        // Move decoded frames out of the codec into the track; the track is created at the
+        // format the codec reports for its output, the first time.
+        private void pump() {
+            for (;;) {
+                int o;
+                try {
+                    o = decoder.dequeueOutputBuffer(info, 0);
+                } catch (IllegalStateException e) {
+                    return; // released under us
+                }
+                if (o < 0) return;
+                if (track == null) {
+                    MediaFormat of = decoder.getOutputFormat();
+                    int rate = of.containsKey("sample-rate") ? of.getInteger("sample-rate") : LPCM_RATE_HZ;
+                    int ch = of.containsKey("channel-count") ? of.getInteger("channel-count") : 2;
+                    int mask = ch > 1 ? AudioFormat.CHANNEL_OUT_STEREO : AudioFormat.CHANNEL_OUT_MONO;
+                    int min = AudioTrack.getMinBufferSize(rate, mask, AudioFormat.ENCODING_PCM_16BIT);
+                    track = new AudioTrack(AudioManager.STREAM_MUSIC, rate, mask,
+                            AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 4096), AudioTrack.MODE_STREAM);
+                    track.play();
+                    Log.i(TAG, "dex audio: aac pcm out " + rate + "hz, " + ch + "ch");
+                }
+                if (info.size > 0) {
+                    ByteBuffer b = decoder.getOutputBuffer(o);
+                    if (b != null) {
+                        b.position(info.offset);
+                        b.limit(info.offset + info.size);
+                        byte[] pcm = new byte[info.size];
+                        b.get(pcm);
+                        track.write(pcm, 0, pcm.length, -1);
+                    }
+                }
+                decoder.releaseOutputBuffer(o, false);
+            }
+        }
+
+        void release() {
+            if (decoder != null) {
+                try {
+                    decoder.stop();
+                } catch (IllegalStateException ignored) {
+                }
+                decoder.release();
+                decoder = null;
+            }
+            if (track != null) {
+                track.release();
+                track = null;
+            }
+        }
     }
 
     private static Object buildConfig() throws Exception {
