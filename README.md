@@ -85,6 +85,7 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 
 **Recently merged**
 
+- #22 fix: B1 — preview gives the video socket back when the car shows DeX (completes PR #17 review fixes) (2026-12-02)
 - #21 PRIV-21: spec for phone keyboard into DeX display ("Type into DeX" field) (2026-12-02)
 - #20 fix(update-status): exclude refresh commits from ahead count (2026-12-02)
 - #19 fix(update-status): fetch upstream tip via explicit refspec (2026-12-02)
@@ -109,7 +110,7 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 
 - #1 AnyAutoDex: rename package to pl.qbanin.anyautodex + DeX implementation plan — branch `chore/rename-package-pl-qbanin-anyautodex`
 
-**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 34 commits ahead.
+**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 36 commits ahead.
 
 <!-- STATUS:END -->
 
