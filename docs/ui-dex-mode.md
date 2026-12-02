@@ -86,6 +86,8 @@ Timeout = brak pierwszej klatki streamu w 20 s od startu. Karta błędu używa k
 
 Karta statusu na **home** pokazuje ten sam stan tylko dla stanów wymagających uwagi: `ERROR(*)` i `mode == DEX` z Shizuku zgasłym. Po rozwiązaniu (sesja `ACTIVE` lub tryb `APPS`) znika — spójnie z istniejącym wzorcem kart „tylko gdy coś trzeba zrobić".
 
+**Pole „Type into DeX"** (telefon, widoczne tylko gdy sesja `ACTIVE`): poniżej wiersza statusu na karcie „DeX session" — jedno-liniowe pole tekstowe (`bodyLarge`, target ≥ 48 dp, role kolorów z §9). Tekst wpisany na telefonie jest wysyłany **na żywo** do displaya DeX: każdy znak przez istniejące `IDisplayService.keyChar(int)`, Backspace jako `KEYCODE_DEL`, akcja Enter jako `KEYCODE_ENTER`; `DisplayService.inputTarget()` routuje input do displaya DeX, gdy sesja jest aktywna. Semantyka: telefon zachowuje się jak fizyczna klawiatura podpięta do desktopa DeX — znaki lądują w **polu z focus** na ekranie DeX (widoczne na ekranie auta), niezależnie od tego, czy DeX pokazuje własną klawiaturę ekranową (obie drogi wpisują do tego samego polu — brak konfliktu). W stanach `OFF`/`STARTING`/`ERROR(*)` pole nie jest rysowane (wzorzec karty „tylko gdy coś trzeba zrobić"). Etykieta: `Type into DeX`, hint: `Text goes to the focused field on the DeX screen`. Szczegóły rozstrzygnięcia: §14, pkt 3.
+
 ## 6. Przepływ (diagram)
 
 ```mermaid
@@ -242,3 +244,7 @@ Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`
    - `Close` → wyjście z trybu DeX (`mode=apps` + `DexSession.stop()`): **zostaje** — jedyna droga powrotu do siatki aplikacji z ekranu auta bez sięgania po telefon; to akcja zamykania, nie przełącznik `Mode`, więc §13 (brak przełącznika trybu na nawigacji auta) zostaje zachowane.
    - `Keyboard` = no-op w trybie DeX: **akceptowalne bez wizualnego „disabled"** — IME jest po stronie displaya DeX i widoczne w streamie; stała geometria paska ważniejsza niż wprowadzanie pierwszego stanu disabled do tego paska.
    - Etykiety pod ikonami (`NAV_LABELS`): **bez zmian** — w trybie DeX `Apps` wskazuje launcher DeX (tam „mieszkają" aplikacje DeX), a `Close` zamyka otwarty tryb; obie etykiety pozostają prawdziwe bez per-trybowych wariantów.
+3. **Klawiatura telefonu → display DeX (wniosek Qba, 2026-12-02)** — „klawiatura w telefonie ma emulować klawiaturę USB (lub inny lepszy sposób)", aby tekst z telefonu był widoczny na ekranie DeX. Rozstrzygnięcie (Android Designer, 2026-12-02):
+   - **Mechanizm: iniekcja zdarzeń klawiszy do displaya DeX** — nie dosłowna emulacja USB HID: desktop DeX jest lokalny dla telefonu (wirtualny display tego samego SoC), więc USB HID z portu telefonu celowałoby w zewnętrzny host, a nie w InputManager własnego telefonu. Istniejąca ścieżka `IDisplayService.keyChar(int)` + `DisplayService.inputTarget()` daje dokładnie semantykę „klawiatury USB podpiętej do DeX": znaki lądują w polu z focus na DeX.
+   - **Powierzchnia: pole „Type into DeX" na karcie „DeX session"** (§5, telefon), widoczne tylko gdy sesja `ACTIVE`; forwardowanie na żywo znak po znaku, tekst widoczny lokalnie w polu jako feedback (bez automatycznego czyszczenia).
+   - **Bez zmian** w pasku nawigacji auta: `Keyboard` w trybie DeX pozostaje no-op (§14, pkt 2) — ten wniosek dotyczy wejścia po stronie telefonu.
