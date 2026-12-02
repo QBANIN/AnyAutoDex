@@ -113,7 +113,15 @@ Warianty:
 ## 7. Ekran auta w trybie DeX
 
 - **Powierzchnia**: pełny, full-bleed stream DeX (scrcpy/MediaCodec) zamiast siatki aplikacji — tak samo, jak `MirrorScreen` robi to dziś dla lustra.
-- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): w trybie DeX pozycje: `Back`, `Keyboard`, `Hide`. `Apps`/`Close` znika (DeX ma własnego launchera i własne zamykanie). **Zmiana trybu (DEX ⇄ APPS) tylko z telefonu** (ekran Ustawień) — na nawigacji auta nie ma przełącznika `Mode` (decyzja zespołu).
+- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): pasek **zawsze rysuje 5 ikon** (`Back`, `Apps`, `Keyboard`, `Close`, `Hide`) — geometria paska jest stała między trybami, pozycje ikon nie przeskakują (rozstrzygnięcie §14, pkt 2). W trybie DeX znaczenie przycisków:
+  | Przycisk | Znaczenie w trybie DeX |
+  |---|---|
+  | `Back` | `KEYCODE_BACK` na displayu DeX |
+  | `Apps` | `KEYCODE_HOME` na displayu DeX → launcher DeX |
+  | `Keyboard` | nieaktywne (no-op) — IME należy do displaya DeX (pokazuje się w streamie przy polu z focus) |
+  | `Close` | wyjście z trybu DeX: `mode=apps` + stop sesji DeX + relayout |
+  | `Hide` | ukrycie paska (jak w trybie apps) |
+  **Zmiana trybu (DEX ⇄ APPS) tylko z telefonu** (ekran Ustawień) — na nawigacji auta nie ma przełącznika `Mode` (decyzja zespołu); `Close` w trybie DeX to akcja zamykania, nie przełącznik trybu (§14, pkt 2).
 - **Banner sesji**: gdy `mode == DEX`, ale sesja `!= ACTIVE` (np. po restarcie): wąski pasek na górze powierzchni, `surfaceContainerHigh`, tekst `DeX off — start it from the phone` + text button `Start`. Wysokość 56 dp, tap ≥ 48 dp.
 - Stany interakcji elementów nawigacji: `hover`/`pressed` = state layer `primary` @ 8%/12%, `focus` = ring 4 dp.
 
@@ -229,3 +237,8 @@ Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`
 ## 14. Rozstrzygnięte pytania (dalsze)
 
 1. **Akcja w błędzie `DexUnsupported`** — wariant B: brak przycisku, tylko podpowiedź tekstowa „Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)" (decyzja Qba, 2026-12-01).
+2. **Nawigacja auta w trybie DeX — spójność spec vs implementacja (PRIV-21)** — implementacja na mainie (`Mirror.navTap()`, `Compositor.NAV_ICONS`) zostaje jako źródło prawdy, bez zmian kodu (Android Designer, 2026-12-02):
+   - `Apps` → `KEYCODE_HOME` (launcher DeX): **zostaje** — skrót do „domu" DeX; pasek zachowuje stałą geometrię 5 slotów między trybami.
+   - `Close` → wyjście z trybu DeX (`mode=apps` + `DexSession.stop()`): **zostaje** — jedyna droga powrotu do siatki aplikacji z ekranu auta bez sięgania po telefon; to akcja zamykania, nie przełącznik `Mode`, więc §13 (brak przełącznika trybu na nawigacji auta) zostaje zachowane.
+   - `Keyboard` = no-op w trybie DeX: **akceptowalne bez wizualnego „disabled"** — IME jest po stronie displaya DeX i widoczne w streamie; stała geometria paska ważniejsza niż wprowadzanie pierwszego stanu disabled do tego paska.
+   - Etykiety pod ikonami (`NAV_LABELS`): **bez zmian** — w trybie DeX `Apps` wskazuje launcher DeX (tam „mieszkają" aplikacje DeX), a `Close` zamyka otwarty tryb; obie etykiety pozostają prawdziwe bez per-trybowych wariantów.
