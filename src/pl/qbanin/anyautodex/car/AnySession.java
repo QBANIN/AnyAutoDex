@@ -32,10 +32,10 @@ public final class AnySession extends Session {
     public Screen onCreateScreen(@NonNull Intent intent) {
         CarContext c = getCarContext();
         Shell.init(c);
-        // DeX mode: the car screen shows the DeX desktop — pick up a session the service
-        // already runs (a restarted process reads it as off) or start one; the mode alone
-        // implies it (spec §3: choosing the mode starts the session)
-        if (Prefs.displayModeIsDex(c)) {
+        // DeX mode + the "Start DeX with Android Auto" switch (default on): the car screen
+        // shows the DeX desktop — pick up a session the service already runs (a restarted
+        // process reads it as off) or start one
+        if (Prefs.displayModeIsDex(c) && Prefs.dexAutoStart(c)) {
             DexSession.get().ensureRunning(c);
             dexAutoStarted = true;
             // watchdog: startDeX takes ~30 s — after 60 s of OFF, leave a note in logcat
