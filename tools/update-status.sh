@@ -24,7 +24,7 @@ open=$(gh pr list --repo "$REPO" --state open --limit 20 \
   --json number,title,headRefName \
   | jq -r '.[] | "- #\(.number) \(.title) — branch `\(.headRefName)`"')
 
-git fetch --depth 1 "$UPSTREAM_URL" main upstream-tip
+git fetch --depth 1 "$UPSTREAM_URL" refs/heads/main:refs/remotes/upstream-tip
 up_sha=$(git rev-parse --short upstream-tip)
 up_subj=$(git log -1 --format=%s upstream-tip)
 ahead=$(git rev-list --count upstream-tip..HEAD)
