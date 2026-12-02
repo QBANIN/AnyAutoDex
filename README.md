@@ -257,6 +257,11 @@ advertising the HIDC input capabilities, SETUP, PLAY), so `system_server` believ
 DeX sink is connected and makes a DeX display. A display listener catches the display id as it
 appears; if a size was requested, the display is resized to it. No scrcpy, no computer — all
 Samsung- and hidden-API access is by reflection, so the code compiles against the plain SDK.
+Audio: the WFD source also streams the DeX desktop's audio over RTP to a port the
+activator allocates; the app currently drains (discards) that stream. Because Samsung
+routes DeX audio to the connected sink by default, the desktop's sound reaches the car
+only via the phone's local audio path when DeX's "default audio output" is set to the
+device's speakers — see `docs/dex-audio.md`.
 
 ## Build
 
