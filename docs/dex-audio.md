@@ -111,6 +111,30 @@ Because the source picks the codec and its parameters, the on-device capture mus
 which codec is used and the exact LPCM parameters before the `AudioTrack` can be
 configured correctly (a wrong sample rate would play the audio at the wrong pitch/speed).
 
+## Implementation (PRIV-27)
+
+The WFD audio RTP is now consumed instead of drained. A new class `DexAudio`
+(`src/pl/qbanin/anyautodex/DexAudio.java`) is started by `Dex.start()` on the allocated
+audio port (the port that used to be bound and drained):
+
+- Receives the RTP packets and strips the 12-byte header with the same rules
+  `DexStream` uses for video (CSRC count in byte 0, padding count in the last header
+  byte).
+- Decides the codec from the first payload: an ADTS sync word (`0xFF` + a top nibble of
+  `0xF`) means the source sends AAC — the frames are fed to `MediaCodec`
+  (`audio/mp4a-latm`), with the sample rate read from the ADTS header (MPEG-4/MPEG-2
+  frequency tables, 48000 Hz fallback). Any other first payload is treated as raw
+  LPCM and written straight to `AudioTrack`, **assuming 16-bit stereo at 48000 Hz** —
+  the advertised LPCM descriptor carries no rate/channels/bit-depth, so the on-device
+  capture below should confirm that assumption.
+- Output goes through the phone's audio stack (`USAGE_MEDIA` / `CONTENT_TYPE_MUSIC`),
+  so during an Android Auto session the sound is routed to the car over Bluetooth
+  A2DP — no change to DeX's "Set default audio output" is needed for the WFD channel
+  to be audible.
+- If initialization fails or five consecutive processing errors occur, `DexAudio`
+  falls back to drain-only (drop payloads), so the audio side can never destabilize
+  the session or the video path.
+
 ## On-device verification (to run on the Samsung test device)
 
 1. Start a DeX session (Shizuku + the app) and play audio in an app on the DeX display
