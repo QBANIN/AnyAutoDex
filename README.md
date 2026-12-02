@@ -85,6 +85,7 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 
 **Recently merged**
 
+- #23 docs: DeX audio path determination (PRIV-24) (2026-12-02)
 - #22 fix: B1 — preview gives the video socket back when the car shows DeX (completes PR #17 review fixes) (2026-12-02)
 - #21 PRIV-21: spec for phone keyboard into DeX display ("Type into DeX" field) (2026-12-02)
 - #20 fix(update-status): exclude refresh commits from ahead count (2026-12-02)
@@ -104,13 +105,12 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 - #5 ci: sign APK with release keystore (qbanin.keystore) (2026-12-01)
 - #4 feat: DeX activator — WFD/Miracast loopback in the Shizuku service (2026-12-01)
 - #3 CI/CD: build & verify APK on push/PR, release APK on version tags (2026-12-01)
-- #2 docs: UI spec — tryb DeX w ustawieniach (opcjonalny) (2026-12-01)
 
 **In progress**
 
 _none_
 
-**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 42 commits ahead.
+**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 44 commits ahead.
 
 <!-- STATUS:END -->
 
