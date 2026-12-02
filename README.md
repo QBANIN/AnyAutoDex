@@ -108,9 +108,9 @@ _Last refreshed: 2026-12-02 (auto-generated — do not edit between the markers)
 
 **In progress**
 
-- #1 AnyAutoDex: rename package to pl.qbanin.anyautodex + DeX implementation plan — branch `chore/rename-package-pl-qbanin-anyautodex`
+_none_
 
-**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 36 commits ahead.
+**Upstream sync:** [GitMag/AnyAuto](https://github.com/GitMag/AnyAuto) @ 06fe6ee ("0.14: stretch portrait apps on Android 15 (#11)"); this fork is 42 commits ahead.
 
 <!-- STATUS:END -->
 
