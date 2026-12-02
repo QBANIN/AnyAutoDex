@@ -69,7 +69,7 @@ public final class Dex {
     private int displayId = -1;
     private int rtpVideoPort, rtpAudioPort;
     private Socket rtspSocket;
-    private DatagramSocket audioDrain;
+    private DexAudio audioPipe;
     private HandlerThread watchThread;
     private Object listenerProxy;
 
@@ -112,7 +112,7 @@ public final class Dex {
             waitPortFree(RTSP_PORT, 5000);
             rtpVideoPort = videoPort; // the app's decoder owns the socket
             rtpAudioPort = allocatePort();
-            audioDrain = startDrain(rtpAudioPort);
+            audioPipe = new DexAudio(rtpAudioPort); // decodes and plays the audio RTP
             startWatching();
             connectWifiDisplayWithConfig.invoke(idm, buildConfig(), buildCallback());
             rtspSocket = connectRtspLoopback(6000);
@@ -216,8 +216,8 @@ public final class Dex {
     private void releaseResources() {
         closeQuietly(rtspSocket);
         rtspSocket = null;
-        closeQuietly(audioDrain);
-        audioDrain = null;
+        closeQuietly(audioPipe);
+        audioPipe = null;
         if (watchThread != null) {
             unregisterListener();
             listenerProxy = null;
@@ -257,25 +257,6 @@ public final class Dex {
         try (DatagramSocket ds = new DatagramSocket(0)) {
             return ds.getLocalPort();
         }
-    }
-
-    // The dummy rtp streams flow to these ports; drain them so nothing queues up.
-    private DatagramSocket startDrain(int port) throws Exception {
-        DatagramSocket ds = new DatagramSocket(port, InetAddress.getByName("127.0.0.1"));
-        Thread t = new Thread(() -> {
-            byte[] buf = new byte[4096];
-            DatagramPacket dp = new DatagramPacket(buf, buf.length);
-            while (running.get() && !Thread.currentThread().isInterrupted()) {
-                try {
-                    ds.receive(dp);
-                } catch (Exception e) {
-                    break; // the socket was closed by stop()
-                }
-            }
-        }, "AnyDex-drain-" + port);
-        t.setDaemon(true);
-        t.start();
-        return ds;
     }
 
     private static Object buildConfig() throws Exception {
