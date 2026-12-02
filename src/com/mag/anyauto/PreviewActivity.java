@@ -24,6 +24,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 import android.widget.TextView;
+import java.net.DatagramSocket;
 
 /**
  * The car screen simulated on the phone, in landscape: the
@@ -49,6 +50,11 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     // AnyAuto is on the car screen: the display is the car's, the preview only says so
     private boolean blocked;
 
+    // Item 9: in DeX mode the area can also show the DeX desktop, decoded from the session's
+    // video stream; when the session is off, an empty state tells the user what to start
+    private SurfaceView dexView;
+    private DexStream dexStream;
+    private boolean dexMode;
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -82,6 +88,23 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             });
         }
 
+        dexMode = Prefs.displayModeIsDex(this);
+        if (dexMode) {
+            // item 9: the second surface, the DeX desktop, beside the virtual display's picture
+            dexView = new SurfaceView(this);
+            dexView.getHolder().addCallback(new SurfaceHolder.Callback() {
+                @Override
+                public void surfaceCreated(SurfaceHolder h) { updateDexPreview(); }
+                @Override
+                public void surfaceChanged(SurfaceHolder h, int f, int w, int hh) { updateDexPreview(); }
+                @Override
+                public void surfaceDestroyed(SurfaceHolder h) { stopDexPreview(); }
+            });
+            area.addView(dexView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            DexSession.get().addListener(() -> runOnUiThread(this::updateDexPreview));
+            Mirror.addCarListener(this::onCarShowingChanged);
+        }
         LinearLayout msg = new LinearLayout(this);
         msg.setOrientation(LinearLayout.VERTICAL);
         msg.setGravity(Gravity.CENTER);
@@ -154,6 +177,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         }
         ComponentName app = getIntent().getParcelableExtra(EXTRA_APP);
         if (app != null) mirror.open(app);
+        if (dexMode && !blocked) updateDexPreview();
     }
 
     /** Close (rare) at the top, the two toggles in the middle, Back (all the time) at the bottom. */
@@ -226,6 +250,12 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
 
     @Override
     protected void onDestroy() {
+        if (dexStream != null) {
+            // the session outlives the activity: hand the socket back, the drain keeps it alive
+            DatagramSocket s = dexStream.stopKeepingSocket();
+            dexStream = null;
+            DexSession.get().putBackVideoSocket(s);
+        }
         if (blocked) mirror.releaseQuietly();
         else mirror.release();
         super.onDestroy();
@@ -260,6 +290,65 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         title.setVisibility(t == null ? View.GONE : View.VISIBLE);
         line.setText(l);
         line.setVisibility(l == null ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * Item 9: in DeX mode the area shows the DeX desktop while the session runs, and an
+     * empty state otherwise. The phone's virtual display stays behind, untouched.
+     */
+    private void updateDexPreview() {
+        if (!dexMode || blocked) return;
+        int state = DexSession.get().state();
+        boolean surfaceOk = dexView != null && dexView.getHolder().getSurface() != null
+                && dexView.getHolder().getSurface().isValid();
+        if (state == DexSession.ACTIVE && surfaceOk && dexStream == null) {
+            DatagramSocket sock = DexSession.get().takeVideoSocket();
+            if (sock != null) {
+                dexStream = new DexStream(sock, dexView.getHolder().getSurface(),
+                        Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> {
+                            if (!ok) runOnUiThread(() -> showMessage("DeX video failed", detail));
+                        });
+                dexStream.start();
+                dexView.setVisibility(View.VISIBLE);
+                showMessage(null, null);
+            }
+        } else if (dexStream != null && state != DexSession.ACTIVE) {
+            // the session ended: give the socket back so the session can own it again
+            DatagramSocket s = dexStream.stopKeepingSocket();
+            dexStream = null;
+            DexSession.get().putBackVideoSocket(s);
+            dexView.setVisibility(View.GONE);
+            dexMessage(state);
+        } else if (dexStream == null && state != DexSession.ACTIVE) {
+            dexMessage(state);
+        }
+    }
+
+    /** The empty states of a DeX-mode preview: what to start before getting in the car. */
+    private void dexMessage(int state) {
+        if (state == DexSession.STARTING)
+            showMessage("Starting DeX…", "This takes ~30 s on Samsung phones.");
+        else
+            showMessage("DeX is off", "Start it in Settings or the Quick Settings tile.");
+    }
+
+    /** Releases the decoder and gives the socket back to the session (the drain keeps it alive). */
+    private void stopDexPreview() {
+        if (dexStream == null) return;
+        DatagramSocket s = dexStream.stopKeepingSocket();
+        dexStream = null;
+        DexSession.get().putBackVideoSocket(s);
+        dexView.setVisibility(View.GONE);
+    }
+
+    private void onCarShowingChanged() {
+        blocked = Mirror.carShowing();
+        if (blocked) {
+            stopDexPreview(); // the car's decoder wants the socket
+            showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
+        } else {
+            updateDexPreview();
+        }
     }
 
     /** Like the DHU's map card: x 792–1178, y 96–688 of 1190×700. */
