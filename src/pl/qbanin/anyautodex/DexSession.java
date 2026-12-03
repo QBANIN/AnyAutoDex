@@ -61,6 +61,13 @@ public final class DexSession {
     private String lastErrorDetail;
     // the app's context, for the Shizuku auto-retry and the session notification
     private Context appCtx;
+    // TEMP debug: dump the raw datagrams (4-byte BE length + full bytes) so the proprietary
+    // WFD payload format can be decoded offline; bounded, one file per process lifetime
+    private java.io.RandomAccessFile dumpFile;
+    private long dumpBytesWritten;
+    private int dumpPkts;
+    private static final int DUMP_MAX_PKTS = 4096;
+    private static final long DUMP_MAX_BYTES = 8L * 1024 * 1024;
     private DexSession() {
         // Shizuku died mid-session: the session is gone, even if the service can't be reached
         Shell.addListener(new Shell.Listener() {
@@ -379,11 +386,20 @@ public final class DexSession {
         draining = true;
         Thread t = new Thread(() -> {
             byte[] buf = new byte[1 << 16];
+            int dumps = 0; // TEMP debug: dump the first datagrams from stream start
             try {
                 s.setSoTimeout(500); // poll the flag every 500 ms
                 while (draining) {
                     try {
-                        s.receive(new DatagramPacket(buf, buf.length)); // discard
+                                                DatagramPacket dp = new DatagramPacket(buf, buf.length);
+                        s.receive(dp);
+                        dumpDatagram(buf, 0, dp.getLength()); // TEMP debug: full raw datagrams
+                        if (dumps < 20 && dp.getLength() >= 12) { // TEMP debug: stream start
+                            dumps++;
+                            StringBuilder dsb = new StringBuilder("drain pkt #" + dumps + " len=" + dp.getLength() + ": ");
+                            for (int i = 0; i < Math.min(32, dp.getLength()); i++) dsb.append(String.format("%02x ", buf[i] & 0xFF));
+                            Log.i(TAG, dsb.toString());
+                        }
                     } catch (java.net.SocketTimeoutException e) {
                         // poll again
                     }
@@ -399,6 +415,43 @@ public final class DexSession {
 
     private void stopDrain() {
         draining = false;
+    }
+
+    /**
+     * TEMP debug: append one raw datagram (4-byte BE length + bytes) to the dump file. Called
+     * from the drain loop and from DexStream; the first datagram creates the file in the app's
+     * external files dir so the user can share it. Bounded by packet count and total bytes.
+     */
+    public synchronized void dumpDatagram(byte[] d, int off, int len) {
+        if (d == null || len <= 0) return;
+        if (dumpPkts >= DUMP_MAX_PKTS || dumpBytesWritten + 4L + len > DUMP_MAX_BYTES) return;
+        try {
+            if (dumpFile == null) {
+                if (appCtx == null) return;
+                java.io.File dir = appCtx.getExternalFilesDir(null);
+                if (dir == null) return;
+                java.io.File f = new java.io.File(dir, "dexdump_" + (System.currentTimeMillis() / 1000) + ".bin");
+                dumpFile = new java.io.RandomAccessFile(f, "rw");
+                Log.i(TAG, "dex dump started: " + f.getAbsolutePath());
+            }
+            dumpFile.write((len >>> 24) & 0xFF);
+            dumpFile.write((len >>> 16) & 0xFF);
+            dumpFile.write((len >>> 8) & 0xFF);
+            dumpFile.write(len & 0xFF);
+            dumpFile.write(d, off, len);
+            dumpBytesWritten += 4L + len;
+            int n = ++dumpPkts;
+            if (n == 1 || n % 512 == 0) {
+                Log.i(TAG, "dex dump: " + n + " datagrams, " + dumpBytesWritten + " bytes");
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "dex dump failed: " + e);
+            try {
+                if (dumpFile != null) dumpFile.close();
+            } catch (Exception ignored) {
+            }
+            dumpFile = null;
+        }
     }
     /**
      * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
