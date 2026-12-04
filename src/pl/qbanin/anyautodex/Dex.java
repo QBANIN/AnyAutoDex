@@ -99,7 +99,13 @@ public final class Dex {
      * rtsp port, handshake timeout, display not found.
      */
     public synchronized int start(int width, int height, int dpi, int videoPort) throws Exception {
-        if (state.equals(ACTIVE)) return displayId;
+        if (state.equals(ACTIVE)) {
+            if (videoPort == rtpVideoPort) return displayId; // same stream: nothing to do
+            // the app rebound its video socket (a session it didn't stop survived here): the
+            // WFD sender still streams to the old port, so tear the session down and
+            // re-establish it advertising the new one
+            stop();
+        }
         if (state.equals(STARTING)) throw new IllegalStateException("dex is already starting");
         verifyDevice();
         state = STARTING;

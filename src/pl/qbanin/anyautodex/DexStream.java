@@ -25,9 +25,11 @@ import java.util.Arrays;
  * (run synchronously, so no callback classes are needed), whose output is the compositor's
  * input {@link Surface}.
  * <p>
- * The WFD wire format: a 12-byte RTP header (plus the CSRC addresses it claims), then one H.264
- * NAL unit, split with FU-A or combined with STAP-A as needed. The parameter sets come before
- * the first frame, so the codec (AVC, or HEVC if the phone sent it) is chosen from them.
+ * The WFD wire format (as Samsung actually sends it): a 12-byte RTP header, then the payload as
+ * N x 188-byte chunks. Each chunk is a 4-byte header ({@code 0x47} plus three metadata bytes)
+ * followed by 184 bytes of the H.264 Annex-B stream, which continues across chunks; the tail of
+ * a chunk is padded with {@code 0x93}. The parameter sets come before the first frame, so the
+ * codec (AVC, or HEVC if the phone sent it) is chosen from them.
  */
 public final class DexStream {
     private static final String TAG = "AnyAuto";
@@ -43,6 +45,9 @@ public final class DexStream {
     private Thread thread;
     private final ArrayDeque<byte[]> nals = new ArrayDeque<>();
     private int nalBytes; // the queue is limited by bytes, not by count
+    // TEMP debug: periodic status + packet count
+    private long rxPackets;
+    private long lastStatusMs;
     private volatile MediaCodec codec;
     private volatile boolean running;
     // the last parameter sets seen: a stream that starts mid-way, or a codec retry, needs them
@@ -52,6 +57,14 @@ public final class DexStream {
     // the in-flight FU-A
     private byte[] fu;
     private int fuLen;
+    // Samsung chunked stream: the Annex-B scanner state (a NAL can span datagrams)
+    private static final int TS_CHUNK = 188;
+    private int abZeros; // trailing zero bytes held back until the next byte decides (0-3)
+    private byte[] abNal = new byte[4096];
+    private int abNalLen;
+    private int framesPresented; // TEMP debug: first frames into the surface
+    // TEMP debug: how many RTP headers we dumped to logcat
+    private int hdrDumps;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -74,6 +87,8 @@ public final class DexStream {
     /** Runs until {@link #release()} (the socket close ends the loop). */
     public void start() {
         running = true;
+        abZeros = 0;
+        abNalLen = 0;
         thread = new Thread(this::loop, "AnyDex-video");
         thread.setDaemon(true);
         thread.start();
@@ -136,9 +151,20 @@ public final class DexStream {
                 Log.w(TAG, "dex stream: " + other);
                 break;
             }
-            if (packet) parse(p.getData(), p.getOffset(), p.getLength());
-            feed();
-            pump(info);
+            if (packet) rxPackets++;
+            if (packet) DexSession.get().dumpDatagram(p.getData(), p.getOffset(), p.getLength()); // TEMP debug
+            try {
+                if (packet) parse(p.getData(), p.getOffset(), p.getLength());
+                feed();
+                pump(info);
+            } catch (Exception e) {
+                Log.e(TAG, "dex stream: loop error", e);
+            }
+            long nowMs = System.currentTimeMillis();
+            if (nowMs - lastStatusMs >= 30000) { // TEMP debug: periodic status
+                lastStatusMs = nowMs;
+                Log.i(TAG, "dex status: rx=" + rxPackets + " queue=" + nals.size() + " nalBytes=" + nalBytes + " presented=" + framesPresented + " codec=" + (codec != null));
+            }
         }
     }
 
@@ -156,6 +182,8 @@ public final class DexStream {
             }
             if (o < 0) return;
             c.releaseOutputBuffer(o, true); // present it into the surface
+            if (framesPresented < 3) Log.i(TAG, "dex stream: presented frame " + framesPresented); // TEMP debug
+            framesPresented++;
         }
     }
 
@@ -189,11 +217,35 @@ public final class DexStream {
     /** One RTP datagram: header, then the payload's NAL unit(s). */
     private void parse(byte[] d, int off, int len) {
         if (len < 12) return;
+        // TEMP debug: first 30 packets of this stream — full heads to determine the wire format
+        if (hdrDumps < 30 && len >= 12) {
+            int idx = ++hdrDumps;
+            StringBuilder hb = new StringBuilder("dex hdr #" + idx + " len=" + len + ": ");
+            for (int i = 0; i < Math.min(16, len); i++) hb.append(String.format("%02x ", d[off + i] & 0xFF));
+            Log.i(TAG, hb.toString());
+            int at2 = off + 12; // payload after the 12-byte RTP header (cc=0 expected)
+            int seq = ((d[off + 4] & 0xFF) << 8) | (d[off + 5] & 0xFF);
+            StringBuilder sb = new StringBuilder("dex pkt #" + idx + " len=" + len + " seq=" + seq + ": ");
+            int show = Math.min(len - 12, idx == 1 ? 300 : 48);
+            for (int i = 0; i < show; i++) sb.append(String.format("%02x ", d[at2 + i] & 0xFF));
+            Log.i(TAG, sb.toString());
+        }
         int cc = d[off] & 0x0F;
-        int pad = d[off + 11] & 0xFF;
+        // RTP: the padding count is the LAST byte of the packet, and only means
+        // something when the P bit (0x20 of byte 0) is set. The stream uses P=0.
+        // (d[off+11] is the SSRC's last byte — 0xEF for the activator's 0xDEADBEEF
+        // — using it chopped 239 bytes off every NAL's tail and dropped small
+        // packets such as the PPS entirely.)
+        int pad = (d[off] & 0x20) != 0 ? (d[off + len - 1] & 0xFF) : 0;
         int at = off + 12 + 4 * cc;
         int n = len - (at - off) - pad;
         if (n <= 0) return;
+        // Samsung's source does not use RFC 6184 (FU-A / STAP-A): the payload is N x 188-byte
+        // chunks whose 184 data bytes continue the Annex-B stream across chunks.
+        if (n >= TS_CHUNK && (d[at] & 0xFF) == 0x47) {
+            parseTsChunks(d, at, n);
+            return;
+        }
         int type = d[at] & 0x1F;
         if (type == 28) { // FU-A: one NAL, split
             int h = d[at + 1];
@@ -226,6 +278,51 @@ public final class DexStream {
         }
     }
 
+    /** The payload as N x 188-byte chunks; the data bytes continue the Annex-B stream. */
+    private void parseTsChunks(byte[] d, int at, int n) {
+        for (int c = 0; c + TS_CHUNK <= n; c += TS_CHUNK) {
+            int s = at + c + 4; // data starts after the 4-byte chunk header
+            int e = at + c + TS_CHUNK;
+            while (e > s && (d[e - 1] & 0xFF) == 0x93) e--; // chunk-tail padding
+            feedAnnexB(d, s, e - s);
+        }
+    }
+
+    /** Stream bytes into the start-code scanner; finished NALs go to {@link #emit}. */
+    private void feedAnnexB(byte[] d, int off, int len) {
+        for (int i = 0; i < len; i++) {
+            int b = d[off + i] & 0xFF;
+            if (b == 0) {
+                if (abZeros < 3) abZeros++;
+                continue;
+            }
+            if (abZeros >= 2 && b == 1) { // a start code: the pending NAL is complete
+                flushNal();
+                abZeros = 0;
+                continue;
+            }
+            for (int z = 0; z < abZeros; z++) appendNalByte(0);
+            abZeros = 0;
+            appendNalByte(b);
+        }
+    }
+
+    private void appendNalByte(int b) {
+        if (abNalLen == abNal.length) {
+            byte[] nb = new byte[abNal.length * 2];
+            System.arraycopy(abNal, 0, nb, 0, abNalLen);
+            abNal = nb;
+        }
+        abNal[abNalLen++] = (byte) b;
+    }
+
+    private void flushNal() {
+        if (abNalLen > 0) {
+            emit(abNal, abNalLen);
+            abNalLen = 0;
+        }
+    }
+
     private void growFu(int more) {
         if (fuLen + more <= fu.length) return;
         byte[] b = new byte[Math.max(fu.length * 2, fuLen + more)];
@@ -246,6 +343,7 @@ public final class DexStream {
     private void emit(byte[] nal, int len) {
         if (len == 0) return;
         int type = nal[0] & 0x1F;
+        if (type == 0) return; // Samsung's 12-byte marker NAL, not video
         byte[] n = Arrays.copyOf(nal, len);
         if (type == 32) {
             vps = n;
@@ -268,7 +366,13 @@ public final class DexStream {
     private void chooseCodec() {
         String mime = hevc ? "video/hevc" : "video/avc";
         try {
-            MediaFormat fmt = MediaFormat.createVideoFormat(mime, width, height);
+            // No size hint in the format: the prefs value (width x height) may disagree
+            // with the actual bitstream (e.g. hint 1280x800 vs a 1920x1080 DeX stream)
+            // and a mismatch makes Qualcomm QC2 reject every input buffer ("Unsupported
+            // input buffer", zero output frames). The decoder takes the true size from
+            // the SPS in csd-0.
+            MediaFormat fmt = new MediaFormat();
+            fmt.setString(MediaFormat.KEY_MIME, mime);
             if (hevc) {
                 fmt.setByteBuffer("csd-0", ByteBuffer.wrap(vps));
                 fmt.setByteBuffer("csd-1", ByteBuffer.wrap(sps));

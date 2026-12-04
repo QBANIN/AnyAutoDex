@@ -36,6 +36,9 @@ import java.lang.reflect.Method;
 final class PhonePower {
     private static final String TAG = "AnyAuto.shell";
     private static final long WATCH_MS = 1000;
+    // how long the panel stays lit once the user lit it (picked the phone up): without this
+    // grace every tap in the app starts the off-on-off cycle again and the tap is lost
+    private static final long LIT_GRACE_MS = 120_000;
     // the car switches between AnyAuto's grid, the app and other screens: release only when it
     // has stayed away this long, so the phone does not light up and sleep on every switch
     static final long GRACE_MS = 8000;
@@ -67,6 +70,7 @@ final class PhonePower {
     private volatile boolean dark;  // false: the keyboard is on the phone, so its screen stays on
     private boolean wokeIt; // the phone was asleep when we armed
     private volatile boolean fights; // the phone would not stay dark: its screen stays on now
+    private long userLitAt; // when the user last lit the panel himself (0 = never)
     private final long[] blanks = new long[FIGHT_BLANKS]; // when we last darkened it (ring)
     private int blankCount;
     private long lastBlank;
@@ -99,7 +103,11 @@ final class PhonePower {
 
             @Override
             public void onDisplayChanged(int id) {
-                if (id == Display.DEFAULT_DISPLAY && armed) blank();
+                if (id != Display.DEFAULT_DISPLAY || !armed) return;
+                Display d = dm.getDisplay(id);
+                // the user lit the panel (picked the phone up): keep it on for LIT_GRACE_MS
+                if (d != null && d.getState() == Display.STATE_ON) userLitAt = SystemClock.uptimeMillis();
+                else blank();
             }
         }, h);
     }
@@ -264,6 +272,8 @@ final class PhonePower {
         // asleep (the power button, or going to sleep right now): nothing to darken, and not a
         // darkening that the flicker guard should count
         if (!dark || fights || !pm.isInteractive()) return;
+        // the user lit the panel (picked the phone up): keep it on long enough to use the app
+        if (SystemClock.uptimeMillis() - userLitAt < LIT_GRACE_MS) return;
         Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
         if (d != null && d.getState() == Display.STATE_OFF) return;
         long now = SystemClock.uptimeMillis();

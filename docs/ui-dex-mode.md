@@ -18,7 +18,7 @@ Nowe klucze `Prefs` (spójne z istniejącym płaskim `SharedPreferences("anyauto
 | `display_mode` | String | `"apps"` | `"apps"` (aktualny tryb) / `"dex"` |
 | `dex_w`, `dex_h` | Int | `1280`, `800` | wymiary displaya DeX |
 | `dex_dpi` | Int | `240` | DPI displaya DeX |
-| `dex_auto_start` | Boolean | `false` | „uruchom DeX po starcie AA" |
+| `dex_auto_start` | Boolean | `true` | „uruchom DeX po starcie AA" |
 
 Stan sesji DeX jest **efemeryczny** (nie trwały) — wynika z życia procesu sesji; po restarcie aplikacji sesja = `OFF`.
 
@@ -52,7 +52,7 @@ Stany komponentu:
 | **transition** (sesja `STARTING` lub stop w toku) | oba segmenty `disabled` | zmiana trybu zablokowana do końca operacji |
 | **focus** | ring 4 dp, `primary` @ 40% opacity, na zewnątrz segmentu | nawigacja klawiaturą/pointerem |
 
-Zasada zmiany trybu: `APPS → DEX` od razu uruchamia sesję (przepływ §6); `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`). Tryb `dex` sam w sobie zapewnia sesję przy połączeniu z Android Auto — `AnySession` wczytuje stan po stronie usługi (`DexSession.ensureRunning`), a jeśli sesja nie należy do bieżącego procesu (jej port wideo zginął ze starym procesem), restartuje ją; przełącznik „Start DeX with Android Auto" nie jest wymagany — sam tryb dex wystarcza (PRIV-12).
+Zasada zmiany trybu: `APPS → DEX` tylko ustawia tryb (`display_mode`) — nie uruchamia od razu sesji; sesja startuje przy połączeniu z Android Auto (gdy `dex_auto_start` WŁ) albo ręcznie przyciskiem „Start DeX" na karcie „DeX session"; `DEX → APPS` zatrzymuje sesję. Wybór trwa (`display_mode`). Przy połączeniu z AA w trybie `dex` z włączonym `dex_auto_start`: `AnySession` wczytuje stan po stronie usługi (`DexSession.ensureRunning`), a jeśli sesja nie należy do bieżącego procesu (jej port wideo zginął ze starym procesem), restartuje ją.
 
 ## 4. Panel „DeX options"
 
@@ -94,7 +94,8 @@ Karta statusu na **home** pokazuje ten sam stan tylko dla stanów wymagających 
 flowchart TD
     A[Ustawienia: wybór trybu] -->|Samsung DeX| B{Urządzenie wspiera DeX?}
     B -->|nie| C[Segment disabled + opis 'Requires Samsung DeX']
-    B -->|tak| D{Shizuku gotowe?}
+    B -->|tak| M[Tryb ustawiony (display_mode=dex), sesja OFF]
+    M -->|przycisk „Start DeX" albo start AA + dex_auto_start WŁ| D{Shizuku gotowe?}
     D -->|brak / zgasł / niezaufane| E[Karta błędu + Open Shizuku]
     E -->|użytkownik naprawia Shizuku| D
     D -->|tak| F[Sesja: STARTING]
@@ -103,12 +104,12 @@ flowchart TD
     H -->|Retry| F
     G -->|Ustawienia: wybór 'Apps'| I[Zatrzymanie streamu + zamknięcie DeX]
     I --> J[Sesja: OFF — ekran AA z siatką aplikacji]
-    J -->|start AA + mode=Dex (sesja zapewniana)| D
+    J -->|start AA + mode=Dex + dex_auto_start WŁ| D
 ```
 
 Warianty:
 
-- **Uruchamianie w tle**: przy starcie sesji AA w trybie `dex` sesja jest zapewniana (gałąź `D`); wynik błędu trafia do karty statusu (bez dźwięku — to samochód).
+- **Uruchamianie w tle**: przy starcie sesji AA w trybie `dex` z włączonym `dex_auto_start` sesja jest zapewniana (gałąź `D`); wynik błędu trafia do karty statusu (bez dźwięku — to samochód).
 - **Utrata DeX w locie** (np. OTA usunęła DeX): sesja `ERROR(DexUnsupported)`, ekran auta automatycznie wraca do siatki aplikacji + banner §7.
 - **Przerwana sesja** (telefon wylogowany/Shizuku zgasł): tożsame z `NoShizuku`.
 
@@ -222,7 +223,7 @@ DexSettingsUiState = {
     mode: DisplayMode
     dexW: Int, dexH: Int               // 1280×800 domyślnie
     dexDpi: Int                        // 240 domyślnie
-    dexAutoStart: Boolean              // false domyślnie
+    dexAutoStart: Boolean              // true domyślnie
     session: DexSessionState
     dexSupported: Boolean              // wykrycie Samsung DeX
     shizukuReady: Boolean

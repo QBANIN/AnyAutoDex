@@ -484,8 +484,7 @@ public final class SettingsActivity extends Activity {
         if (DexSession.get().busy()) return;
         if (dex == Prefs.displayModeIsDex(this)) return;
         Prefs.setDisplayMode(this, mode);
-        if (dex) DexSession.get().start(this);   // choosing DeX starts the session (spec §3)
-        else DexSession.get().stop();            // going back stops it
+        if (!dex) DexSession.get().stop();   // going back to apps stops the session
         refresh();
     }
 
