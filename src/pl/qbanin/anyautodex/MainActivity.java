@@ -67,6 +67,9 @@ public final class MainActivity extends Activity implements Shell.Listener {
         sec.addView(section, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         sectionCount = Ui.text(this, "", 14, false, Ui.text2(this));
         sec.addView(sectionCount);
+        Button preview = Ui.textButton(this, "Preview");
+        preview.setOnClickListener(v -> startActivity(new Intent(this, PreviewActivity.class)));
+        sec.addView(preview);
         header.addView(sec);
 
         empty = emptyState();

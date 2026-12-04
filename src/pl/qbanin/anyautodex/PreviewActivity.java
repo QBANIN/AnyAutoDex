@@ -316,6 +316,10 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                 dexStream.start();
                 dexView.setVisibility(View.VISIBLE);
                 showMessage(null, null);
+            } else {
+                // ACTIVE without a socket: the session outlived a process restart and still
+                // streams to the dead port of the old process — re-point it at ours (~30 s)
+                DexSession.get().ensureRunning(this);
             }
         } else if (dexStream != null && state != DexSession.ACTIVE) {
             // the session ended: give the socket back so the session can own it again

@@ -319,9 +319,9 @@ public final class Prefs {
         p(c).edit().putBoolean("dex_custom", on).apply();
     }
 
-    /** "Start DeX with Android Auto" (default off): the session starts when the car session does. */
+    /** "Start DeX with Android Auto" (default on): the session starts when the car session does. */
     public static boolean dexAutoStart(Context c) {
-        return p(c).getBoolean(DEX_AUTO_START, false);
+        return p(c).getBoolean(DEX_AUTO_START, true);
     }
 
     public static void setDexAutoStart(Context c, boolean on) {

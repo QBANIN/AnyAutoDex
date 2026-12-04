@@ -70,7 +70,9 @@ public final class BtInputBridge {
      * handles it.
      */
     public static boolean mouse(MotionEvent e, Activity a) {
-        if ((e.getSource() & InputDevice.SOURCE_MOUSE) == 0) return false;
+        // SOURCE_MOUSE (0x2002) shares bit 0x2 with SOURCE_TOUCHSCREEN (0x1002), so match the
+        // full constant: a finger on the phone screen is not a mouse
+        if ((e.getSource() & InputDevice.SOURCE_MOUSE) != InputDevice.SOURCE_MOUSE) return false;
         IDisplayService s = Shell.service();
         if (s == null || !haveSize(s)) return false;
         askPermission(a);
