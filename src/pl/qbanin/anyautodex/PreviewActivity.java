@@ -9,6 +9,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -61,6 +62,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Log.i("AnyAuto", "preview: onCreate start");
         Shell.init(this);
         mirror = new Mirror(this, this, false);
 
@@ -92,6 +94,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         }
 
         blocked = Mirror.carShowing(); // before the listeners register (review m3)
+        Log.i("AnyAuto", "preview: onCreate state dexMode=" + dexMode + " blocked=" + blocked);
         dexMode = Prefs.displayModeIsDex(this);
         if (dexMode) {
             // item 9: the second surface, the DeX desktop, beside the virtual display's picture
@@ -181,6 +184,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         }
         ComponentName app = getIntent().getParcelableExtra(EXTRA_APP);
         if (app != null) mirror.open(app);
+        Log.i("AnyAuto", "preview: final dexMode=" + dexMode + " blocked=" + blocked + " dexSupported=" + DexSession.dexSupported());
         if (dexMode && !blocked) updateDexPreview();
     }
 
