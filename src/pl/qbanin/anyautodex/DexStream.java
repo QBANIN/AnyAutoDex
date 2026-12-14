@@ -78,6 +78,17 @@ public final class DexStream {
     private long lastFrameMs;
     private int ladderIndex;
     private static final long WATCHDOG_MS = 6000;
+    // A proven (sticky) decoder can still get stuck — it stops consuming input even though
+    // NALs keep arriving (presented freezes while the queue grows to the cap). Restart it after
+    // PROVEN_WATCHDOG_MS of silence to clear its state, so it does not stay stuck forever.
+    private static final long PROVEN_WATCHDOG_MS = 10000;
+    // v0.21 sticky decoder (Manager #3): once a decoder has presented PROVEN_THRESHOLD
+    // frames, it is "proven" and the watchdog keeps it even when a static desktop goes
+    // silent (no new NALs) — instead of cycling past it into a death loop that exhausts
+    // the ladder into a terminal codec=false.
+    private int framesWithCodec;
+    private boolean codecProven;
+    private static final int PROVEN_THRESHOLD = 60;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -177,15 +188,24 @@ public final class DexStream {
                 lastStatusMs = nowMs;
                 Log.i(TAG, "dex status: rx=" + rxPackets + " queue=" + nals.size() + " nalBytes=" + nalBytes + " presented=" + framesPresented + " codec=" + (codec != null));
             }
-            // Watchdog: a configured decoder that presents no frame for WATCHDOG_MS is
-            // released and the ladder moves to the next decoder (Step 3).
+            // Watchdog: a configured decoder that presents no frame for WATCHDOG_MS (or
+            // PROVEN_WATCHDOG_MS if it is proven/sticky) is released and re-created. A
+            // non-proven decoder moves to the next in the ladder; a proven decoder is restarted
+            // in place (it is the one that works). On restart, the pre-IDR NALs are discarded
+            // so the new decoder starts from the nearest IDR.
             MediaCodec silent = codec;
-            if (silent != null && nowMs - lastFrameMs >= WATCHDOG_MS) {
+            long watchdogMs = codecProven ? PROVEN_WATCHDOG_MS : WATCHDOG_MS;
+            if (silent != null && nowMs - lastFrameMs >= watchdogMs) {
+                boolean wasProven = codecProven;
                 try { silent.stop(); } catch (IllegalStateException ignored) {}
                 try { silent.release(); } catch (IllegalStateException ignored) {}
                 codec = null;
-                ladderIndex++; // move past the silent decoder
-                Log.w(TAG, "dex stream: decoder silent for " + (nowMs - lastFrameMs) + " ms, trying the next");
+                codecProven = false;
+                framesWithCodec = 0;
+                if (!wasProven) ladderIndex++; // move past the silent decoder (non-proven only)
+                discardPreIdr(); // start the new decoder from the nearest IDR
+                Log.w(TAG, "dex stream: decoder silent for " + (nowMs - lastFrameMs) + " ms"
+                        + (wasProven ? " (proven, restarting in place)" : ", trying the next"));
                 chooseCodec();
             }
         }
@@ -208,6 +228,11 @@ public final class DexStream {
             if (framesPresented < 3) Log.i(TAG, "dex stream: presented frame " + framesPresented); // TEMP debug
             framesPresented++;
             lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock resets
+            framesWithCodec++;
+            if (framesWithCodec >= PROVEN_THRESHOLD && !codecProven) {
+                codecProven = true;
+                Log.i(TAG, "dex stream: decoder proven (" + framesWithCodec + " frames), sticky");
+            }
         }
     }
 
@@ -236,6 +261,49 @@ public final class DexStream {
             b.put(nal, 0, nal.length);
             inputTsUs += FRAME_TIME_US;
             c.queueInputBuffer(i, 0, nal.length + 4, inputTsUs, 0);
+        }
+    }
+
+    /**
+     * Discard the non-IDR NALs before the first IDR in the queue, so the restarted decoder
+     * starts from a keyframe. The parameter sets (SPS, PPS) are kept (the decoder needs them
+     * to decode the IDR). For HEVC the whole queue is cleared (a simpler fallback).
+     */
+    private void discardPreIdr() {
+        ArrayDeque<byte[]> q = nals;
+        if (q.isEmpty()) return;
+        if (hevc) {
+            int n = q.size();
+            int b = nalBytes;
+            q.clear();
+            nalBytes = 0;
+            if (n > 0) Log.i(TAG, "dex stream: cleared " + n + " NALs (" + b + " bytes)");
+            return;
+        }
+        // H.264: keep the parameter sets (SPS=7, PPS=8) and from the first IDR (5) onwards;
+        // discard the non-IDR slices before the first IDR
+        List<byte[]> keep = new ArrayList<>();
+        int keepBytes = 0;
+        int discarded = 0;
+        int discardedBytes = 0;
+        boolean afterIdr = false;
+        for (byte[] nal : q) {
+            int type = nal[0] & 0x1F;
+            if (!afterIdr && type != 5 && type != 7 && type != 8) {
+                discarded++;
+                discardedBytes += nal.length;
+            } else {
+                if (type == 5) afterIdr = true;
+                keep.add(nal);
+                keepBytes += nal.length;
+            }
+        }
+        q.clear();
+        q.addAll(keep);
+        nalBytes = keepBytes;
+        if (discarded > 0) {
+            Log.i(TAG, "dex stream: discarded " + discarded + " pre-IDR NALs ("
+                    + discardedBytes + " bytes), kept " + keep.size() + " NALs");
         }
     }
 
@@ -415,6 +483,8 @@ public final class DexStream {
             codec = c;
             lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock starts here
             Log.i(TAG, "dex stream: decoding " + mime + " " + w + "x" + h);
+            framesWithCodec = 0;
+            codecProven = false; // a fresh decoder is not yet proven
             if (listener != null) listener.codec(true, null);
         } catch (Exception e) {
             Log.e(TAG, "dex stream: cannot decode: " + e, e);
@@ -446,8 +516,13 @@ public final class DexStream {
         // The preferred (usually the hardware) decoder first, then the rest. The watchdog
         // (loop) moves ladderIndex past a decoder that stays silent, so a stalled hardware
         // decoder falls through to the software one.
-        int i = ladderIndex;
-        for (; i < order.size(); i++) {
+        // v0.21 wraparound (Manager #2): try all decoders starting at ladderIndex and,
+        // after the last index, wrap back to the first — so the ladder never exhausts into
+        // a terminal codec=false when the watchdog has moved past every decoder.
+        int size = order.size();
+        int start = size > 0 ? ladderIndex % size : 0;
+        for (int attempt = 0; attempt < size; attempt++) {
+            int i = (start + attempt) % size;
             String name = order.get(i);
             MediaCodec c = null;
             try {
