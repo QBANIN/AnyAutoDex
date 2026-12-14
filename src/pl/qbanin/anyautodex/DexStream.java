@@ -354,11 +354,6 @@ public final class DexStream {
     private void chooseCodec() {
         String mime = hevc ? "video/hevc" : "video/avc";
         try {
-            // No size hint in the format: the prefs value (width x height) may disagree
-            // with the actual bitstream (e.g. hint 1280x800 vs a 1920x1080 DeX stream)
-            // and a mismatch makes Qualcomm QC2 reject every input buffer ("Unsupported
-            // input buffer", zero output frames). The decoder takes the true size from
-            // the SPS in csd-0.
             MediaFormat fmt = new MediaFormat();
             fmt.setString(MediaFormat.KEY_MIME, mime);
             if (hevc) {
@@ -369,6 +364,16 @@ public final class DexStream {
                 fmt.setByteBuffer("csd-0", ByteBuffer.wrap(sps));
                 if (pps != null) fmt.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
             }
+            // The stream's coded size, read from its SPS — the true dimensions (the DeX
+            // stream is 1920x1080), not the prefs hint, which can disagree with the
+            // bitstream. The C2 layer demands KEY_WIDTH/KEY_HEIGHT in the configure()
+            // format and will not derive them from the SPS in csd-0 (the S23 / Android 15
+            // logs "width is missing, which is required for image/video components").
+            int[] size = hevc ? null : spsSize(sps);
+            int w = size != null ? size[0] : width;
+            int h = size != null ? size[1] : height;
+            fmt.setInteger(MediaFormat.KEY_WIDTH, w);
+            fmt.setInteger(MediaFormat.KEY_HEIGHT, h);
             // Qualcomm's QC2 on Android 15 validates the format's color aspects and
             // rejects an all-unspecified one: native_configure throws IllegalArgumentException
             // with "expected specified color aspects (0:0:0:0)" logged just before. The DeX
@@ -384,7 +389,7 @@ public final class DexStream {
                 return;
             }
             codec = c;
-            Log.i(TAG, "dex stream: decoding " + mime + " " + width + "x" + height);
+            Log.i(TAG, "dex stream: decoding " + mime + " " + w + "x" + h);
             if (listener != null) listener.codec(true, null);
         } catch (Exception e) {
             Log.e(TAG, "dex stream: cannot decode: " + e, e);
@@ -427,5 +432,108 @@ public final class DexStream {
             }
         }
         return null;
+    }
+
+    /**
+     * The coded frame size of an H.264 SPS NAL unit (Annex B: one-byte NAL header, then the
+     * RBSP payload), in pixels and after frame cropping. Returns {@code {width, height}} or
+     * null when the SPS cannot be parsed.
+     * <p>
+     * Field order per ITU-T H.264 7.3.2.2 (the same one FFmpeg's h264_ps.c reads). It exists
+     * because the C2 layer — e.g. Qualcomm's on the S23, Android 15 — demands KEY_WIDTH and
+     * KEY_HEIGHT in the configure() format and does not derive them from the SPS in csd-0.
+     */
+    static int[] spsSize(byte[] spsNal) {
+        if (spsNal == null || spsNal.length < 5) return null;
+        Bits b = new Bits(spsNal);
+        try {
+            b.u(8); // the NAL header byte
+            int profileIdc = b.u(8);
+            b.u(8); // constraint_set flags + reserved_zero bits
+            b.u(8); // level_idc
+            b.ue(); // seq_parameter_set_id
+            boolean high = profileIdc == 100 || profileIdc == 110 || profileIdc == 122
+                    || profileIdc == 244 || profileIdc == 44 || profileIdc == 83 || profileIdc == 86
+                    || profileIdc == 118 || profileIdc == 128 || profileIdc == 138 || profileIdc == 144;
+            int chroma = 1;
+            if (high) {
+                chroma = b.ue(); // chroma_format_idc
+                if (chroma == 3) b.u(1); // residual_colour_transform_flag (only when chroma_format_idc == 3)
+                b.ue(); // bit_depth_luma_minus8
+                b.ue(); // bit_depth_chroma_minus8
+                b.u(1); // transform_bypass_flag
+                if (b.u(1) != 0) { // seq_scaling_list_present_flag
+                    int num = b.u(8); // num_scaling_list_present_in_sps
+                    for (int i = 0; i < num; i++) {
+                        int size = i < 6 ? 16 : 64;
+                        if (b.u(1) == 0) { // scaling_list_pred_mode_flag == 0
+                            for (int j = 0; j < size; j++) b.se(); // delta_scale
+                        }
+                    }
+                    if (num < 12) b.u(1); // seq_scaling_list_enabled_flag
+                }
+            }
+            b.ue(); // log2_max_frame_num_minus4
+            int pocType = b.ue(); // pic_order_cnt_type
+            if (pocType == 0) {
+                b.ue(); // log2_max_poc_lsb_minus4
+            } else if (pocType == 1) {
+                b.u(1); // bottom_field_pic_order_in_frame_present_flag
+                b.se(); // offset_for_non_ref_pic
+                b.se(); // offset_for_top_to_bottom_field
+                int cycle = b.ue(); // num_ref_frames_in_pic_order_cnt_cycle
+                for (int i = 0; i < cycle; i++) b.se(); // offset_for_ref_frame[i]
+            }
+            b.ue(); // max_num_ref_frames
+            b.u(1); // gaps_in_frame_num_value_allowed_flag
+            int width = (b.ue() + 1) * 16;  // pic_width_in_mbs * 16
+            int height = (b.ue() + 1) * 16; // pic_height_in_map_units * 16
+            boolean frameMbsOnly = b.u(1) != 0;
+            if (!frameMbsOnly) {
+                height *= 2; // a map unit spans two fields
+                b.u(1);      // mb_adaptive_frame_field_flag
+            }
+            b.u(1); // direct_8x8_inference_flag
+            if (b.u(1) != 0) { // frame_cropping_flag
+                int left = b.ue(), right = b.ue(), top = b.ue(), bottom = b.ue();
+                int stepX = (chroma == 1 || chroma == 2) ? 2 : 1;
+                int stepY = (frameMbsOnly ? 1 : 2) * ((chroma == 1) ? 2 : 1);
+                width -= (left + right) * stepX;
+                height -= (top + bottom) * stepY;
+            }
+            return (width > 0 && height > 0) ? new int[]{width, height} : null;
+        } catch (RuntimeException e) {
+            return null; // over-read or malformed SPS: let the caller fall back to its hint
+        }
+    }
+
+    /** MSB-first bit reader over a byte array: fixed-width reads plus Exp-Golomb ue(v)/se(v). */
+    private static final class Bits {
+        private final byte[] d;
+        private final int n; // total bits
+        private int pos;     // index of the next bit to read
+
+        Bits(byte[] d) { this.d = d; this.n = d.length * 8; }
+
+        int u(int count) {
+            int v = 0;
+            for (int i = 0; i < count; i++) {
+                v = (v << 1) | ((d[pos >> 3] >>> (7 - (pos & 7))) & 1);
+                pos++;
+            }
+            return v;
+        }
+
+        int ue() {
+            int zeros = 0;
+            while (pos < n && u(1) == 0) zeros++;
+            if (zeros == 0 || zeros > 30) return 0;
+            return (1 << zeros) - 1 + u(zeros);
+        }
+
+        int se() {
+            int v = ue();
+            return v == 0 ? 0 : (v & 1) == 1 ? (v + 1) / 2 : -(v / 2);
+        }
     }
 }
