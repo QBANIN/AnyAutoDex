@@ -67,6 +67,17 @@ public final class DexStream {
     private byte[] abNal = new byte[4096];
     private int abNalLen;
     private int framesPresented; // TEMP debug: first frames into the surface
+    // MediaCodec (C2) paces its output on the input presentation times. Feeding every buffer
+    // time 0 makes it process the first batch, then stall waiting for later times that never
+    // come (the DeX preview froze after 3 frames, the NAL queue growing). Advance it per NAL.
+    private long inputTsUs;
+    private static final long FRAME_TIME_US = 16667; // 1/60 s: the DeX display's frame time
+    // The watchdog (Manager Step 3): a decoder that accepts the format but stays silent — no
+    // frame presented for WATCHDOG_MS — is released and ladderIndex moves past it, so a stalled
+    // hardware decoder falls through to the software one (and vice versa).
+    private long lastFrameMs;
+    private int ladderIndex;
+    private static final long WATCHDOG_MS = 6000;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -166,6 +177,17 @@ public final class DexStream {
                 lastStatusMs = nowMs;
                 Log.i(TAG, "dex status: rx=" + rxPackets + " queue=" + nals.size() + " nalBytes=" + nalBytes + " presented=" + framesPresented + " codec=" + (codec != null));
             }
+            // Watchdog: a configured decoder that presents no frame for WATCHDOG_MS is
+            // released and the ladder moves to the next decoder (Step 3).
+            MediaCodec silent = codec;
+            if (silent != null && nowMs - lastFrameMs >= WATCHDOG_MS) {
+                try { silent.stop(); } catch (IllegalStateException ignored) {}
+                try { silent.release(); } catch (IllegalStateException ignored) {}
+                codec = null;
+                ladderIndex++; // move past the silent decoder
+                Log.w(TAG, "dex stream: decoder silent for " + (nowMs - lastFrameMs) + " ms, trying the next");
+                chooseCodec();
+            }
         }
     }
 
@@ -185,6 +207,7 @@ public final class DexStream {
             c.releaseOutputBuffer(o, true); // present it into the surface
             if (framesPresented < 3) Log.i(TAG, "dex stream: presented frame " + framesPresented); // TEMP debug
             framesPresented++;
+            lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock resets
         }
     }
 
@@ -211,7 +234,8 @@ public final class DexStream {
             nalBytes -= nal.length;
             b.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 1);
             b.put(nal, 0, nal.length);
-            c.queueInputBuffer(i, 0, nal.length + 4, 0, 0);
+            inputTsUs += FRAME_TIME_US;
+            c.queueInputBuffer(i, 0, nal.length + 4, inputTsUs, 0);
         }
     }
 
@@ -389,6 +413,7 @@ public final class DexStream {
                 return;
             }
             codec = c;
+            lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock starts here
             Log.i(TAG, "dex stream: decoding " + mime + " " + w + "x" + h);
             if (listener != null) listener.codec(true, null);
         } catch (Exception e) {
@@ -417,12 +442,19 @@ public final class DexStream {
                 }
             }
         }
-        for (String name : order) {
+
+        // The preferred (usually the hardware) decoder first, then the rest. The watchdog
+        // (loop) moves ladderIndex past a decoder that stays silent, so a stalled hardware
+        // decoder falls through to the software one.
+        int i = ladderIndex;
+        for (; i < order.size(); i++) {
+            String name = order.get(i);
             MediaCodec c = null;
             try {
                 c = MediaCodec.createByCodecName(name);
                 c.configure(fmt, out, null, 0);
                 Log.i(TAG, "dex stream: decoder " + name);
+                ladderIndex = i; // the watchdog moves past this one if it stays silent
                 return c;
             } catch (Exception e) {
                 if (c != null) {
