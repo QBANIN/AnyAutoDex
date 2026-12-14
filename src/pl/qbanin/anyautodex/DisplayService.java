@@ -102,6 +102,9 @@ public final class DisplayService extends IDisplayService.Stub {
     private Dex dex;
     // the size startDeX asked for: the system makes the DeX display at it
     private int dexW, dexH;
+    // the AOSP fallback DeX: our own virtual display hosting the launcher's home
+    // (the "DeX-like" desktop); its display id, -1 when the fallback is not running
+    private int aospDexDisplay = -1;
 
     // the headless car for tests: an ImageReader instead of the car's surface
     private static final File HEADLESS_PNG = new File("/data/local/tmp/anyauto-headless.png");
@@ -795,6 +798,7 @@ public final class DisplayService extends IDisplayService.Stub {
     /** Where input goes: the DeX display while its session is active, else our own. */
     private int inputTarget() {
         if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() >= 0) return dex.displayId();
+        if (aospDexDisplay >= 0) return aospDexDisplay;
         return displayId;
     }
     private void inject(InputEvent e, int id) {
@@ -827,6 +831,7 @@ public final class DisplayService extends IDisplayService.Stub {
             } catch (Throwable ignored) {
             }
         }
+        aospDexDisplay = -1;
         if (phone != null) phone.releaseNow();
         dropCarLock();
         if (display != null) {
@@ -855,8 +860,81 @@ public final class DisplayService extends IDisplayService.Stub {
         } catch (Throwable t) {
             lastError = "dex: " + describe(t);
             Log.w(TAG, lastError, t);
+            // on a samsung device its own error stands (one ui too old, rtsp timeout);
+            // anywhere else the samsung pipeline is absent for good: fall back
+            if (samsungManufacturer()) return -1;
+            return aospDex(w, h, d);
+        }
+    }
+
+    /** True when the device is a samsung one (Build.MANUFACTURER, or the property). */
+    private static boolean samsungManufacturer() {
+        String m = Build.MANUFACTURER;
+        if (m == null || m.isEmpty()) m = sysProperty("ro.product.manufacturer", "");
+        return "samsung".equalsIgnoreCase(m);
+    }
+
+    private static String sysProperty(String key, String def) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            return (String) sp.getMethod("get", String.class, String.class).invoke(null, key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
+    /**
+     * The AOSP fallback: with no samsung dex api, the "dex display" is our own virtual
+     * display, and its desktop is the system launcher's home on it. It reuses the car
+     * display machinery (the same surface, the same input path), so the phone's preview
+     * shows the desktop the way it shows the apps' display. Returns the display id, or -1.
+     */
+    private int aospDex(int w, int h, int d) {
+        if (aospDexDisplay >= 0) return aospDexDisplay; // already running
+        int id = show(surface, w, h, d); // created or reused (and resized)
+        if (id < 0) return -1;
+        String home = homeComponent();
+        if (home == null) {
+            lastError = "dex: no launcher home found";
             return -1;
         }
+        try {
+            // an explicit component: a HOME-category start sticks to the phone's home task
+            // (display 0) and draws nothing on the virtual display
+            java.lang.Process p = Runtime.getRuntime().exec(
+                    new String[]{"am", "start", "-n", home, "--display", String.valueOf(id)});
+            p.waitFor();
+            if (p.exitValue() != 0) {
+                lastError = "dex: home start failed";
+                return -1;
+            }
+        } catch (Exception e) {
+            lastError = "dex: home start: " + e;
+            return -1;
+        }
+        aospDexDisplay = id;
+        dexW = w;
+        dexH = h;
+        Log.i(TAG, "aosp dex: display " + id + " home " + home);
+        return id;
+    }
+
+    /** The default launcher's home component ("pkg/.act"), or null. */
+    private String homeComponent() {
+        try {
+            android.content.pm.ResolveInfo r = context.getPackageManager()
+                    .resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0);
+            if (r != null && r.activityInfo != null)
+                return r.activityInfo.packageName + "/" + r.activityInfo.name;
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** The display the DeX session runs on (samsung's, or the AOSP fallback's), -1 = none. */
+    private int dexDisplayId() {
+        if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() >= 0) return dex.displayId();
+        return aospDexDisplay;
     }
 
     @Override
@@ -869,16 +947,33 @@ public final class DisplayService extends IDisplayService.Stub {
                 Log.w(TAG, lastError, t);
             }
         }
+        if (aospDexDisplay >= 0) {
+            // the fallback desktop was our own display: take it down, its tasks move
+            // back to the phone, like the dex display going away on samsung
+            aospDexDisplay = -1;
+            Log.i(TAG, "aosp dex display " + displayId + " released");
+            if (display != null) display.release();
+            display = null;
+            displayId = -1;
+            if (surface != null && (reader == null || surface != reader.getSurface())) surface.release();
+            surface = null;
+            if (reader != null) {
+                reader.close();
+                reader = null;
+            }
+        }
     }
 
     @Override
     public synchronized String dexState() {
+        if (aospDexDisplay >= 0) return Dex.ACTIVE;
         return dex != null ? dex.state() : Dex.OFF;
     }
 
     @Override
     public synchronized String dexTopApp() {
-        if (dex == null || dex.displayId() < 0) return "";
+        int id = dexDisplayId();
+        if (id < 0) return "";
         // the activity resumed on the DeX display, as "pkg/.act", from dumpsys
         try {
             java.lang.Process p = Runtime.getRuntime().exec("dumpsys activity activities");
@@ -889,8 +984,8 @@ public final class DisplayService extends IDisplayService.Stub {
             while ((line = r.readLine()) != null) sb.append(line).append('\n');
             r.close();
             String text = sb.toString();
-            int i = text.indexOf("Display #" + dex.displayId() + ":");
-            if (i < 0) i = text.indexOf("Display #" + dex.displayId() + " ");
+            int i = text.indexOf("Display #" + id + ":");
+            if (i < 0) i = text.indexOf("Display #" + id + " ");
             if (i < 0) return "";
             String section = text.substring(i);
             int j = section.indexOf("Display #", 8);
@@ -908,10 +1003,11 @@ public final class DisplayService extends IDisplayService.Stub {
 
     @Override
     public synchronized String launchDexApp(String component) {
-        if (dex == null || dex.displayId() < 0) return "no DeX display";
+        int id = dexDisplayId();
+        if (id < 0) return "no DeX display";
         try {
             java.lang.Process p = Runtime.getRuntime().exec(
-                    new String[]{"am", "start", "-n", component, "--display", String.valueOf(dex.displayId())});
+                    new String[]{"am", "start", "-n", component, "--display", String.valueOf(id)});
             p.waitFor();
             return p.exitValue() == 0 ? "ok" : "start failed";
         } catch (Exception e) {
