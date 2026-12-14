@@ -23,8 +23,8 @@ JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
 
 APP_ID=pl.qbanin.anyautodex
 TARGET_SDK=35
-VERSION_CODE=18
-VERSION_NAME=0.18
+VERSION_CODE=19
+VERSION_NAME=0.19
 APK=anyauto.apk
 
 if [ "$1" = "clean" ]; then rm -rf build $APK; echo "removed build/"; exit 0; fi
