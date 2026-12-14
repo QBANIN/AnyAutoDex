@@ -1,6 +1,8 @@
 package pl.qbanin.anyautodex;
 
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.util.Log;
 import android.view.Surface;
@@ -12,7 +14,9 @@ import java.net.DatagramSocket;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Decodes the DeX display's video and feeds it to the compositor's input surface, the way the
@@ -63,8 +67,6 @@ public final class DexStream {
     private byte[] abNal = new byte[4096];
     private int abNalLen;
     private int framesPresented; // TEMP debug: first frames into the surface
-    // TEMP debug: how many RTP headers we dumped to logcat
-    private int hdrDumps;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -152,7 +154,6 @@ public final class DexStream {
                 break;
             }
             if (packet) rxPackets++;
-            if (packet) DexSession.get().dumpDatagram(p.getData(), p.getOffset(), p.getLength()); // TEMP debug
             try {
                 if (packet) parse(p.getData(), p.getOffset(), p.getLength());
                 feed();
@@ -217,19 +218,6 @@ public final class DexStream {
     /** One RTP datagram: header, then the payload's NAL unit(s). */
     private void parse(byte[] d, int off, int len) {
         if (len < 12) return;
-        // TEMP debug: first 30 packets of this stream — full heads to determine the wire format
-        if (hdrDumps < 30 && len >= 12) {
-            int idx = ++hdrDumps;
-            StringBuilder hb = new StringBuilder("dex hdr #" + idx + " len=" + len + ": ");
-            for (int i = 0; i < Math.min(16, len); i++) hb.append(String.format("%02x ", d[off + i] & 0xFF));
-            Log.i(TAG, hb.toString());
-            int at2 = off + 12; // payload after the 12-byte RTP header (cc=0 expected)
-            int seq = ((d[off + 4] & 0xFF) << 8) | (d[off + 5] & 0xFF);
-            StringBuilder sb = new StringBuilder("dex pkt #" + idx + " len=" + len + " seq=" + seq + ": ");
-            int show = Math.min(len - 12, idx == 1 ? 300 : 48);
-            for (int i = 0; i < show; i++) sb.append(String.format("%02x ", d[at2 + i] & 0xFF));
-            Log.i(TAG, sb.toString());
-        }
         int cc = d[off] & 0x0F;
         // RTP: the padding count is the LAST byte of the packet, and only means
         // something when the P bit (0x20 of byte 0) is set. The stream uses P=0.
@@ -381,8 +369,15 @@ public final class DexStream {
                 fmt.setByteBuffer("csd-0", ByteBuffer.wrap(sps));
                 if (pps != null) fmt.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
             }
-            MediaCodec c = MediaCodec.createDecoderByType(mime);
-            c.configure(fmt, out, null, 0);
+            // Qualcomm's QC2 on Android 15 validates the format's color aspects and
+            // rejects an all-unspecified one: native_configure throws IllegalArgumentException
+            // with "expected specified color aspects (0:0:0:0)" logged just before. The DeX
+            // stream is SDR: BT.709 standard, limited (MPEG) range.
+            fmt.setInteger(MediaFormat.KEY_COLOR_RANGE, 1);      // 1 = limited (MPEG)
+            fmt.setInteger(MediaFormat.KEY_COLOR_STANDARD, 1);   // 1 = BT.709
+
+            MediaCodec c = tryDecodeLadder(mime, fmt);
+            if (c == null) throw new IOException("no decoder accepted the format");
             c.start();
             if (!running) {
                 c.release(); // released under us: don't publish it
@@ -395,5 +390,42 @@ public final class DexStream {
             Log.e(TAG, "dex stream: cannot decode: " + e, e);
             if (listener != null) listener.codec(false, String.valueOf(e));
         }
+    }
+
+    /**
+     * The device's decoders for this mime, the preferred (usually the hardware) one first.
+     * Returns the first that accepts the format — configured but not yet started — or null.
+     * A decoder that rejects is released. Without the ladder a single rejection in
+     * native_configure (as on the S23 with the colorless format) fails the whole stream.
+     */
+    private MediaCodec tryDecodeLadder(String mime, MediaFormat fmt) {
+        List<String> order = new ArrayList<>();
+        MediaCodecList mcl = new MediaCodecList(MediaCodecList.ALL_CODECS);
+        String preferred = mcl.findDecoderForFormat(fmt);
+        if (preferred != null) order.add(preferred);
+        for (MediaCodecInfo ci : mcl.getCodecInfos()) {
+            if (ci.isEncoder()) continue;
+            for (String t : ci.getSupportedTypes()) {
+                if (t.equalsIgnoreCase(mime) && !order.contains(ci.getName())) {
+                    order.add(ci.getName());
+                    break;
+                }
+            }
+        }
+        for (String name : order) {
+            MediaCodec c = null;
+            try {
+                c = MediaCodec.createByCodecName(name);
+                c.configure(fmt, out, null, 0);
+                Log.i(TAG, "dex stream: decoder " + name);
+                return c;
+            } catch (Exception e) {
+                if (c != null) {
+                    try { c.release(); } catch (Exception ignored) {}
+                }
+                Log.w(TAG, "dex stream: decoder " + name + " rejected: " + e);
+            }
+        }
+        return null;
     }
 }
