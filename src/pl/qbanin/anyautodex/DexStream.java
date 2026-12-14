@@ -1,6 +1,8 @@
 package pl.qbanin.anyautodex;
 
 import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.util.Log;
 import android.view.Surface;
@@ -12,7 +14,9 @@ import java.net.DatagramSocket;
 import java.net.SocketException;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Decodes the DeX display's video and feeds it to the compositor's input surface, the way the
@@ -63,8 +67,28 @@ public final class DexStream {
     private byte[] abNal = new byte[4096];
     private int abNalLen;
     private int framesPresented; // TEMP debug: first frames into the surface
-    // TEMP debug: how many RTP headers we dumped to logcat
-    private int hdrDumps;
+    // MediaCodec (C2) paces its output on the input presentation times. Feeding every buffer
+    // time 0 makes it process the first batch, then stall waiting for later times that never
+    // come (the DeX preview froze after 3 frames, the NAL queue growing). Advance it per NAL.
+    private long inputTsUs;
+    private static final long FRAME_TIME_US = 16667; // 1/60 s: the DeX display's frame time
+    // The watchdog (Manager Step 3): a decoder that accepts the format but stays silent — no
+    // frame presented for WATCHDOG_MS — is released and ladderIndex moves past it, so a stalled
+    // hardware decoder falls through to the software one (and vice versa).
+    private long lastFrameMs;
+    private int ladderIndex;
+    private static final long WATCHDOG_MS = 6000;
+    // A proven (sticky) decoder can still get stuck — it stops consuming input even though
+    // NALs keep arriving (presented freezes while the queue grows to the cap). Restart it after
+    // PROVEN_WATCHDOG_MS of silence to clear its state, so it does not stay stuck forever.
+    private static final long PROVEN_WATCHDOG_MS = 10000;
+    // v0.21 sticky decoder (Manager #3): once a decoder has presented PROVEN_THRESHOLD
+    // frames, it is "proven" and the watchdog keeps it even when a static desktop goes
+    // silent (no new NALs) — instead of cycling past it into a death loop that exhausts
+    // the ladder into a terminal codec=false.
+    private int framesWithCodec;
+    private boolean codecProven;
+    private static final int PROVEN_THRESHOLD = 60;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -152,7 +176,6 @@ public final class DexStream {
                 break;
             }
             if (packet) rxPackets++;
-            if (packet) DexSession.get().dumpDatagram(p.getData(), p.getOffset(), p.getLength()); // TEMP debug
             try {
                 if (packet) parse(p.getData(), p.getOffset(), p.getLength());
                 feed();
@@ -164,6 +187,26 @@ public final class DexStream {
             if (nowMs - lastStatusMs >= 30000) { // TEMP debug: periodic status
                 lastStatusMs = nowMs;
                 Log.i(TAG, "dex status: rx=" + rxPackets + " queue=" + nals.size() + " nalBytes=" + nalBytes + " presented=" + framesPresented + " codec=" + (codec != null));
+            }
+            // Watchdog: a configured decoder that presents no frame for WATCHDOG_MS (or
+            // PROVEN_WATCHDOG_MS if it is proven/sticky) is released and re-created. A
+            // non-proven decoder moves to the next in the ladder; a proven decoder is restarted
+            // in place (it is the one that works). On restart, the pre-IDR NALs are discarded
+            // so the new decoder starts from the nearest IDR.
+            MediaCodec silent = codec;
+            long watchdogMs = codecProven ? PROVEN_WATCHDOG_MS : WATCHDOG_MS;
+            if (silent != null && nowMs - lastFrameMs >= watchdogMs) {
+                boolean wasProven = codecProven;
+                try { silent.stop(); } catch (IllegalStateException ignored) {}
+                try { silent.release(); } catch (IllegalStateException ignored) {}
+                codec = null;
+                codecProven = false;
+                framesWithCodec = 0;
+                if (!wasProven) ladderIndex++; // move past the silent decoder (non-proven only)
+                discardPreIdr(); // start the new decoder from the nearest IDR
+                Log.w(TAG, "dex stream: decoder silent for " + (nowMs - lastFrameMs) + " ms"
+                        + (wasProven ? " (proven, restarting in place)" : ", trying the next"));
+                chooseCodec();
             }
         }
     }
@@ -184,6 +227,12 @@ public final class DexStream {
             c.releaseOutputBuffer(o, true); // present it into the surface
             if (framesPresented < 3) Log.i(TAG, "dex stream: presented frame " + framesPresented); // TEMP debug
             framesPresented++;
+            lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock resets
+            framesWithCodec++;
+            if (framesWithCodec >= PROVEN_THRESHOLD && !codecProven) {
+                codecProven = true;
+                Log.i(TAG, "dex stream: decoder proven (" + framesWithCodec + " frames), sticky");
+            }
         }
     }
 
@@ -210,26 +259,57 @@ public final class DexStream {
             nalBytes -= nal.length;
             b.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 1);
             b.put(nal, 0, nal.length);
-            c.queueInputBuffer(i, 0, nal.length + 4, 0, 0);
+            inputTsUs += FRAME_TIME_US;
+            c.queueInputBuffer(i, 0, nal.length + 4, inputTsUs, 0);
+        }
+    }
+
+    /**
+     * Discard the non-IDR NALs before the first IDR in the queue, so the restarted decoder
+     * starts from a keyframe. The parameter sets (SPS, PPS) are kept (the decoder needs them
+     * to decode the IDR). For HEVC the whole queue is cleared (a simpler fallback).
+     */
+    private void discardPreIdr() {
+        ArrayDeque<byte[]> q = nals;
+        if (q.isEmpty()) return;
+        if (hevc) {
+            int n = q.size();
+            int b = nalBytes;
+            q.clear();
+            nalBytes = 0;
+            if (n > 0) Log.i(TAG, "dex stream: cleared " + n + " NALs (" + b + " bytes)");
+            return;
+        }
+        // H.264: keep the parameter sets (SPS=7, PPS=8) and from the first IDR (5) onwards;
+        // discard the non-IDR slices before the first IDR
+        List<byte[]> keep = new ArrayList<>();
+        int keepBytes = 0;
+        int discarded = 0;
+        int discardedBytes = 0;
+        boolean afterIdr = false;
+        for (byte[] nal : q) {
+            int type = nal[0] & 0x1F;
+            if (!afterIdr && type != 5 && type != 7 && type != 8) {
+                discarded++;
+                discardedBytes += nal.length;
+            } else {
+                if (type == 5) afterIdr = true;
+                keep.add(nal);
+                keepBytes += nal.length;
+            }
+        }
+        q.clear();
+        q.addAll(keep);
+        nalBytes = keepBytes;
+        if (discarded > 0) {
+            Log.i(TAG, "dex stream: discarded " + discarded + " pre-IDR NALs ("
+                    + discardedBytes + " bytes), kept " + keep.size() + " NALs");
         }
     }
 
     /** One RTP datagram: header, then the payload's NAL unit(s). */
     private void parse(byte[] d, int off, int len) {
         if (len < 12) return;
-        // TEMP debug: first 30 packets of this stream — full heads to determine the wire format
-        if (hdrDumps < 30 && len >= 12) {
-            int idx = ++hdrDumps;
-            StringBuilder hb = new StringBuilder("dex hdr #" + idx + " len=" + len + ": ");
-            for (int i = 0; i < Math.min(16, len); i++) hb.append(String.format("%02x ", d[off + i] & 0xFF));
-            Log.i(TAG, hb.toString());
-            int at2 = off + 12; // payload after the 12-byte RTP header (cc=0 expected)
-            int seq = ((d[off + 4] & 0xFF) << 8) | (d[off + 5] & 0xFF);
-            StringBuilder sb = new StringBuilder("dex pkt #" + idx + " len=" + len + " seq=" + seq + ": ");
-            int show = Math.min(len - 12, idx == 1 ? 300 : 48);
-            for (int i = 0; i < show; i++) sb.append(String.format("%02x ", d[at2 + i] & 0xFF));
-            Log.i(TAG, sb.toString());
-        }
         int cc = d[off] & 0x0F;
         // RTP: the padding count is the LAST byte of the packet, and only means
         // something when the P bit (0x20 of byte 0) is set. The stream uses P=0.
@@ -366,11 +446,6 @@ public final class DexStream {
     private void chooseCodec() {
         String mime = hevc ? "video/hevc" : "video/avc";
         try {
-            // No size hint in the format: the prefs value (width x height) may disagree
-            // with the actual bitstream (e.g. hint 1280x800 vs a 1920x1080 DeX stream)
-            // and a mismatch makes Qualcomm QC2 reject every input buffer ("Unsupported
-            // input buffer", zero output frames). The decoder takes the true size from
-            // the SPS in csd-0.
             MediaFormat fmt = new MediaFormat();
             fmt.setString(MediaFormat.KEY_MIME, mime);
             if (hevc) {
@@ -381,19 +456,191 @@ public final class DexStream {
                 fmt.setByteBuffer("csd-0", ByteBuffer.wrap(sps));
                 if (pps != null) fmt.setByteBuffer("csd-1", ByteBuffer.wrap(pps));
             }
-            MediaCodec c = MediaCodec.createDecoderByType(mime);
-            c.configure(fmt, out, null, 0);
+            // The stream's coded size, read from its SPS — the true dimensions (the DeX
+            // stream is 1920x1080), not the prefs hint, which can disagree with the
+            // bitstream. The C2 layer demands KEY_WIDTH/KEY_HEIGHT in the configure()
+            // format and will not derive them from the SPS in csd-0 (the S23 / Android 15
+            // logs "width is missing, which is required for image/video components").
+            int[] size = hevc ? null : spsSize(sps);
+            int w = size != null ? size[0] : width;
+            int h = size != null ? size[1] : height;
+            fmt.setInteger(MediaFormat.KEY_WIDTH, w);
+            fmt.setInteger(MediaFormat.KEY_HEIGHT, h);
+            // Qualcomm's QC2 on Android 15 validates the format's color aspects and
+            // rejects an all-unspecified one: native_configure throws IllegalArgumentException
+            // with "expected specified color aspects (0:0:0:0)" logged just before. The DeX
+            // stream is SDR: BT.709 standard, limited (MPEG) range.
+            fmt.setInteger(MediaFormat.KEY_COLOR_RANGE, 1);      // 1 = limited (MPEG)
+            fmt.setInteger(MediaFormat.KEY_COLOR_STANDARD, 1);   // 1 = BT.709
+
+            MediaCodec c = tryDecodeLadder(mime, fmt);
+            if (c == null) throw new IOException("no decoder accepted the format");
             c.start();
             if (!running) {
                 c.release(); // released under us: don't publish it
                 return;
             }
             codec = c;
-            Log.i(TAG, "dex stream: decoding " + mime + " " + width + "x" + height);
+            lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock starts here
+            Log.i(TAG, "dex stream: decoding " + mime + " " + w + "x" + h);
+            framesWithCodec = 0;
+            codecProven = false; // a fresh decoder is not yet proven
             if (listener != null) listener.codec(true, null);
         } catch (Exception e) {
             Log.e(TAG, "dex stream: cannot decode: " + e, e);
             if (listener != null) listener.codec(false, String.valueOf(e));
+        }
+    }
+
+    /**
+     * The device's decoders for this mime, the preferred (usually the hardware) one first.
+     * Returns the first that accepts the format — configured but not yet started — or null.
+     * A decoder that rejects is released. Without the ladder a single rejection in
+     * native_configure (as on the S23 with the colorless format) fails the whole stream.
+     */
+    private MediaCodec tryDecodeLadder(String mime, MediaFormat fmt) {
+        List<String> order = new ArrayList<>();
+        MediaCodecList mcl = new MediaCodecList(MediaCodecList.ALL_CODECS);
+        String preferred = mcl.findDecoderForFormat(fmt);
+        if (preferred != null) order.add(preferred);
+        for (MediaCodecInfo ci : mcl.getCodecInfos()) {
+            if (ci.isEncoder()) continue;
+            for (String t : ci.getSupportedTypes()) {
+                if (t.equalsIgnoreCase(mime) && !order.contains(ci.getName())) {
+                    order.add(ci.getName());
+                    break;
+                }
+            }
+        }
+
+        // The preferred (usually the hardware) decoder first, then the rest. The watchdog
+        // (loop) moves ladderIndex past a decoder that stays silent, so a stalled hardware
+        // decoder falls through to the software one.
+        // v0.21 wraparound (Manager #2): try all decoders starting at ladderIndex and,
+        // after the last index, wrap back to the first — so the ladder never exhausts into
+        // a terminal codec=false when the watchdog has moved past every decoder.
+        int size = order.size();
+        int start = size > 0 ? ladderIndex % size : 0;
+        for (int attempt = 0; attempt < size; attempt++) {
+            int i = (start + attempt) % size;
+            String name = order.get(i);
+            MediaCodec c = null;
+            try {
+                c = MediaCodec.createByCodecName(name);
+                c.configure(fmt, out, null, 0);
+                Log.i(TAG, "dex stream: decoder " + name);
+                ladderIndex = i; // the watchdog moves past this one if it stays silent
+                return c;
+            } catch (Exception e) {
+                if (c != null) {
+                    try { c.release(); } catch (Exception ignored) {}
+                }
+                Log.w(TAG, "dex stream: decoder " + name + " rejected: " + e);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The coded frame size of an H.264 SPS NAL unit (Annex B: one-byte NAL header, then the
+     * RBSP payload), in pixels and after frame cropping. Returns {@code {width, height}} or
+     * null when the SPS cannot be parsed.
+     * <p>
+     * Field order per ITU-T H.264 7.3.2.2 (the same one FFmpeg's h264_ps.c reads). It exists
+     * because the C2 layer — e.g. Qualcomm's on the S23, Android 15 — demands KEY_WIDTH and
+     * KEY_HEIGHT in the configure() format and does not derive them from the SPS in csd-0.
+     */
+    static int[] spsSize(byte[] spsNal) {
+        if (spsNal == null || spsNal.length < 5) return null;
+        Bits b = new Bits(spsNal);
+        try {
+            b.u(8); // the NAL header byte
+            int profileIdc = b.u(8);
+            b.u(8); // constraint_set flags + reserved_zero bits
+            b.u(8); // level_idc
+            b.ue(); // seq_parameter_set_id
+            boolean high = profileIdc == 100 || profileIdc == 110 || profileIdc == 122
+                    || profileIdc == 244 || profileIdc == 44 || profileIdc == 83 || profileIdc == 86
+                    || profileIdc == 118 || profileIdc == 128 || profileIdc == 138 || profileIdc == 144;
+            int chroma = 1;
+            if (high) {
+                chroma = b.ue(); // chroma_format_idc
+                if (chroma == 3) b.u(1); // residual_colour_transform_flag (only when chroma_format_idc == 3)
+                b.ue(); // bit_depth_luma_minus8
+                b.ue(); // bit_depth_chroma_minus8
+                b.u(1); // transform_bypass_flag
+                if (b.u(1) != 0) { // seq_scaling_list_present_flag
+                    int num = b.u(8); // num_scaling_list_present_in_sps
+                    for (int i = 0; i < num; i++) {
+                        int size = i < 6 ? 16 : 64;
+                        if (b.u(1) == 0) { // scaling_list_pred_mode_flag == 0
+                            for (int j = 0; j < size; j++) b.se(); // delta_scale
+                        }
+                    }
+                    if (num < 12) b.u(1); // seq_scaling_list_enabled_flag
+                }
+            }
+            b.ue(); // log2_max_frame_num_minus4
+            int pocType = b.ue(); // pic_order_cnt_type
+            if (pocType == 0) {
+                b.ue(); // log2_max_poc_lsb_minus4
+            } else if (pocType == 1) {
+                b.u(1); // bottom_field_pic_order_in_frame_present_flag
+                b.se(); // offset_for_non_ref_pic
+                b.se(); // offset_for_top_to_bottom_field
+                int cycle = b.ue(); // num_ref_frames_in_pic_order_cnt_cycle
+                for (int i = 0; i < cycle; i++) b.se(); // offset_for_ref_frame[i]
+            }
+            b.ue(); // max_num_ref_frames
+            b.u(1); // gaps_in_frame_num_value_allowed_flag
+            int width = (b.ue() + 1) * 16;  // pic_width_in_mbs * 16
+            int height = (b.ue() + 1) * 16; // pic_height_in_map_units * 16
+            boolean frameMbsOnly = b.u(1) != 0;
+            if (!frameMbsOnly) {
+                height *= 2; // a map unit spans two fields
+                b.u(1);      // mb_adaptive_frame_field_flag
+            }
+            b.u(1); // direct_8x8_inference_flag
+            if (b.u(1) != 0) { // frame_cropping_flag
+                int left = b.ue(), right = b.ue(), top = b.ue(), bottom = b.ue();
+                int stepX = (chroma == 1 || chroma == 2) ? 2 : 1;
+                int stepY = (frameMbsOnly ? 1 : 2) * ((chroma == 1) ? 2 : 1);
+                width -= (left + right) * stepX;
+                height -= (top + bottom) * stepY;
+            }
+            return (width > 0 && height > 0) ? new int[]{width, height} : null;
+        } catch (RuntimeException e) {
+            return null; // over-read or malformed SPS: let the caller fall back to its hint
+        }
+    }
+
+    /** MSB-first bit reader over a byte array: fixed-width reads plus Exp-Golomb ue(v)/se(v). */
+    private static final class Bits {
+        private final byte[] d;
+        private final int n; // total bits
+        private int pos;     // index of the next bit to read
+
+        Bits(byte[] d) { this.d = d; this.n = d.length * 8; }
+
+        int u(int count) {
+            int v = 0;
+            for (int i = 0; i < count; i++) {
+                v = (v << 1) | ((d[pos >> 3] >>> (7 - (pos & 7))) & 1);
+                pos++;
+            }
+            return v;
+        }
+
+        int ue() {
+            int zeros = 0;
+            while (pos < n && u(1) == 0) zeros++;
+            if (zeros == 0 || zeros > 30) return 0;
+            return (1 << zeros) - 1 + u(zeros);
+        }
+
+        int se() {
+            int v = ue();
+            return v == 0 ? 0 : (v & 1) == 1 ? (v + 1) / 2 : -(v / 2);
         }
     }
 }
