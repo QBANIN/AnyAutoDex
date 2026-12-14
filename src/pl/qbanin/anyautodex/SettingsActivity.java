@@ -103,6 +103,7 @@ public final class SettingsActivity extends Activity {
         content.addView(header("Display mode", true));
         boolean dexMode = Prefs.displayModeIsDex(this);
         boolean supported = DexSession.dexSupported();
+        boolean usable = DexSession.dexUsable();
         boolean busy = DexSession.get().busy();
 
         LinearLayout segs = new LinearLayout(this);
@@ -119,11 +120,17 @@ public final class SettingsActivity extends Activity {
         content.addView(segs);
 
         styleSegment(apps, !dexMode, busy);
-        styleSegment(dex, dexMode, busy || !supported);
+        styleSegment(dex, dexMode, busy || !usable);
 
         TextView note = null;
-        if (!supported) {
+        if (!usable) {
             note = Ui.text(this, "Requires a Samsung phone with Samsung DeX", 14, false, Ui.text2(this));
+            note.setPadding(0, dp(8), 0, 0);
+            content.addView(note);
+        } else if (!supported) {
+            // no samsung dex api here: the service runs a "DeX-like" desktop on its own
+            // virtual display instead (DisplayService.aospDex)
+            note = Ui.text(this, "No Samsung DeX here: a DeX-like desktop runs on the virtual display", 14, false, Ui.text2(this));
             note.setPadding(0, dp(8), 0, 0);
             content.addView(note);
         }
@@ -480,7 +487,7 @@ public final class SettingsActivity extends Activity {
 
     private void selectMode(String mode) {
         boolean dex = "dex".equals(mode);
-        if (dex && !DexSession.dexSupported()) return;
+        if (dex && !DexSession.dexUsable()) return;
         if (DexSession.get().busy()) return;
         if (dex == Prefs.displayModeIsDex(this)) return;
         Prefs.setDisplayMode(this, mode);

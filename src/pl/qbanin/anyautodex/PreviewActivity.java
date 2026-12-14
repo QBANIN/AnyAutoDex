@@ -308,6 +308,13 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         boolean surfaceOk = dexView != null && dexView.getHolder().getSurface() != null
                 && dexView.getHolder().getSurface().isValid();
         if (state == DexSession.ACTIVE && surfaceOk && dexStream == null) {
+            if (!DexSession.dexSupported()) {
+                // the AOSP fallback: the desktop is on the virtual display, which Mirror
+                // already shows on the picture; there is no stream to decode here
+                dexView.setVisibility(View.GONE);
+                showMessage(null, null);
+                return;
+            }
             DatagramSocket sock = DexSession.get().takeVideoSocket();
             if (sock != null) {
                 dexStream = new DexStream(sock, dexView.getHolder().getSurface(),

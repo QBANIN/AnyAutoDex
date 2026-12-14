@@ -50,6 +50,11 @@ from AnyAuto and is kept in sync with upstream.
   no computer, no scrcpy. The phone's own Wi-Fi Display stack is looped back to itself, the WFD
   handshake is completed in-process, and `system_server` creates the DeX display, optionally
   resized to the requested dimensions.
+- **DeX mode on non-Samsung phones (shipped):** without Samsung's DeX APIs (AOSP builds,
+  emulators), the DeX mode runs a "DeX-like" desktop instead — the default launcher's home
+  on AnyAutoDex's own virtual display, at the chosen resolution and DPI. Apps start and stay
+  on that display, and touch in the phone's preview reaches it. Samsung devices keep the
+  native DeX display; this fallback needs nothing but a virtual display and a launcher.
 - **DeX on the car screen (in progress, [#7](https://github.com/QBANIN/AnyAutoDex/pull/7)):**
   decode the DeX WFD stream, draw it on the car screen, and forward touch/knob input to it.
 - **DeX mode in the settings (in progress, [#6](https://github.com/QBANIN/AnyAutoDex/pull/6)):**

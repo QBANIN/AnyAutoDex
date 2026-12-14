@@ -1340,7 +1340,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             compositor.overlay(Compositor.PROBLEM, p.title, car ? null : p.text);
         } else if (pushedTo == null && Shell.state() == Shell.State.CONNECTING) {
             compositor.overlay(Compositor.CONNECTING, "Connecting to Shizuku…", null);
-        } else if (app == null) {
+        } else if (app == null && DexSession.get().state() != DexSession.ACTIVE) {
+            // while the DeX session is active the display hosts the desktop itself (the
+            // launcher, on the AOSP fallback), not one chosen app
             compositor.overlay(Compositor.IDLE, "No app open", car ? "Choose Apps to open one" : null);
         } else {
             compositor.overlay(Compositor.NONE, null, null);

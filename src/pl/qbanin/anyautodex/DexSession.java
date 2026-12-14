@@ -93,6 +93,16 @@ public final class DexSession {
         }
     }
 
+    /**
+     * The DeX mode can run on this device: the Samsung pipeline ({@link #dexSupported()}), or
+     * the VD-based "DeX-like" desktop the service falls back to when the Samsung APIs are
+     * absent (DisplayService.aospDex — it needs only a virtual display and a launcher, both
+     * present since the app's minSdk).
+     */
+    public static boolean dexUsable() {
+        return dexSupported() || Build.VERSION.SDK_INT >= 29;
+    }
+
     /** The session card's status text (spec §5). */
     public static String label(int state, int reason) {
         switch (state) {
