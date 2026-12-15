@@ -48,6 +48,21 @@ public final class Headless extends BroadcastReceiver {
                     Log.w(TAG, "headless: no display service (" + Shell.state() + ")");
                     return;
                 }
+
+                        // --es startdex: start the DeX session like the UI button does (works from
+                        // a locked phone; the session is designed to run with the screen dark);
+                        // --es stopdex stops it. Keep the app process alive afterwards (.Try).
+                        if (intent.hasExtra("startdex")) {
+                            for (int i = 0; i < 20 && Shell.state() != Shell.State.READY; i++) Thread.sleep(500);
+                            Log.i(TAG, "headless: DeX session start requested (shizuku " + Shell.state() + ")");
+                            DexSession.get().start(c);
+                            return;
+                        }
+                        if (intent.hasExtra("stopdex")) {
+                            DexSession.get().stop();
+                            Log.i(TAG, "headless: DeX session stop requested");
+                            return;
+                        }
                 // --ez here false: keyboard on the phone (the setting's "On the phone")
                 if (intent.hasExtra("here")) s.keyboardHere(intent.getBooleanExtra("here", true));
                 // --es choose|unchoose <component>: ticks or unticks an app in Choose apps, then
