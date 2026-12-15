@@ -789,7 +789,11 @@ public final class DisplayService extends IDisplayService.Stub {
     public synchronized int[] inputSize() {
         int id = inputTarget();
         if (id < 0) return new int[]{-1, -1};
-        if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() == id) {
+        if (dex != null && Dex.ACTIVE.equals(dex.state()) && (dex.displayId() == id || dex.uiDisplayId() == id)) {
+            // the DeX desktop UI lives on the "Desktop" display: scale touch to its actual
+            // size, not the configurable WFD size (dexW/dexH), which can differ
+            int[] ui = dex.uiDisplaySize();
+            if (ui[0] > 0 && ui[1] > 0) return ui;
             return new int[]{dexW, dexH};
         }
         return new int[]{width, height};
@@ -797,7 +801,13 @@ public final class DisplayService extends IDisplayService.Stub {
 
     /** Where input goes: the DeX display while its session is active, else our own. */
     private int inputTarget() {
-        if (dex != null && Dex.ACTIVE.equals(dex.state()) && dex.displayId() >= 0) return dex.displayId();
+        if (dex != null && Dex.ACTIVE.equals(dex.state())) {
+            // touch lands on the "Desktop" display (where the DeX UI lives), not on the WFD
+            // video pipe (dex.displayId()), which hosts no windows and drops the events
+            int ui = dex.uiDisplayId();
+            if (ui >= 0) return ui;
+            if (dex.displayId() >= 0) return dex.displayId();
+        }
         if (aospDexDisplay >= 0) return aospDexDisplay;
         return displayId;
     }
@@ -817,6 +827,10 @@ public final class DisplayService extends IDisplayService.Stub {
             }
             setDisplayId.invoke(e, id);
             inject.invoke(inputManager, e, 0); // INJECT_INPUT_EVENT_MODE_ASYNC
+            // which display the event lands on (mis-routing to the window-less WFD pipe was the
+            // #1 dex touch bug); log down/up and keys, skip the flood of move events
+            int act = e instanceof MotionEvent ? ((MotionEvent) e).getAction() : -1;
+            if (act != MotionEvent.ACTION_MOVE) Log.i(TAG, "input -> display " + id + " action " + act);
         } catch (Throwable t) {
             lastError = "input: " + describe(t);
             Log.w(TAG, lastError, t);
