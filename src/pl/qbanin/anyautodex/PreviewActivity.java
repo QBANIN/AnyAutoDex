@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.SurfaceHolder;
@@ -132,7 +133,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     MotionEvent m = MotionEvent.obtain(e.getDownTime(), e.getEventTime(), e.getAction(),
                             e.getPointerCount(), pointerIds, coords,
                             e.getMetaState(), e.getXPrecision(), e.getYPrecision(),
-                            0, 0, 0, e.getEdgeFlags());
+                            0, e.getEdgeFlags(), InputDevice.SOURCE_TOUCHSCREEN, 0);
                     svc.touch(m);
                     m.recycle();
                 } catch (Throwable t) {
