@@ -66,6 +66,12 @@ public final class DexStream {
     private int abZeros; // trailing zero bytes held back until the next byte decides (0-3)
     private byte[] abNal = new byte[4096];
     private int abNalLen;
+    // Fragment-marker scanner state: after a 00 00 01 start code the NEXT byte decides
+    // whether it is a fragment marker (C0 XX XX — bytes after it continue the open NAL)
+    // or a real NAL start (flush the pending NAL). abSkipCount holds the bytes still to
+    // skip after a marker (survives across datagrams when a marker straddles a boundary).
+    private boolean abAfterStartCode;
+    private int abSkipCount;
     private int framesPresented; // TEMP debug: first frames into the surface
     // MediaCodec (C2) paces its output on the input presentation times. Feeding every buffer
     // time 0 makes it process the first batch, then stall waiting for later times that never
@@ -113,6 +119,8 @@ public final class DexStream {
         running = true;
         abZeros = 0;
         abNalLen = 0;
+        abAfterStartCode = false;
+        abSkipCount = 0;
         thread = new Thread(this::loop, "AnyDex-video");
         thread.setDaemon(true);
         thread.start();
@@ -176,6 +184,7 @@ public final class DexStream {
                 break;
             }
             if (packet) rxPackets++;
+            if (packet) DexSession.get().dumpDatagram(p.getData(), p.getOffset(), p.getLength()); // TEMP debug
             try {
                 if (packet) parse(p.getData(), p.getOffset(), p.getLength());
                 feed();
@@ -372,12 +381,31 @@ public final class DexStream {
     private void feedAnnexB(byte[] d, int off, int len) {
         for (int i = 0; i < len; i++) {
             int b = d[off + i] & 0xFF;
+            if (abSkipCount > 0) { // skipping the bytes of a fragment marker
+                abSkipCount--;
+                continue;
+            }
             if (b == 0) {
+                abAfterStartCode = false; // a zero cannot follow a start code
                 if (abZeros < 3) abZeros++;
                 continue;
             }
-            if (abZeros >= 2 && b == 1) { // a start code: the pending NAL is complete
-                flushNal();
+            if (abAfterStartCode) { // the byte after a 00 00 01 start code
+                abAfterStartCode = false;
+                if (b == 0xC0) {
+                    // A fragment marker (00 00 01 C0 XX XX): the bytes after it
+                    // continue the NAL that was open before it — skip C0 and the
+                    // 2-byte counter, and keep that NAL open (no flush).
+                    abSkipCount = 2;
+                } else {
+                    // A real NAL start: the pending NAL is complete
+                    flushNal();
+                    appendNalByte(b);
+                }
+                continue;
+            }
+            if (abZeros >= 2 && b == 1) { // a start code: the next byte decides
+                abAfterStartCode = true;
                 abZeros = 0;
                 continue;
             }
