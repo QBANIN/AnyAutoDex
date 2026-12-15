@@ -538,6 +538,7 @@ public final class DexStream {
             // stream is SDR: BT.709 standard, limited (MPEG) range.
             fmt.setInteger(MediaFormat.KEY_COLOR_RANGE, 1);      // 1 = limited (MPEG)
             fmt.setInteger(MediaFormat.KEY_COLOR_STANDARD, 1);   // 1 = BT.709
+            fmt.setInteger(MediaFormat.KEY_COLOR_TRANSFER, 1);   // 1 = BT.709 (matches the standard)
 
             MediaCodec c = tryDecodeLadder(mime, fmt);
             if (c == null) throw new IOException("no decoder accepted the format");

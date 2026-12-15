@@ -123,12 +123,21 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     for (int i = 0; i < e.getPointerCount(); i++) {
                         pointerIds[i] = i;
                     }
+                    // The DeX video is stretched to fill the whole view (FILL mode: the content
+                    // fills the full width and height of the view, even if the aspect ratio differs),
+                    // so a tap is mapped linearly against the whole view.
+                    int vw = v.getWidth(), vh = v.getHeight();
+                    if (vw <= 0 || vh <= 0) return true;
                     MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[e.getPointerCount()];
                     for (int i = 0; i < e.getPointerCount(); i++) {
                         MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
-                        c.x = e.getX(i) / v.getWidth() * ds[0];
-                        c.y = e.getY(i) / v.getHeight() * ds[1];
+                        c.x = e.getX(i) / vw * ds[0];
+                        c.y = e.getY(i) / vh * ds[1];
                         coords[i] = c;
+                        if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                            Log.i("AnyAuto", "dex touch: view=" + vw + "x" + vh + " video=" + ds[0] + "x" + ds[1]
+                                    + " tap=(" + e.getX(i) + "," + e.getY(i) + ") -> mapped=(" + c.x + "," + c.y + ")");
+                        }
                     }
                     MotionEvent m = MotionEvent.obtain(e.getDownTime(), e.getEventTime(), e.getAction(),
                             e.getPointerCount(), pointerIds, coords,
