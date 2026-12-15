@@ -50,6 +50,7 @@ public final class Dex {
 
     private static final int RTSP_PORT = 7236;
     private static final String DISPLAY_NAME = "AnyAutoDeX";
+    private static final String DESKTOP_NAME = "Desktop";
     private static final String DUMMY_MAC = "00:11:22:33:44:55";
     private static final int MODE_WIRELESS_DEX = 2;
     private static final long HANDSHAKE_TIMEOUT_S = 15;
@@ -67,6 +68,7 @@ public final class Dex {
 
     private String state = OFF;
     private int displayId = -1;
+    private int uiDisplayId = -1;
     private int rtpVideoPort, rtpAudioPort;
     private Socket rtspSocket;
     private DexAudio audioPipe;
@@ -110,6 +112,7 @@ public final class Dex {
         verifyDevice();
         state = STARTING;
         displayId = -1;
+        uiDisplayId = -1;
         playDone = new CountDownLatch(1);
         displaySeen = new CountDownLatch(1);
         running.set(true);
@@ -155,6 +158,7 @@ public final class Dex {
         running.set(false);
         releaseResources();
         displayId = -1;
+        uiDisplayId = -1;
         Log.i(TAG, "dex session stopped");
     }
 
@@ -164,6 +168,46 @@ public final class Dex {
 
     public synchronized int displayId() {
         return displayId;
+    }
+
+    /** The "Desktop" display id (where the DeX desktop UI lives), -1 = not found yet. */
+    public synchronized int uiDisplayId() {
+        return uiDisplayId;
+    }
+
+    /** The "Desktop" display's logical size (width, height) in pixels, or {-1, -1} when unknown.
+     *  The DeX desktop UI is rendered there, so touch must be scaled to this space, not to the
+     *  configurable WFD size (dexW/dexH), which can differ from the desktop's app space. */
+    public synchronized int[] uiDisplaySize() {
+        if (uiDisplayId < 0) return new int[]{-1, -1};
+        try {
+            Object info = dmg.getClass().getMethod("getDisplayInfo", int.class).invoke(dmg, uiDisplayId);
+            if (info == null) return new int[]{-1, -1};
+            Class<?> cls = info.getClass();
+            int w = displayField(cls, info, "logicalWidth", "mLogicalWidth", "width");
+            int h = displayField(cls, info, "logicalHeight", "mLogicalHeight", "height");
+            if (w <= 0 || h <= 0) return new int[]{-1, -1};
+            return new int[]{w, h};
+        } catch (Exception e) {
+            return new int[]{-1, -1};
+        }
+    }
+
+    // The DisplayInfo field name for a dimension varies across Android versions; try the known ones.
+    private static int displayField(Class<?> cls, Object info, String... names) {
+        for (String n : names) {
+            try {
+                java.lang.reflect.Field f = cls.getDeclaredField(n);
+                f.setAccessible(true);
+                Object v = f.get(info);
+                if (v instanceof Integer) {
+                    int i = (Integer) v;
+                    if (i > 0) return i;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return -1;
     }
 
     /** Samsung, Android 11+ and the DeX APIs: the rest of the class assumes all of them. */
@@ -506,11 +550,32 @@ public final class Dex {
             Class<?> cls = info.getClass();
             java.lang.reflect.Field name = cls.getDeclaredField("name");
             name.setAccessible(true);
-            if (!DISPLAY_NAME.equals(name.get(info))) return false;
-            displayId = id;
-            Log.i(TAG, "dex display " + id + " appeared");
-            displaySeen.countDown();
-            return true;
+            String n = (String) name.get(info);
+            if (DISPLAY_NAME.equals(n)) {
+                displayId = id;
+                Log.i(TAG, "dex display " + id + " appeared");
+                displaySeen.countDown();
+                return true;
+            }
+            // the DeX desktop UI lives on system_server's "Desktop" display, not on the WFD
+            // video pipe (DISPLAY_NAME), which hosts no windows and drops the touch events
+            if (DESKTOP_NAME.equals(n) || desktopUniqueId(cls, info)) {
+                uiDisplayId = id;
+                Log.i(TAG, "dex desktop display " + id + " (" + n + ")");
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // The "Desktop" display's uniqueId is "virtual:android,1000,Desktop,<n>" (locale-proof).
+    private static boolean desktopUniqueId(Class<?> cls, Object info) {
+        try {
+            java.lang.reflect.Field f = cls.getDeclaredField("uniqueId");
+            f.setAccessible(true);
+            Object u = f.get(info);
+            return u != null && u.toString().startsWith("virtual:android,1000,Desktop");
         } catch (Exception ignored) {
             return false;
         }
