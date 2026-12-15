@@ -63,6 +63,10 @@ public final class DexStream {
     private int fuLen;
     // Samsung chunked stream: the Annex-B scanner state (a NAL can span datagrams)
     private static final int TS_CHUNK = 188;
+    // The video PID (Samsung WFD): only this PID carries the H.264 stream. Other PIDs
+    // (e.g., 0x1100 "C0" units) are metadata that must be discarded — feeding them to the
+    // codec desyncs CABAC and corrupts the picture.
+    private static final int VIDEO_PID = 0x1011;
     private int abZeros; // trailing zero bytes held back until the next byte decides (0-3)
     private byte[] abNal = new byte[4096];
     private int abNalLen;
@@ -77,7 +81,7 @@ public final class DexStream {
     // time 0 makes it process the first batch, then stall waiting for later times that never
     // come (the DeX preview froze after 3 frames, the NAL queue growing). Advance it per NAL.
     private long inputTsUs;
-    private static final long FRAME_TIME_US = 16667; // 1/60 s: the DeX display's frame time
+        private static final long FRAME_TIME_US = 40000; // 1/25 s: the DeX stream's frame time (25 fps)
     // The watchdog (Manager Step 3): a decoder that accepts the format but stays silent — no
     // frame presented for WATCHDOG_MS — is released and ladderIndex moves past it, so a stalled
     // hardware decoder falls through to the software one (and vice versa).
@@ -268,7 +272,11 @@ public final class DexStream {
             nalBytes -= nal.length;
             b.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 1);
             b.put(nal, 0, nal.length);
-            inputTsUs += FRAME_TIME_US;
+            // Advance the PTS only for NALs that produce a frame (slice types 1 and 5).
+            // The stream is 25 fps with 2 NALs per frame (slice + E0 marker); advancing per
+            // NAL made the media clock run ~2x too fast, throttling the decoder's pacing.
+            int nalType = nal[0] & 0x1F;
+            if (nalType == 1 || nalType == 5) inputTsUs += FRAME_TIME_US;
             c.queueInputBuffer(i, 0, nal.length + 4, inputTsUs, 0);
         }
     }
@@ -367,13 +375,18 @@ public final class DexStream {
         }
     }
 
-    /** The payload as N x 188-byte chunks; the data bytes continue the Annex-B stream. */
+    /**
+     * The payload as N x 188-byte TS packets. Only the video PID's body is fed to the
+     * Annex-B scanner; other PIDs (e.g., 0x1100 "C0" units) are metadata and are discarded.
+     * The body is always bytes [4..188) — do not apply adaptation-field semantics (the
+     * stream is not standard TS; AFC=1 packets carry data in [4..188) anyway).
+     */
     private void parseTsChunks(byte[] d, int at, int n) {
         for (int c = 0; c + TS_CHUNK <= n; c += TS_CHUNK) {
-            int s = at + c + 4; // data starts after the 4-byte chunk header
-            int e = at + c + TS_CHUNK;
-            while (e > s && (d[e - 1] & 0xFF) == 0x93) e--; // chunk-tail padding
-            feedAnnexB(d, s, e - s);
+            if ((d[at + c] & 0xFF) != 0x47) continue; // not a valid TS packet
+            int pid = ((d[at + c + 1] & 0x1F) << 8) | (d[at + c + 2] & 0xFF);
+            if (pid != VIDEO_PID) continue; // discard non-video PIDs (e.g., C0 metadata units)
+            feedAnnexB(d, at + c + 4, TS_CHUNK - 4); // body = [4..188), no trimming
         }
     }
 
