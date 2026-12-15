@@ -52,6 +52,12 @@ public final class DexStream {
     // TEMP debug: periodic status + packet count
     private long rxPackets;
     private long lastStatusMs;
+    // TEMP debug (v0.25, Manager item 2): trailing 0x93 bytes seen at the tail of video-chunk
+    // bodies. Each 188-byte chunk is [4-byte header][184 bytes Annex-B]; the tail is padded with
+    // 0x93 when the Annex-B stream does not fill the chunk. Counting them reveals whether the
+    // "artifact band at the bottom" is caused by 0x93 padding being fed into the Annex-B stream.
+    private long tail0x93Count;
+    private long videoChunkCount;
     private volatile MediaCodec codec;
     private volatile boolean running;
     // the last parameter sets seen: a stream that starts mid-way, or a codec retry, needs them
@@ -140,6 +146,11 @@ public final class DexStream {
      *  streaming to it while the car's screen is away, and re-opening the card takes it back. */
     public DatagramSocket stopKeepingSocket() {
         running = false;
+        // v0.25 diagnostics (Manager item 3): log why the stream stopped, with the session state
+        // at that moment. A silent session death (the state leaves ACTIVE while the WFD source
+        // keeps streaming into the drain) was previously invisible — the "AnyDex-video" loop
+        // exited without a log.
+        Log.i(TAG, "dex stream: stopped (state=" + DexSession.get().state() + ")");
         Thread t = thread;
         thread = null;
         if (t != null) {
@@ -199,7 +210,7 @@ public final class DexStream {
             long nowMs = System.currentTimeMillis();
             if (nowMs - lastStatusMs >= 30000) { // TEMP debug: periodic status
                 lastStatusMs = nowMs;
-                Log.i(TAG, "dex status: rx=" + rxPackets + " queue=" + nals.size() + " nalBytes=" + nalBytes + " presented=" + framesPresented + " codec=" + (codec != null));
+                Log.i(TAG, "dex status: rx=" + rxPackets + " queue=" + nals.size() + " nalBytes=" + nalBytes + " presented=" + framesPresented + " codec=" + (codec != null) + " tail0x93=" + tail0x93Count + " videoChunks=" + videoChunkCount);
             }
             // Watchdog: a configured decoder that presents no frame for WATCHDOG_MS (or
             // PROVEN_WATCHDOG_MS if it is proven/sticky) is released and re-created. A
@@ -252,31 +263,36 @@ public final class DexStream {
     private void feed() {
         MediaCodec c = codec;
         if (c == null) return;
+        // Peek-first: only dequeue an input buffer when there is a NAL to feed it. A dequeued
+        // buffer stays in the client's hands until queueInputBuffer returns it, so the old
+        // "dequeue, then discover the queue is empty and return" path lost one buffer from the
+        // pool every time the queue was empty (feed() runs per datagram + tick, the queue is
+        // often empty) — after a few dozen seconds the pool was exhausted, dequeueInputBuffer
+        // returned -1 forever, and the codec only presented frames from its internal backlog
+        // (the ~10 s burst / ~10 s silence rhythm). Every dequeued buffer now goes back
+        // through queueInputBuffer.
         for (;;) {
+            byte[] nal = nals.peekFirst();
+            if (nal == null) return; // nothing to feed — do not touch the buffers
             int i;
             try {
                 i = c.dequeueInputBuffer(0);
             } catch (IllegalStateException e) {
                 return;
             }
-            if (i < 0) return;
-            byte[] nal = nals.pollFirst();
-            if (nal == null) {
-                return; // leave the buffer and the NAL for the next pump
-            }
+            if (i < 0) return; // no free buffers
             ByteBuffer b = c.getInputBuffer(i);
             if (b == null || b.capacity() < nal.length + 4) {
-                nals.addFirst(nal);
-                return; // leave the buffer and the NAL for the next pump
+                c.queueInputBuffer(i, 0, 0, inputTsUs, 0); // return the buffer (empty)
+                return;
             }
+            nals.pollFirst();
             nalBytes -= nal.length;
             b.put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 1);
             b.put(nal, 0, nal.length);
-            // Advance the PTS only for NALs that produce a frame (slice types 1 and 5).
-            // The stream is 25 fps with 2 NALs per frame (slice + E0 marker); advancing per
-            // NAL made the media clock run ~2x too fast, throttling the decoder's pacing.
-            int nalType = nal[0] & 0x1F;
-            if (nalType == 1 || nalType == 5) inputTsUs += FRAME_TIME_US;
+            // Advance the PTS per queued NAL: E0 markers (type 0) are rejected in emit() before
+            // queueing, so every queued NAL produces a presented frame (25 fps = 40 ms).
+            inputTsUs += FRAME_TIME_US;
             c.queueInputBuffer(i, 0, nal.length + 4, inputTsUs, 0);
         }
     }
@@ -386,6 +402,15 @@ public final class DexStream {
             if ((d[at + c] & 0xFF) != 0x47) continue; // not a valid TS packet
             int pid = ((d[at + c + 1] & 0x1F) << 8) | (d[at + c + 2] & 0xFF);
             if (pid != VIDEO_PID) continue; // discard non-video PIDs (e.g., C0 metadata units)
+            // TEMP debug (v0.25, Manager item 2): count the trailing 0x93 bytes of the body
+            // [4..188). The chunk tail is padded with 0x93 when the Annex-B stream does not fill
+            // it; counting them reveals how much a "trim trailing 0x93" would cut (and whether a
+            // real data byte that happens to be 0x93 would be cut off, corrupting the frame tail).
+            int bodyEnd = at + c + TS_CHUNK;
+            int e = bodyEnd;
+            while (e > at + c + 4 && (d[e - 1] & 0xFF) == 0x93) e--;
+            tail0x93Count += (bodyEnd - e);
+            videoChunkCount++;
             feedAnnexB(d, at + c + 4, TS_CHUNK - 4); // body = [4..188), no trimming
         }
     }

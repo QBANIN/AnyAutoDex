@@ -495,8 +495,23 @@ public final class DexSession {
         set(ERROR, st == Shell.State.NO_PERMISSION ? ERR_SHIZUKU_NOT_ALLOWED : ERR_NO_SHIZUKU);
     }
 
+    /** Human-readable state name for the diagnostics log (v0.25, Manager item 3). */
+    private static String stateName(int s) {
+        switch (s) {
+            case OFF: return "OFF";
+            case STARTING: return "STARTING";
+            case ACTIVE: return "ACTIVE";
+            default: return "ERROR";
+        }
+    }
+
     private synchronized void set(int newState, int reason) {
         if (state == newState && errorReason == reason) return;
+        // v0.25 diagnostics (Manager item 3): log every state transition so a silent session
+        // death (ACTIVE -> OFF/ERROR without a log) is visible in logcat.
+        int from = state;
+        Log.i(TAG, "dex session: state " + stateName(from) + " -> " + stateName(newState)
+                + " (reason=" + reason + ")");
         state = newState;
         errorReason = reason;
         if (newState != STARTING) main.removeCallbacks(pollTask);
