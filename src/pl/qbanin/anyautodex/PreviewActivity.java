@@ -322,6 +322,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         viewW = w;
         viewH = h;
         mirror.surface(holder.getSurface(), w, h, Math.max(160, h * 160 / 480));
+        assertInputDisplay();
         if (cardOn) mirror.forceContent(cardRect(w, h));
     }
 
@@ -410,7 +411,21 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             stopDexPreview(); // the car's decoder wants the socket
             showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
         } else {
+            assertInputDisplay();
             updateDexPreview();
+        }
+    }
+
+    // Tell the service where this preview's events belong. "Apps" mode shows the virtual
+    // display's own content, so its events stay on that display even while a DeX session is
+    // active (they are in the virtual display's coordinates). "dex" mode leaves the decision
+    // to the service: its stream view is on top then, routed by the session's state.
+    private void assertInputDisplay() {
+        try {
+            IDisplayService svc = Shell.service();
+            if (svc != null) svc.inputDisplay(dexMode ? -1 : 0);
+        } catch (Throwable t) {
+            Log.w("AnyAuto", "inputDisplay: " + t);
         }
     }
 

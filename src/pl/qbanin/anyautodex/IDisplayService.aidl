@@ -115,4 +115,10 @@ interface IDisplayService {
     // session is active, otherwise the virtual display), width and height, or -1, -1 when there
     // is no display.
     int[] inputSize() = 24;
+
+    // Which display the next touch/key events belong to. The UI side knows what it is
+    // showing (the virtual display's own content in "Apps" mode, the DeX desktop's
+    // stream in "dex" mode) and says it here: -1 = let the service decide (by the
+    // session's state), 0 = the service's own virtual display, regardless of it.
+    oneway void inputDisplay(int displayId) = 26;
 }

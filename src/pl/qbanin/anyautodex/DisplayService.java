@@ -89,6 +89,10 @@ public final class DisplayService extends IDisplayService.Stub {
     private volatile PhonePower phone;
     // the car's (and the headless car's) default; the preview asks for the phone's screen
     private boolean keyboardHere = true;
+    // where the UI side says its events belong: -1 = decide by the session's state,
+    // 0 = this service's own virtual display (the phone preview showing its content
+    // while a DeX session is active)
+    private int uiInput = -1;
     // the setting "Keep the phone's screen on"
     private boolean keepPhoneOn;
     // the car shows AnyAuto (keepRunning)
@@ -137,6 +141,9 @@ public final class DisplayService extends IDisplayService.Stub {
     @Override
     public synchronized int show(Surface s, int w, int h, int d) {
         try {
+            // a paused display is the car's syncDex in action: its events are routed
+            // by the session's state, not by the phone preview's setting
+            if (s == null) uiInput = -1;
             Surface old = surface;
             if (display == null) {
                 display = create(w, h, d, s);
@@ -799,8 +806,13 @@ public final class DisplayService extends IDisplayService.Stub {
         return new int[]{width, height};
     }
 
-    /** Where input goes: the DeX display while its session is active, else our own. */
+    /** Where input goes: the display the UI side says its events belong to, else the
+     * DeX display while its session is active, else our own. */
     private int inputTarget() {
+        // the phone preview told us it shows the virtual display's own content
+        // ("Apps" mode): its events are in the virtual display's coordinates and
+        // stay on it even while a DeX session is active
+        if (uiInput == 0 && displayId >= 0) return displayId;
         if (dex != null && Dex.ACTIVE.equals(dex.state())) {
             // touch lands on the "Desktop" display (where the DeX UI lives), not on the WFD
             // video pipe (dex.displayId()), which hosts no windows and drops the events
@@ -810,6 +822,11 @@ public final class DisplayService extends IDisplayService.Stub {
         }
         if (aospDexDisplay >= 0) return aospDexDisplay;
         return displayId;
+    }
+
+    @Override
+    public synchronized void inputDisplay(int displayId) {
+        uiInput = displayId == 0 ? 0 : -1;
     }
     private void inject(InputEvent e, int id) {
         try {
