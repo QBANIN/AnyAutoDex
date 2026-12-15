@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.SurfaceHolder;
@@ -109,6 +110,37 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             });
             area.addView(dexView, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+            // R3: touch the DeX desktop — map this view's coordinates to the DeX display's
+            // and inject through the existing path (the service routes them to the DeX display
+            // while its session is active).
+            dexView.setOnTouchListener((v, e) -> {
+                try {
+                    IDisplayService svc = Shell.service();
+                    if (svc == null) return true;
+                    int[] ds = svc.inputSize(); // the DeX display's size (or -1 if none)
+                    if (ds[0] <= 0 || ds[1] <= 0) return true;
+                    int[] pointerIds = new int[e.getPointerCount()];
+                    for (int i = 0; i < e.getPointerCount(); i++) {
+                        pointerIds[i] = i;
+                    }
+                    MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[e.getPointerCount()];
+                    for (int i = 0; i < e.getPointerCount(); i++) {
+                        MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
+                        c.x = e.getX(i) / v.getWidth() * ds[0];
+                        c.y = e.getY(i) / v.getHeight() * ds[1];
+                        coords[i] = c;
+                    }
+                    MotionEvent m = MotionEvent.obtain(e.getDownTime(), e.getEventTime(), e.getAction(),
+                            e.getPointerCount(), pointerIds, coords,
+                            e.getMetaState(), e.getXPrecision(), e.getYPrecision(),
+                            0, e.getEdgeFlags(), InputDevice.SOURCE_TOUCHSCREEN, 0);
+                    svc.touch(m);
+                    m.recycle();
+                } catch (Throwable t) {
+                    Log.w("AnyAuto", "dex touch: " + t);
+                }
+                return true;
+            });
             DexSession.get().addListener(dexStateListener);
             Mirror.addCarListener(carShowingListener);
         }
