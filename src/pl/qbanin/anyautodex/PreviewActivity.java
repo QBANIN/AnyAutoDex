@@ -322,6 +322,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         viewW = w;
         viewH = h;
         mirror.surface(holder.getSurface(), w, h, Math.max(160, h * 160 / 480));
+        assertInputDisplay();
         if (cardOn) mirror.forceContent(cardRect(w, h));
     }
 
@@ -350,9 +351,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private void updateDexPreview() {
         if (!dexMode || blocked) return;
         int state = DexSession.get().state();
-        boolean surfaceOk = dexView != null && dexView.getHolder().getSurface() != null
-                && dexView.getHolder().getSurface().isValid();
-        if (state == DexSession.ACTIVE && surfaceOk && dexStream == null) {
+        if (state == DexSession.ACTIVE && dexStream == null) {
             if (!DexSession.dexSupported()) {
                 // the AOSP fallback: the desktop is on the virtual display, which Mirror
                 // already shows on the picture; there is no stream to decode here
@@ -360,20 +359,31 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                 showMessage(null, null);
                 return;
             }
-            DatagramSocket sock = DexSession.get().takeVideoSocket();
-            if (sock != null) {
-                dexStream = new DexStream(sock, dexView.getHolder().getSurface(),
-                        Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> runOnUiThread(
-                                () -> showMessage(ok ? null : "DeX video failed", ok ? null : detail)));
-                dexStream.start();
-                dexView.setVisibility(View.VISIBLE);
-                showMessage(null, null);
-            } else {
-                // ACTIVE without a socket: the session outlived a process restart and still
-                // streams to the dead port of the old process — re-point it at ours (~30 s)
-                DexSession.get().ensureRunning(this);
+            // Make the view visible before checking the surface: while it is GONE its
+            // SurfaceHolder surface is destroyed, so after a session end the view could
+            // never attach the stream again on the next ACTIVE (the preview stays stuck
+            // on the old message). Once visible, surfaceCreated() re-invokes this method
+            // and the attach happens then.
+            if (dexView != null) dexView.setVisibility(View.VISIBLE);
+            boolean surfaceOk = dexView != null && dexView.getHolder().getSurface() != null
+                    && dexView.getHolder().getSurface().isValid();
+            if (surfaceOk) {
+                DatagramSocket sock = DexSession.get().takeVideoSocket();
+                if (sock != null) {
+                    dexStream = new DexStream(sock, dexView.getHolder().getSurface(),
+                            Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> runOnUiThread(
+                                    () -> showMessage(ok ? null : "DeX video failed", ok ? null : detail)));
+                    dexStream.start();
+                    dexView.setVisibility(View.VISIBLE);
+                    showMessage(null, null);
+                } else {
+                    // ACTIVE without a socket: the session outlived a process restart and still
+                    // streams to the dead port of the old process — re-point it at ours (~30 s)
+                    DexSession.get().ensureRunning(this);
+                }
             }
-        } else if (dexStream != null && state != DexSession.ACTIVE) {
+        }
+        else if (dexStream != null && state != DexSession.ACTIVE) {
             // the session ended: give the socket back so the session can own it again
             DatagramSocket s = dexStream.stopKeepingSocket();
             dexStream = null;
@@ -410,7 +420,21 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             stopDexPreview(); // the car's decoder wants the socket
             showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
         } else {
+            assertInputDisplay();
             updateDexPreview();
+        }
+    }
+
+    // Tell the service where this preview's events belong. "Apps" mode shows the virtual
+    // display's own content, so its events stay on that display even while a DeX session is
+    // active (they are in the virtual display's coordinates). "dex" mode leaves the decision
+    // to the service: its stream view is on top then, routed by the session's state.
+    private void assertInputDisplay() {
+        try {
+            IDisplayService svc = Shell.service();
+            if (svc != null) svc.inputDisplay(dexMode ? -1 : 0);
+        } catch (Throwable t) {
+            Log.w("AnyAuto", "inputDisplay: " + t);
         }
     }
 
