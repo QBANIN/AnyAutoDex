@@ -73,6 +73,12 @@ public final class Prefs {
         return w > 0 && h > 0 ? new int[]{w, h} : null;
     }
 
+
+    /** A car surface size DeX may be fitted to in "Auto": landscape, and within the ranges
+     *  the custom dimensions accept (the service refuses anything outside them). */
+    static boolean isAutoSize(int w, int h) {
+        return w >= 480 && w <= 3840 && h >= 320 && h <= 2160 && w > h;
+    }
     // the install-for-the-car card was hidden for this version
     static boolean installCardHidden(Context c, long versionCode) {
         return p(c).getLong("install_card_hidden", -1) == versionCode;
@@ -337,7 +343,7 @@ public final class Prefs {
         p(c).edit().putBoolean("dex_stop_on_disconnect", on).apply();
     }
 
-    /** Resolution "Auto" (default off): at DeX start the display is sized to the last car screen and the values are remembered in Prefs. */
+    /** Resolution "Auto" (default off): at DeX start the display is sized to the current car screen and the values are remembered in Prefs. */
     public static boolean dexResolutionAuto(Context c) {
         return p(c).getBoolean("dex_resolution_auto", false);
     }

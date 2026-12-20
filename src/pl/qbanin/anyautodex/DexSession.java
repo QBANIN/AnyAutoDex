@@ -49,6 +49,7 @@ public final class DexSession {
     private int errorReason;
     private long startedAt; // 0 = not started from this process: no timeout of its own
     private boolean streamOurs; // this process started the session: the video socket is alive (or the decoder holds it)
+    private int runningW, runningH; // the DeX size this process started, 0 = not started here
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
     // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
     private DatagramSocket videoSocket;
@@ -222,6 +223,34 @@ public final class DexSession {
         });
     }
 
+    /**
+     * Fits a running DeX session to the car surface that just arrived (MirrorScreen), when
+     * resolution "Auto" is on: the initial start in {@link #ensureRunning} can run before the
+     * first surface is known, so it may have used the previous drive's size. Restart only when
+     * the fitted size actually differs from the running one, so repeated surface callbacks for
+     * the same size are no-ops and no restart loop forms. An OFF session is left to
+     * {@link #ensureRunning} (or a manual start), which reads the now-recorded car size.
+     */
+    public void refitToCarSize(Context c, int w, int h) {
+        if (!Prefs.dexResolutionAuto(c) || !Prefs.isAutoSize(w, h)) return;
+        exec.execute(() -> {
+            if (!Prefs.dexResolutionAuto(c) || state == OFF || stopping) return;
+            // A newer surface may have arrived while this was queued: fit to the latest
+            // recorded size instead of restarting twice for one drive.
+            int[] latest = Prefs.carSize(c);
+            int tw = latest != null && Prefs.isAutoSize(latest[0], latest[1]) ? latest[0] : w;
+            int th = latest != null && Prefs.isAutoSize(latest[0], latest[1]) ? latest[1] : h;
+            int cw = runningW > 0 ? runningW : Prefs.dexW(c);
+            int ch = runningH > 0 ? runningH : Prefs.dexH(c);
+            if (cw == tw && ch == th) return;
+            Log.i(TAG, "auto refit: DeX " + cw + "x" + ch + " -> car surface " + tw + "x" + th);
+            Prefs.setDexSize(c, tw, th);
+            set(OFF, 0); // a STARTING start is being replaced, not refused by startNow's guard
+            stopService();
+            startNow(c);
+        });
+    }
+
     /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
     public void restart(Context c) {
         exec.execute(() -> {
@@ -244,6 +273,8 @@ public final class DexSession {
     }
 
     private void stopService() {
+        runningW = 0;
+        runningH = 0;
         IDisplayService s = Shell.service();
         if (s != null) {
             try {
@@ -324,11 +355,10 @@ public final class DexSession {
             Log.i(TAG, "video socket bound " + videoSocket.getLocalAddress() + ":" + videoSocket.getLocalPort() + " pid=" + android.os.Process.myPid() + " uid=" + android.os.Process.myUid());
             int w = Prefs.dexW(c), h = Prefs.dexH(c);
             if (Prefs.dexResolutionAuto(c)) {
-                // "Auto": match the DeX display to the last car screen size and remember it in the settings
+                // "Auto": match the DeX display to the current car screen size and remember it in the settings
                 int[] car = Prefs.carSize(c);
                 // the same rules as the custom dimensions (review n1): ranges and landscape W > H
-                if (car != null && car[0] >= 480 && car[0] <= 3840 && car[1] >= 320 && car[1] <= 2160
-                        && car[0] > car[1]) {
+                if (car != null && Prefs.isAutoSize(car[0], car[1])) {
                     w = car[0];
                     h = car[1];
                     Prefs.setDexSize(c, w, h);
@@ -347,6 +377,8 @@ public final class DexSession {
             } else {
                 startedAt = System.currentTimeMillis();
                 streamOurs = true;
+                runningW = w;
+                runningH = h;
                 set(STARTING, 0);
                 startDrain(videoSocket);
                 poll();
