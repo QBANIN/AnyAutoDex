@@ -44,6 +44,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     private LinearLayout cards;
     private TextView section, sectionCount;
     private View empty;
+    private ListView list;
     private final AppAdapter adapter = new AppAdapter();
     private List<Apps.App> chosen = new ArrayList<>();
     private final Runnable carChanged = this::refresh;
@@ -73,9 +74,15 @@ public final class MainActivity extends Activity implements Shell.Listener {
         header.addView(sec);
 
         empty = emptyState();
-        header.addView(empty);
+        // Reserve room for the overlay bottom bar (48 dp + gaps) below this
+        // state: internal padding does not lift it when the notice cards
+        // above make the header taller than the screen.
+        LinearLayout.LayoutParams emptyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        emptyLp.bottomMargin = dp(72);
+        header.addView(empty, emptyLp);
 
-        ListView list = new ListView(this);
+        list = new ListView(this);
         list.addHeaderView(header, null, false);
         list.setAdapter(adapter);
         list.setDivider(null);
@@ -359,7 +366,22 @@ public final class MainActivity extends Activity implements Shell.Listener {
         section.setVisibility(none ? View.GONE : View.VISIBLE);
         sectionCount.setVisibility(none ? View.GONE : View.VISIBLE);
         sectionCount.setText(chosen.size() == 1 ? "1 app" : chosen.size() + " apps");
-        empty.setVisibility(none ? View.VISIBLE : View.GONE);
+        if (none && empty.getVisibility() != View.VISIBLE) {
+            empty.setVisibility(View.VISIBLE);
+            // The notice cards above can push the empty state below the
+            // fold (and under the overlay bottom bar); scroll it into view.
+            empty.post(() -> {
+                int[] emptyLoc = new int[2];
+                int[] listLoc = new int[2];
+                empty.getLocationOnScreen(emptyLoc);
+                list.getLocationOnScreen(listLoc);
+                int dy = emptyLoc[1] + empty.getHeight()
+                        - (listLoc[1] + list.getHeight() - dp(72));
+                if (dy > 0) list.scrollBy(0, dy);
+            });
+        } else {
+            empty.setVisibility(none ? View.VISIBLE : View.GONE);
+        }
         adapter.notifyDataSetChanged();
     }
 
