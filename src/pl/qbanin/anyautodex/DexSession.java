@@ -51,7 +51,7 @@ public final class DexSession {
     private boolean streamOurs; // this process started the session: the video socket is alive (or the decoder holds it)
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
     private volatile boolean carSurfaceChanged; // a valid car surface arrived while Auto is on; it may not be the size the running DeX display was made with yet
-    private Context carFitCtx; // application context of that surface, for the refit once the session is ACTIVE
+    private volatile Context carFitCtx; // application context of that surface, for the refit once the session is ACTIVE
     private int runningW, runningH; // size startDeX was last called with; 0 = none running. Executor thread only.
     // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
     private DatagramSocket videoSocket;
