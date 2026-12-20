@@ -621,17 +621,19 @@ public final class Dex {
         return "00000000".substring(Math.min(8, s.length())) + s;
     }
 
-    // WFD resolution tables: {width, height, p30 bit, p60 bit} (bit -1 = no such entry).
-    // The system picks a resolution from the CEA, VESA and HH masks, so a requested size
-    // outside all three tables gets null and the caller advertises every mask.
+    // WFD resolution tables: {width, height, first bit, second bit} for the resolution
+    // (bit -1 = no such entry; the two columns are just two mask bits belonging to it,
+    // not necessarily a p30/p60 pair). The system picks a resolution from the CEA,
+    // VESA and HH masks, so a requested size outside all three tables gets null and
+    // the caller advertises every mask.
     private static final int[][] RES_CEA = {
-            {640, 480, 0, 1}, {720, 480, -1, 1}, {720, 480, -1, 2}, {720, 576, 3, -1},
+            {640, 480, 0, -1}, {720, 480, -1, 1}, {720, 480, -1, 2}, {720, 576, 3, -1},
             {720, 576, -1, 4}, {1280, 720, 5, 6}, {1920, 1080, 7, 8}, {1920, 1080, -1, 9},
             {1280, 720, 10, -1}, {1280, 720, 11, -1}, {1920, 1080, 12, -1}, {1920, 1080, 13, -1},
             {1920, 1080, -1, 14}, {1280, 720, 15, -1}, {1920, 1080, 16, -1},
     };
     private static final int[][] RES_VESA = {
-            {800, 600, 0, 1}, {1024, 768, 2, 3}, {1152, 854, 4, 5}, {1280, 768, 6, 7},
+            {800, 600, 0, 1}, {1024, 768, 2, 3}, {1152, 864, 4, 5}, {1280, 768, 6, 7},
             {1280, 800, 8, 9}, {1360, 768, 10, 11}, {1366, 768, 12, 13}, {1280, 1024, 14, 15},
             {1440, 1050, 16, 17}, {1440, 900, 18, 19}, {1600, 900, 20, 21}, {1600, 1200, 22, 23},
             {1680, 1024, 24, 25}, {1680, 1050, 26, 27}, {1920, 1200, 28, -1},
