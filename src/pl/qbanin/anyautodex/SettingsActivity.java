@@ -655,7 +655,6 @@ public final class SettingsActivity extends Activity {
             }
         }
         new AlertDialog.Builder(this)
-        new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setSingleChoiceItems(items, currentIndex, (d, which) -> {
                     d.dismiss();
