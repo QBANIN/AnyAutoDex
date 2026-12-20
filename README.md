@@ -236,7 +236,7 @@ device's speakers — see `docs/dex-audio.md`.
 With the plain Android SDK tools (no Gradle; build-tools 35 and the android-35 platform):
 
 ```
-./build.sh            # build anyauto.apk
+./build.sh            # build anyautodex.apk
 ./build.sh install    # build, adb install -r, then open it (ANDROID_SERIAL picks the device)
 ```
 
