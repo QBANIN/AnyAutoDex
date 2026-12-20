@@ -89,7 +89,7 @@ public final class SettingsActivity extends Activity {
 
     @Override
     protected void onPause() {
-        DexSession.get().removeListener(this::refresh);
+        DexSession.get().removeListener(this::refreshSessionOnly);
         super.onPause();
     }
 
@@ -111,8 +111,8 @@ public final class SettingsActivity extends Activity {
         }
         refreshInCar();
         if (Prefs.displayModeIsDex(this)) refreshDex();
-        refreshInputAdvanced();
         refreshTrust();
+        refreshInputAdvanced();
         refreshUpdates();
         // a state change shouldn't lose the scroll position (the rebuild during STARTING)
         scroll.post(() -> scroll.scrollTo(0, sy));
@@ -707,6 +707,11 @@ public final class SettingsActivity extends Activity {
         }
         String current = Prefs.dexResolutionAuto(this) ? "Auto (car screen)"
                 : Prefs.dexCustom(this) ? "Custom" : w + " × " + h;
+        // A fixed size outside the presets has no matching row: preselect
+        // Custom, as the old dialog did (picking it keeps the current values).
+        boolean known = false;
+        for (String item : items) if (item.equals(current)) { known = true; break; }
+        if (!known) current = "Custom";
         choose("Resolution", current, items, which -> {
                     if (presets[which][0] < 0) {
                         // Auto: at DeX start the display is sized to the car screen
