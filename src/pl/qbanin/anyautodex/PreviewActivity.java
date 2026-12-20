@@ -298,6 +298,24 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Returning from another app destroys the DeX surface: surfaceDestroyed()
+        // -> stopDexPreview() sets the view GONE and hands the socket back. A GONE
+        // view gets no surfaceCreated, and the session state did not change, so the
+        // DexSession listener does not fire either — the stream was never re-attached
+        // and the preview stayed black. Re-ask here: updateDexPreview() makes the
+        // view VISIBLE again, surfaceCreated() then re-enters it and the stream
+        // attaches. (In non-DeX mode the Mirror view recovers on its own via
+        // surfaceChanged, so this is DeX-only.)
+        if (dexMode && dexView != null) {
+            Log.i("AnyAuto", "preview: onResume dexMode=" + dexMode + " blocked=" + blocked
+                    + " dexStream=" + (dexStream != null));
+            updateDexPreview();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         if (dexStream != null) {
             // the session outlives the activity: hand the socket back, the drain keeps it alive
