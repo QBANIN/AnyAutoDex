@@ -57,6 +57,9 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private SurfaceView dexView;
     private DexStream dexStream;
     private boolean dexMode;
+    // Set in onDestroy when the preview's mirror release stopped a live session: the next
+    // preview re-starts it instead of showing a dead socket's black screen.
+    private static boolean restoreDexOnOpen;
     // held in fields so onDestroy can detach them: both registries live as long as the process
     private final Runnable dexStateListener = this::updateDexPreview; // DexSession.set() posts to main already
     private final Runnable carShowingListener = this::onCarShowingChanged;
@@ -298,12 +301,41 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        // Returning from another app destroys the DeX surface: surfaceDestroyed()
+        // -> stopDexPreview() sets the view GONE and hands the socket back. A GONE
+        // view gets no surfaceCreated, and the session state did not change, so the
+        // DexSession listener does not fire either — the stream was never re-attached
+        // and the preview stayed black. Re-ask here: updateDexPreview() makes the
+        // view VISIBLE again, surfaceCreated() then re-enters it and the stream
+        // attaches. (In non-DeX mode the Mirror view recovers on its own via
+        // surfaceChanged, so this is DeX-only.)
+        if (dexMode && dexView != null) {
+            Log.i("AnyAuto", "preview: onResume dexMode=" + dexMode + " blocked=" + blocked
+                    + " dexStream=" + (dexStream != null));
+            updateDexPreview();
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         if (dexStream != null) {
             // the session outlives the activity: hand the socket back, the drain keeps it alive
             DatagramSocket s = dexStream.stopKeepingSocket();
             dexStream = null;
             DexSession.get().putBackVideoSocket(s);
+        }
+        if (dexMode && !blocked) {
+            // mirror.release() below calls DisplayService.close(), which stops the DeX
+            // session itself — but DexSession still reports ACTIVE and keeps the socket,
+            // so the next preview would attach to a sender that no longer exists (rx=0).
+            // Stop the session properly and let the next preview re-start it.
+            int st = DexSession.get().state();
+            if (st == DexSession.ACTIVE || st == DexSession.STARTING) {
+                restoreDexOnOpen = true;
+                DexSession.get().stop();
+            }
         }
         if (blocked) mirror.releaseQuietly();
         else mirror.release();
@@ -351,6 +383,17 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private void updateDexPreview() {
         if (!dexMode || blocked) return;
         int state = DexSession.get().state();
+        if (restoreDexOnOpen) {
+            if (state == DexSession.OFF) {
+                // The preview that left stopped the session via DisplayService.close();
+                // re-start it with a fresh socket instead of attaching to the dead sender.
+                restoreDexOnOpen = false;
+                DexSession.get().start(this);
+                return;
+            }
+            if (state == DexSession.STARTING) restoreDexOnOpen = false; // started elsewhere
+            else return; // still stopping: wait for OFF, don't attach to the dying sender
+        }
         if (state == DexSession.ACTIVE && dexStream == null) {
             if (!DexSession.dexSupported()) {
                 // the AOSP fallback: the desktop is on the virtual display, which Mirror
