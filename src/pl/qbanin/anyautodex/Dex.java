@@ -70,6 +70,9 @@ public final class Dex {
     private int displayId = -1;
     private int uiDisplayId = -1;
     private int rtpVideoPort, rtpAudioPort;
+    // the size start() was asked for: advertised to the system in the RTSP handshake, so the
+    // display it creates comes up at it (0 = none requested, keep the system's default)
+    private int requestedW, requestedH;
     private Socket rtspSocket;
     private DexAudio audioPipe;
     private HandlerThread watchThread;
@@ -119,6 +122,8 @@ public final class Dex {
         try {
             releaseResources(); // leftovers from an earlier attempt, if any
             waitPortFree(RTSP_PORT, 5000);
+            requestedW = width > 0 && height > 0 ? width : 0;
+            requestedH = width > 0 && height > 0 ? height : 0;
             rtpVideoPort = videoPort; // the app's decoder owns the socket
             rtpAudioPort = allocatePort();
             audioPipe = new DexAudio(rtpAudioPort); // decodes and plays the audio RTP
@@ -428,10 +433,29 @@ public final class Dex {
                             + "Require: org.wfa.wfd1.0\r\n\r\n");
 
                 } else if (firstLine.startsWith("GET_PARAMETER")) {
+                    Log.d(TAG, "dex rtsp GET_PARAMETER body: " + body);
                     if (body.contains("wfd_video_formats")) {
+                        // The system creates the DeX display at the resolution it picks from
+                        // the wfd_video_formats masks (CEA/VESA/HH bitmaps), not from the
+                        // max-hres/max-vres tail: with all masks set it picks 1920x1080.
+                        // Advertise only the requested resolution's bits, so it has no
+                        // choice. No setDisplaySize exists on One UI 7, so this is how the
+                        // size reaches the display; applySize() is only a fallback.
+                        String res = (requestedW > 0 && requestedH > 0)
+                                ? hex4(requestedW) + " " + hex4(requestedH) : "0780 0438";
+                        int[] masks = (requestedW > 0 && requestedH > 0)
+                                ? resolutionMasks(requestedW, requestedH) : null;
+                        String cea = masks != null ? hex8(masks[0]) : "0001bdeb";
+                        String vesa = masks != null ? hex8(masks[1]) : "1fffffff";
+                        String hh = masks != null ? hex8(masks[2]) : "00003fff";
+                        Log.d(TAG, "dex rtsp advertising " + res + " masks " + cea + " " + vesa
+                                + " " + hh + " (requested " + requestedW + "x" + requestedH + ")");
                         String m3Body = "wfd_client_rtp_ports: RTP/AVP/UDP;unicast " + rtpVideoPort + " 0 mode=play\r\n"
                                 + "wfd_audio_codecs: LPCM 00000003 00, AAC 0000000f 00\r\n"
-                                + "wfd_video_formats: 40 00 01 10 0001bdeb 1fffffff 00003fff 10 0000 001f 11 0780 0438, 02 10 0001bdeb 1fffffff 00000fff 10 0000 001f 11 0780 0438\r\n"
+                                + "wfd_video_formats: 40 00 01 10 " + cea + " " + vesa + " " + hh
+                                + " 10 0000 001f 11 " + res + ", 02 10 " + cea + " " + vesa + " "
+                                + (masks != null ? hex8(masks[2]) : "00000fff")
+                                + " 10 0000 001f 11 " + res + "\r\n"
                                 + "wfd_content_protection: none\r\n"
                                 + "wfd_uibc_capability: input_category_list=HIDC;hidc_cap_list=Keyboard/USB, Mouse/USB, MultiTouch/USB, Gesture/USB, RemoteControl/USB;port=none\r\n";
                         byte[] bodyBytes = m3Body.getBytes(StandardCharsets.US_ASCII);
@@ -591,18 +615,92 @@ public final class Dex {
         return displayId;
     }
 
-    // The DeX display comes up at its own size; put the requested one on it, if any.
+    // Eight-digit, zero-padded, lower-case hex, as the WFD masks want it.
+    private static String hex8(int v) {
+        String s = Integer.toHexString(v);
+        return "00000000".substring(Math.min(8, s.length())) + s;
+    }
+
+    // WFD resolution tables: {width, height, p30 bit, p60 bit} (bit -1 = no such entry).
+    // The system picks a resolution from the CEA, VESA and HH masks, so a requested size
+    // outside all three tables gets null and the caller advertises every mask.
+    private static final int[][] RES_CEA = {
+            {640, 480, 0, 1}, {720, 480, -1, 1}, {720, 480, -1, 2}, {720, 576, 3, -1},
+            {720, 576, -1, 4}, {1280, 720, 5, 6}, {1920, 1080, 7, 8}, {1920, 1080, -1, 9},
+            {1280, 720, 10, -1}, {1280, 720, 11, -1}, {1920, 1080, 12, -1}, {1920, 1080, 13, -1},
+            {1920, 1080, -1, 14}, {1280, 720, 15, -1}, {1920, 1080, 16, -1},
+    };
+    private static final int[][] RES_VESA = {
+            {800, 600, 0, 1}, {1024, 768, 2, 3}, {1152, 854, 4, 5}, {1280, 768, 6, 7},
+            {1280, 800, 8, 9}, {1360, 768, 10, 11}, {1366, 768, 12, 13}, {1280, 1024, 14, 15},
+            {1440, 1050, 16, 17}, {1440, 900, 18, 19}, {1600, 900, 20, 21}, {1600, 1200, 22, 23},
+            {1680, 1024, 24, 25}, {1680, 1050, 26, 27}, {1920, 1200, 28, -1},
+    };
+    private static final int[][] RES_HH = {
+            {800, 480, 0, 1}, {854, 480, 2, 3}, {864, 480, 4, 5}, {640, 360, 6, 7},
+            {960, 540, 8, 9}, {848, 480, 10, 11},
+    };
+
+    // {CEA mask, VESA mask, HH mask} with only the requested resolution's bits set, or
+    // null when the size is in none of the WFD tables.
+    private static int[] resolutionMasks(int w, int h) {
+        for (int t = 0; t < 3; t++) {
+            int[][] table = t == 0 ? RES_CEA : t == 1 ? RES_VESA : RES_HH;
+            for (int[] r : table) {
+                if (r[0] == w && r[1] == h) {
+                    int[] masks = new int[3];
+                    if (r[2] >= 0) masks[t] |= 1 << r[2];
+                    if (r[3] >= 0) masks[t] |= 1 << r[3];
+                    return masks;
+                }
+            }
+        }
+        return null;
+    }
+
+    // Four-digit, zero-padded, lower-case hex, as the WFD format string wants it.
+    private static String hex4(int v) {
+        String s = Integer.toHexString(v);
+        return "0000".substring(Math.min(4, s.length())) + s;
+    }
+
+    // The size is negotiated in the RTSP handshake (see rtspLoop), so the display usually
+    // comes up at it already. This is only a fallback for ROMs that still offer a way to
+    // resize it after the fact: the legacy setDisplaySize/setDisplayDensity (gone on
+    // One UI 7), then a synthetic user-preferred display mode.
     private void applySize(int id, int w, int h, int d) {
         if (w > 0 && h > 0) {
             try {
-                dmg.getClass().getMethod("setDisplaySize", int.class, Point.class).invoke(dmg, id, new Point(w, h));
+                java.lang.reflect.Method m = dmg.getClass().getDeclaredMethod("setDisplaySize", int.class, Point.class);
+                m.setAccessible(true);
+                m.invoke(dmg, id, new Point(w, h));
+                Log.i(TAG, "dex: setDisplaySize " + w + "x" + h);
+            } catch (NoSuchMethodException ignored) {
+                // no legacy setter on this ROM: try a user-preferred mode instead
+                try {
+                    for (java.lang.reflect.Constructor<?> c : android.view.Display.Mode.class.getDeclaredConstructors()) {
+                        Class<?>[] p = c.getParameterTypes();
+                        if (p.length == 4 && p[0] == int.class && p[1] == int.class && p[2] == int.class && p[3] == float.class) {
+                            c.setAccessible(true);
+                            dmg.getClass().getMethod("setUserPreferredDisplayMode", int.class, android.view.Display.Mode.class)
+                                    .invoke(dmg, id, c.newInstance(-1, w, h, 60.0f));
+                            break;
+                        }
+                    }
+                } catch (Throwable t) {
+                    Log.d(TAG, "dex: setUserPreferredDisplayMode: " + t.getMessage());
+                }
             } catch (Throwable t) {
                 Log.w(TAG, "dex: setDisplaySize: " + t.getMessage());
             }
         }
         if (d > 0) {
             try {
-                dmg.getClass().getMethod("setDisplayDensity", int.class, int.class).invoke(dmg, id, d);
+                java.lang.reflect.Method m = dmg.getClass().getDeclaredMethod("setDisplayDensity", int.class, int.class);
+                m.setAccessible(true);
+                m.invoke(dmg, id, d);
+            } catch (NoSuchMethodException ignored) {
+                // density follows the display mode on ROMs without setDisplayDensity
             } catch (Throwable t) {
                 Log.w(TAG, "dex: setDisplayDensity: " + t.getMessage());
             }
