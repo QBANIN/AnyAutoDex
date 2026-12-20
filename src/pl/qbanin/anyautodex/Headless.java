@@ -19,6 +19,12 @@ public final class Headless extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         // --ez knob false: forget that a car had a knob (after testing on a rotary desktop head unit)
+        // --ei carw/--ei carh: record a car size, as MirrorScreen.onSurfaceAvailable() does
+        if (intent.hasExtra("carw") || intent.hasExtra("carh")) {
+            Prefs.setCarSize(c, intent.getIntExtra("carw", 0), intent.getIntExtra("carh", 0));
+            Log.i(TAG, "headless: car size " + intent.getIntExtra("carw", 0) + "x" + intent.getIntExtra("carh", 0));
+            return;
+        }
         if (intent.hasExtra("knob") && !intent.getBooleanExtra("knob", true)) {
             Prefs.forgetCarKnob(c);
             Log.i(TAG, "headless: knob car forgotten");

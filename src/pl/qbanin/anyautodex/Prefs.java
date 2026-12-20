@@ -38,6 +38,11 @@ public final class Prefs {
         return c.getSharedPreferences("anyauto", Context.MODE_PRIVATE);
     }
 
+    /** The app's preferences, for listeners that react to a change (e.g. the car size). */
+    static SharedPreferences shared(Context c) {
+        return p(c);
+    }
+
     static Set<String> carApps(Context c) {
         return new HashSet<>(p(c).getStringSet(CAR_APPS, new HashSet<>()));
     }
@@ -63,13 +68,16 @@ public final class Prefs {
     }
 
     // the last car surface size: the phone preview takes the car's shape
+    static final String CAR_W = "car_w";
+    static final String CAR_H = "car_h";
+
     public static void setCarSize(Context c, int w, int h) {
-        if (w > 0 && h > 0) p(c).edit().putInt("car_w", w).putInt("car_h", h).apply();
+        if (w > 0 && h > 0) p(c).edit().putInt(CAR_W, w).putInt(CAR_H, h).apply();
     }
 
     /** {width, height} of the last car surface, or null before the first car. */
     static int[] carSize(Context c) {
-        int w = p(c).getInt("car_w", 0), h = p(c).getInt("car_h", 0);
+        int w = p(c).getInt(CAR_W, 0), h = p(c).getInt(CAR_H, 0);
         return w > 0 && h > 0 ? new int[]{w, h} : null;
     }
 
