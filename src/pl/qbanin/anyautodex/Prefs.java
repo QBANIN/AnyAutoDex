@@ -104,7 +104,7 @@ public final class Prefs {
         p(c).edit().remove(LAST).apply();
     }
 
-    /** AnyAuto's navigation bar on the car screen (Back, Apps, Keyboard, Close, Hide); default shown. */
+    /** AnyAutoDex's navigation bar on the car screen (Back, Apps, Keyboard, Close, Hide); default shown. */
     public static boolean navBar(Context c) {
         return p(c).getBoolean(NAV_BAR, true);
     }
@@ -125,7 +125,7 @@ public final class Prefs {
     /**
      * What the last display told about this phone ({@code IDisplayService.phoneGroup}): 1 = the car
      * display shares the phone's display group, so the phone's screen goes dark while the car shows
-     * AnyAuto; 0 = it has its own, the phone is left alone; -1 = not known yet.
+     * AnyAutoDex; 0 = it has its own, the phone is left alone; -1 = not known yet.
      */
     static int phoneGroup(Context c) {
         return p(c).getInt(PHONE_GROUP, -1);
@@ -172,7 +172,7 @@ public final class Prefs {
 
     /**
      * The setting "Pointer buttons": Android Auto's buttons get Pointer, which turns them into
-     * arrows, Tap and Done that move and click AnyAuto's pointer. For cars with a knob that
+     * arrows, Tap and Done that move and click AnyAutoDex's pointer. For cars with a knob that
      * Android Auto takes for a touch screen (some wireless boxes), where the pan button never shows.
      */
     public static boolean pointerButtons(Context c) {
@@ -232,7 +232,7 @@ public final class Prefs {
         p(c).edit().putBoolean(STRETCH_PORTRAIT, on).apply();
     }
 
-    /** Packages AnyAuto put Android 15's stretch override on (Stretch), to take it off again. */
+    /** Packages AnyAutoDex put Android 15's stretch override on (Stretch), to take it off again. */
     static Set<String> stretchedApps(Context c) {
         return new HashSet<>(p(c).getStringSet(STRETCHED_APPS, new HashSet<>()));
     }
@@ -241,7 +241,7 @@ public final class Prefs {
         p(c).edit().putStringSet(STRETCHED_APPS, new HashSet<>(packages)).apply();
     }
 
-    /** The phone stays awake with its screen on while the car shows AnyAuto (default off). */
+    /** The phone stays awake with its screen on while the car shows AnyAutoDex (default off). */
     public static boolean keepPhoneOn(Context c) {
         return p(c).getBoolean(KEEP_PHONE_ON, false);
     }
@@ -250,7 +250,7 @@ public final class Prefs {
         p(c).edit().putBoolean(KEEP_PHONE_ON, on).apply();
     }
 
-    /** Check GitHub for a new version when AnyAuto is opened (default on). */
+    /** Check GitHub for a new version when AnyAutoDex is opened (default on). */
     public static boolean autoUpdate(Context c) {
         return p(c).getBoolean(AUTO_UPDATE, true);
     }

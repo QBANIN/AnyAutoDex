@@ -85,16 +85,35 @@ public final class MainActivity extends Activity implements Shell.Listener {
             if (a != null) tryApp(a);
         });
 
+        // pinned at the bottom: Settings | Help row over the full-width Choose apps
+        LinearLayout bottomBar = new LinearLayout(this);
+        bottomBar.setOrientation(LinearLayout.VERTICAL);
+        bottomBar.setPadding(dp(16), 0, dp(16), 0);
+        LinearLayout navRow = new LinearLayout(this);
+        navRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button settingsBtn = Ui.textButton(this, "Settings");
+        settingsBtn.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        navRow.addView(settingsBtn, new LinearLayout.LayoutParams(0, dp(48), 1));
+        Button helpBtn = Ui.textButton(this, "Help");
+        helpBtn.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
+        navRow.addView(helpBtn, new LinearLayout.LayoutParams(0, dp(48), 1));
+        bottomBar.addView(navRow);
         Button choose = Ui.filled(this, "Choose apps");
         choose.setOnClickListener(v -> startActivity(new Intent(this, PickerActivity.class)));
+        LinearLayout.LayoutParams chooseLp =
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        chooseLp.topMargin = dp(12);
+        choose.setLayoutParams(chooseLp);
+        bottomBar.addView(choose);
 
         FrameLayout root = new FrameLayout(this);
         root.addView(list, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48), Gravity.BOTTOM);
-        root.addView(choose, bp);
-        // the button sits 12 dp above the navigation bar; the list can scroll its last row clear of it
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM);
+        root.addView(bottomBar, bp);
+        // the bar sits 12 dp above the navigation bar; the list can scroll its last row clear of it
         // edge-to-edge (Android 15+): the top inset covers the status bar and the action bar
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top, bottom;
@@ -106,9 +125,9 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
-            bp.setMargins(dp(16), 0, dp(16), bottom + dp(12));
-            choose.setLayoutParams(bp);
-            list.setPadding(0, top, 0, bottom + dp(12 + 48 + 12));
+            bp.setMargins(0, 0, 0, bottom + dp(12));
+            bottomBar.setLayoutParams(bp);
+            list.setPadding(0, top, 0, bottom + dp(12 + 48 + 12 + 48 + 12));
             return insets;
         });
         setContentView(root);
@@ -147,7 +166,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             });
         }, "anyauto-apps").start();
         refresh();
-        // only here, while AnyAuto is open; skipped when turned off or checked within the hour
+        // only here, while AnyAutoDex is open; skipped when turned off or checked within the hour
         Updater.check(this, false, r -> refresh());
     }
 
@@ -181,12 +200,21 @@ public final class MainActivity extends Activity implements Shell.Listener {
     }
 
     private static final String INSTALL_BODY = "Android Auto only runs apps installed from Google Play. "
-            + "Reinstall AnyAuto with UnknownAuto before using it in a car. The desktop head unit works either way.";
+            + "Reinstall AnyAutoDex with UnknownAuto before using it in a car. The desktop head unit works either way.";
 
     // ------------------------------------------------------------------ status cards
 
     private void refresh() {
         cards.removeAllViews();
+        // DeX mode only, stable states: a one-tap start/stop at the top of the cards
+        if (Prefs.displayModeIsDex(this)) {
+            int dexState = DexSession.get().state();
+            if (dexState == DexSession.OFF) {
+                cards.addView(dexSlim("DeX is off", "Start DeX", v -> DexSession.get().start(this)));
+            } else if (dexState == DexSession.ACTIVE) {
+                cards.addView(dexSlim("DeX running", "Stop DeX", v -> DexSession.get().stop()));
+            }
+        }
         boolean onCar = Mirror.carShowing();
         if (onCar) {
             cards.addView(card(R.drawable.ic_car, "On the car screen",
@@ -214,7 +242,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 break;
             case NO_SHIZUKU:
                 cards.addView(card(R.drawable.ic_shell, "Shizuku isn't installed",
-                        "AnyAuto needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.",
+                        "AnyAutoDex needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.",
                         Ui.filled(this, "Get Shizuku"), v -> openStore()));
                 break;
             case NOT_RUNNING:
@@ -228,7 +256,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
                         Ui.filled(this, "Update Shizuku"), v -> openStore()));
                 break;
             case NO_PERMISSION:
-                cards.addView(card(R.drawable.ic_shell, "Allow AnyAuto in " + shizuku,
+                cards.addView(card(R.drawable.ic_shell, "Allow AnyAutoDex in " + shizuku,
                         shizuku + " asks once. Choose Allow all the time.",
                         Ui.filled(this, "Allow"), v -> Shell.requestPermission()));
                 break;
@@ -243,7 +271,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             if ("Open Shizuku".equals(action)) {
                 dbtn = Ui.filled(this, "Open " + shizuku);
                 dact = v -> openShizuku();
-            } else if ("Allow AnyAuto in Shizuku".equals(action)) {
+            } else if ("Allow AnyAutoDex in Shizuku".equals(action)) {
                 dbtn = Ui.filled(this, "Allow");
                 dact = v -> Shell.requestPermission();
             } else if ("Retry".equals(action)) {
@@ -265,9 +293,9 @@ public final class MainActivity extends Activity implements Shell.Listener {
         String update = Updater.readyVersion(this);
         if (update != null) {
             boolean ua = isUnknownAutoInstalled(this);
-            View c = card(R.drawable.ic_check, "AnyAuto " + update + " is ready",
-                    ua ? "Tap Update, then Install in UnknownAuto. UnknownAuto keeps AnyAuto installed the way Android Auto accepts."
-                            : "Updates install with UnknownAuto, so Android Auto keeps accepting AnyAuto. Get UnknownAuto first.",
+            View c = card(R.drawable.ic_check, "AnyAutoDex " + update + " is ready",
+                    ua ? "Tap Update, then Install in UnknownAuto. UnknownAuto keeps AnyAutoDex installed the way Android Auto accepts."
+                            : "Updates install with UnknownAuto, so Android Auto keeps accepting AnyAutoDex. Get UnknownAuto first.",
                     Ui.filled(this, ua ? "Update" : "Get UnknownAuto"),
                     v -> {
                         if (ua) Updater.install(this);
@@ -299,9 +327,9 @@ public final class MainActivity extends Activity implements Shell.Listener {
                     group == 1 ? "The phone's screen goes dark in the car" : "The phone's screen may go dark in the car",
                     (group == 1 ? "On this phone, the car screen only runs while the phone is awake. So while"
                             : "On some phones, the car screen only runs while the phone is awake. On those, while")
-                            + " the car shows AnyAuto, the phone stays awake with its screen off. That's on purpose, "
-                            + "not a crash: the screen comes back when you leave AnyAuto in the car. "
-                            + "To keep it on, turn on ⋮ → Keep the phone's screen on.",
+                            + " the car shows AnyAutoDex, the phone stays awake with its screen off. That's on purpose, "
+                            + "not a crash: the screen comes back when you leave AnyAutoDex in the car. "
+                            + "To keep it on, turn on Settings → Keep the phone's screen on.",
                     Ui.textButton(this, "Got it"), v -> {
                         Prefs.hideDarkNote(this);
                         refresh();
@@ -375,16 +403,38 @@ public final class MainActivity extends Activity implements Shell.Listener {
         return r;
     }
 
+    /** Slim DeX row: status text plus one Start/Stop action. */
+    private View dexSlim(String text, String action, View.OnClickListener onAction) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(16), dp(8), dp(16), 0);
+        r.setMinimumHeight(dp(48));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, R.drawable.ic_shell, Ui.text2(this)));
+        r.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = Ui.text(this, text, 14, false, Ui.text2(this));
+        t.setPadding(dp(12), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button b = Ui.textButton(this, action);
+        b.setOnClickListener(onAction);
+        r.addView(b);
+        return r;
+    }
     private View emptyState() {
         LinearLayout e = new LinearLayout(this);
         e.setOrientation(LinearLayout.VERTICAL);
         e.setGravity(Gravity.CENTER_HORIZONTAL);
-        e.setPadding(dp(32), dp(72), dp(32), dp(24));
+        e.setPadding(dp(32), dp(0), dp(32), dp(8));
+        // clear of the pinned Settings/Help + Choose apps bar when the list is short
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(132);
+        e.setLayoutParams(lp);
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
-        e.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        e.addView(iv, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView t = Ui.text(this, "No apps in the car yet", 18, true, Ui.text(this));
-        t.setPadding(0, dp(16), 0, dp(8));
+        t.setPadding(0, dp(8), 0, dp(4));
         t.setGravity(Gravity.CENTER);
         e.addView(t);
         TextView b = Ui.text(this, "Choose the phone apps to show on the car screen.", 14, false, Ui.text2(this));

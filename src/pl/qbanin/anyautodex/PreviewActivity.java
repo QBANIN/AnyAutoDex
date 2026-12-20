@@ -50,7 +50,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private int viewW, viewH;
     private GestureDetector gestures;
     private ScaleGestureDetector scales;
-    // AnyAuto is on the car screen: the display is the car's, the preview only says so
+    // AnyAutoDex is on the car screen: the display is the car's, the preview only says so
     private boolean blocked;
 
     // Item 9: in DeX mode the area can also show the DeX desktop, decoded from the session's
@@ -69,7 +69,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Log.i("AnyAuto", "preview: onCreate start");
+        Log.i("AnyAutoDex", "preview: onCreate start");
         Shell.init(this);
         mirror = new Mirror(this, this, false);
 
@@ -90,7 +90,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         Prefs.shared(this).registerOnSharedPreferenceChangeListener(carSizeListener);
 
         blocked = Mirror.carShowing(); // before the listeners register (review m3)
-        Log.i("AnyAuto", "preview: onCreate state dexMode=" + dexMode + " blocked=" + blocked);
+        Log.i("AnyAutoDex", "preview: onCreate state dexMode=" + dexMode + " blocked=" + blocked);
         dexMode = Prefs.displayModeIsDex(this);
         if (dexMode) {
             // item 9: the second surface, the DeX desktop, beside the virtual display's picture
@@ -136,7 +136,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                         c.size = 1;
                         coords[i] = c;
                         if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                            Log.i("AnyAuto", "dex touch: view=" + vw + "x" + vh + " video=" + ds[0] + "x" + ds[1]
+                            Log.i("AnyAutoDex", "dex touch: view=" + vw + "x" + vh + " video=" + ds[0] + "x" + ds[1]
                                     + " tap=(" + e.getX(i) + "," + e.getY(i) + ") -> mapped=(" + c.x + "," + c.y + ")"
                                     + " xPrec=" + e.getXPrecision() + " yPrec=" + e.getYPrecision()
                                     + " btn=" + e.getButtonState() + " flags=" + e.getFlags()
@@ -150,7 +150,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     svc.touch(m);
                     m.recycle();
                 } catch (Throwable t) {
-                    Log.w("AnyAuto", "dex touch: " + t);
+                    Log.w("AnyAutoDex", "dex touch: " + t);
                 }
                 return true;
             });
@@ -224,12 +224,12 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
 
         blocked = Mirror.carShowing();
         if (blocked) {
-            showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
+            showMessage("AnyAutoDex is on the car screen", "Try works when it isn't.");
             return;
         }
         ComponentName app = getIntent().getParcelableExtra(EXTRA_APP);
         if (app != null) mirror.open(app);
-        Log.i("AnyAuto", "preview: final dexMode=" + dexMode + " blocked=" + blocked + " dexSupported=" + DexSession.dexSupported());
+        Log.i("AnyAutoDex", "preview: final dexMode=" + dexMode + " blocked=" + blocked + " dexSupported=" + DexSession.dexSupported());
         if (dexMode && !blocked) updateDexPreview();
     }
 
@@ -348,7 +348,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         // attaches. (In non-DeX mode the Mirror view recovers on its own via
         // surfaceChanged, so this is DeX-only.)
         if (dexMode && dexView != null) {
-            Log.i("AnyAuto", "preview: onResume dexMode=" + dexMode + " blocked=" + blocked
+            Log.i("AnyAutoDex", "preview: onResume dexMode=" + dexMode + " blocked=" + blocked
                     + " dexStream=" + (dexStream != null));
             updateDexPreview();
         }
@@ -498,7 +498,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         blocked = Mirror.carShowing();
         if (blocked) {
             stopDexPreview(); // the car's decoder wants the socket
-            showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
+            showMessage("AnyAutoDex is on the car screen", "Try works when it isn't.");
         } else {
             assertInputDisplay();
             updateDexPreview();
@@ -514,7 +514,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             IDisplayService svc = Shell.service();
             if (svc != null) svc.inputDisplay(dexMode ? -1 : 0);
         } catch (Throwable t) {
-            Log.w("AnyAuto", "inputDisplay: " + t);
+            Log.w("AnyAutoDex", "inputDisplay: " + t);
         }
     }
 

@@ -41,7 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * classes are absent.
  */
 public final class Dex {
-    private static final String TAG = "AnyAuto.shell";
+    private static final String TAG = "AnyAutoDex.shell";
 
     public static final String OFF = "off";
     public static final String STARTING = "starting";

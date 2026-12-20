@@ -9,7 +9,7 @@ import androidx.car.app.validation.HostValidator;
 
 /**
  * Android Auto entry point, category NAVIGATION: the only category whose template gives the app a
- * raw surface for the whole car screen ({@link MirrorScreen}). AnyAuto never starts navigation,
+ * raw surface for the whole car screen ({@link MirrorScreen}). AnyAutoDex never starts navigation,
  * so a Google Maps route keeps the navigation focus.
  */
 public final class AnyAutoService extends CarAppService {

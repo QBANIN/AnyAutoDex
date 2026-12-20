@@ -14,7 +14,7 @@ import android.util.Log;
  * Testing. Exported only to holders of DUMP (the adb shell).
  */
 public final class Headless extends BroadcastReceiver {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
 
     @Override
     public void onReceive(Context c, Intent intent) {

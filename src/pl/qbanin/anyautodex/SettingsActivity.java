@@ -2,6 +2,7 @@ package pl.qbanin.anyautodex;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -37,6 +38,12 @@ public final class SettingsActivity extends Activity {
     private LinearLayout content;
     // the session state already announced for screen readers (spec item 11), -1 = none yet
     private int announcedSession = -1;
+    // "Advanced" collapse state, in-memory only (no new Prefs keys)
+    private boolean dexAdvancedOpen;
+    private boolean inCarAdvancedOpen;
+    // the "Type into DeX" field, to keep its draft/focus across refresh() rebuilds
+    private EditText typeEdit;
+    private boolean restoringType;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -87,6 +94,12 @@ public final class SettingsActivity extends Activity {
 
     private void refresh() {
         int sy = scroll.getScrollY();
+        // keep the "Type into DeX" draft across the rebuild below (typing while the
+        // session state changes must not lose text or focus)
+        String typeDraft = typeEdit != null ? typeEdit.getText().toString() : null;
+        int typeSel = typeEdit != null ? typeEdit.getSelectionStart() : -1;
+        boolean typeFocus = typeEdit != null && typeEdit.hasFocus();
+        typeEdit = null; // re-created by refreshSession() when ACTIVE
         content.removeAllViews();
         refreshSetup();
         refreshMode();
@@ -95,6 +108,14 @@ public final class SettingsActivity extends Activity {
         refreshInCar();
         refreshTrust();
         refreshUpdates();
+        if (typeDraft != null && typeEdit != null) {
+            restoringType = true;
+            typeEdit.setText(typeDraft);
+            restoringType = false;
+            int sel = typeSel < 0 ? typeDraft.length() : Math.min(typeSel, typeDraft.length());
+            typeEdit.setSelection(sel);
+            if (typeFocus) typeEdit.requestFocus();
+        }
         // a state change shouldn't lose the scroll position (the rebuild during STARTING)
         scroll.post(() -> scroll.scrollTo(0, sy));
     }
@@ -121,7 +142,12 @@ public final class SettingsActivity extends Activity {
 
         styleSegment(apps, !dexMode, busy);
         styleSegment(dex, dexMode, busy || !usable);
-
+        // subtitle for the mode that is actually selected
+        TextView modeNote = Ui.text(this, dexMode
+                ? "Show the full Samsung DeX desktop on the car display."
+                : "Show phone apps on the car display.", 12, false, Ui.text2(this));
+        modeNote.setPadding(0, dp(8), 0, 0);
+        content.addView(modeNote);
         TextView note = null;
         if (!usable) {
             note = Ui.text(this, "Requires a Samsung phone with Samsung DeX", 14, false, Ui.text2(this));
@@ -137,6 +163,8 @@ public final class SettingsActivity extends Activity {
     }
 
     private void refreshSession() {
+        // in Apps mode with no session there is nothing to start or stop here
+        if (!Prefs.displayModeIsDex(this) && DexSession.get().state() == DexSession.OFF) return;
         content.addView(header("DeX session", false));
         int state = DexSession.get().state();
         int reason = DexSession.get().errorReason();
@@ -210,6 +238,7 @@ public final class SettingsActivity extends Activity {
             card.addView(typeLabel);
 
             EditText et = new EditText(this);
+            typeEdit = et;
             et.setHint("Text goes to the focused field on the DeX screen");
             et.setTextColor(fg);
             et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16); // bodyLarge (spec §5/§9)
@@ -222,6 +251,8 @@ public final class SettingsActivity extends Activity {
 
                 @Override
                 public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    // restoring a draft after a rebuild: not new typing
+                    if (restoringType) return;
                     // before = chars removed, count = chars inserted at 'start'
                     IDisplayService svc = Shell.service();
                     if (svc == null) return; // not connected: nothing to type into
@@ -273,14 +304,31 @@ public final class SettingsActivity extends Activity {
         content.addView(header("DeX options", false));
         LinearLayout card = card();
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
-        card.addView(optionRow("Resolution", Prefs.dexResolutionAuto(this) ? "Auto (car screen)" : w + " × " + h, v -> chooseResolution()));
-        if (Prefs.dexCustom(this)) {
-            card.addView(optionRow("Custom width", String.valueOf(w), v -> chooseCustomDim(true)));
-            card.addView(optionRow("Custom height", String.valueOf(h), v -> chooseCustomDim(false)));
+        card.addView(switchRow("Start DeX with Android Auto",
+                "Start the DeX desktop automatically when Android Auto connects. Turn off to start it manually.",
+                Prefs.dexAutoStart(this), (sw, on) -> Prefs.setDexAutoStart(this, on)));
+        card.addView(optionRow("Resolution",
+                "Size of the DeX desktop. Auto fits the car screen; a fixed size restarts a running DeX.",
+                Prefs.dexResolutionAuto(this) ? "Auto (car screen)" : w + " × " + h,
+                v -> chooseResolution()));
+        card.addView(advancedToggle("Advanced", dexAdvancedOpen,
+                () -> { dexAdvancedOpen = !dexAdvancedOpen; refresh(); }));
+        if (dexAdvancedOpen) {
+            if (Prefs.dexCustom(this)) {
+                card.addView(optionRow("Custom width",
+                        "Custom DeX width in pixels (even number, 480–3840). Applies on next DeX start; restarts a running DeX.",
+                        String.valueOf(w), v -> chooseCustomDim(true)));
+                card.addView(optionRow("Custom height",
+                        "Custom DeX height in pixels (even number, 320–2160). Applies on next DeX start; restarts a running DeX.",
+                        String.valueOf(h), v -> chooseCustomDim(false)));
+            }
+            card.addView(optionRow("DPI",
+                    "How large DeX UI elements appear. Higher DPI shows more content with smaller elements; applies on next DeX start.",
+                    String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
+            card.addView(switchRow("Stop DeX when Android Auto ends",
+                    "Stop the DeX desktop when Android Auto disconnects. Turn off to keep DeX running.",
+                    Prefs.dexStopOnDisconnect(this), (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
         }
-        card.addView(optionRow("DPI", String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
-        card.addView(switchRow("Start DeX with Android Auto", Prefs.dexAutoStart(this),
-                (sw, on) -> Prefs.setDexAutoStart(this, on)));
         content.addView(card);
     }
 
@@ -290,108 +338,122 @@ public final class SettingsActivity extends Activity {
         if (Prefs.last(this) == null) {
             // nothing has run on the car screen yet: say where to go (spec item 4)
             TextView first = Ui.text(this,
-                    "Not connected to Android Auto yet: connect the phone to the car and choose AnyAuto for it.",
+                    "Not connected to Android Auto yet: connect the phone to the car and choose AnyAutoDex for it.",
                     14, false, Ui.text2(this));
             first.setPadding(0, dp(8), 0, dp(4));
             card.addView(first);
         }
-        card.addView(switchRow("Full screen in the car", Prefs.fullScreen(this),
+        card.addView(switchRow("Full screen in the car",
+                "Hide Android Auto's bar so the app uses the whole car screen. Turn off if the app needs that bar.",
+                Prefs.fullScreen(this),
                 (sw, on) -> {
                     Prefs.setFullScreen(this, on);
                     Mirror.settingsChanged();
                 }));
-        if (Stretch.available()) {
-            card.addView(switchRow("Stretch portrait apps", Prefs.stretchPortrait(this),
-                    (sw, on) -> {
-                        Prefs.setStretchPortrait(this, on);
-                        Mirror.settingsChanged();
-                        Stretch.syncLater(this);
-                    }));
-        }
-        card.addView(switchRow("Keep the phone's screen on", Prefs.keepPhoneOn(this),
+        card.addView(valueRow("Keyboard",
+                "Choose whether the keyboard opens on the car screen or on the phone. On the phone, its screen stays on.",
+                Prefs.keyboardOnCar(this)
+                        ? "On the car screen" : "On the phone (its screen then stays on)",
+                v -> {
+                    String[] choices = {"On the car screen", "On the phone (its screen then stays on)"};
+                    choose("Where the keyboard opens", null, choices,
+                            Prefs.keyboardOnCar(this) ? 0 : 1, (d, which) -> {
+                                Prefs.setKeyboardOnCar(this, which == 0);
+                                Mirror.settingsChanged();
+                                refresh();
+                                content.announceForAccessibility("Keyboard: " + choices[which]);
+                                d.dismiss();
+                            });
+                }));
+        card.addView(switchRow("Keep the phone's screen on",
+                "Keep the phone screen on while an app is on the car screen. Turn off to use the phone screen normally.",
+                Prefs.keepPhoneOn(this),
                 (sw, on) -> {
                     Prefs.setKeepPhoneOn(this, on);
                     Mirror.settingsChanged();
                 }));
-        card.addView(switchRow("Stop DeX when Android Auto ends", Prefs.dexStopOnDisconnect(this),
-                (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
-        card.addView(switchRow("Pointer buttons (knob)", Prefs.pointerButtons(this), (sw, on) -> {
-            Prefs.setPointerButtons(this, on);
-            Mirror.settingsChanged();
-            if (on) tellPointer();
-        }));
-        card.addView(valueRow("Keyboard", Prefs.keyboardOnCar(this)
-                ? "On the car screen" : "On the phone (its screen then stays on)", v -> {
-            String[] choices = {"On the car screen", "On the phone (its screen then stays on)"};
-            new AlertDialog.Builder(this)
-                    .setTitle("Where the keyboard opens")
-                    .setSingleChoiceItems(choices, Prefs.keyboardOnCar(this) ? 0 : 1, (d, which) -> {
-                        Prefs.setKeyboardOnCar(this, which == 0);
+        // shown even where it does nothing, so the condition is discoverable
+        card.addView(switchRow("Stretch portrait apps",
+                Stretch.available()
+                        ? "Stretch portrait-only apps to fill the car screen instead of showing them upright in a column. Android 15 and newer only."
+                        : "Only on Android 15 and newer.",
+                Prefs.stretchPortrait(this), Stretch.available(),
+                (sw, on) -> {
+                    Prefs.setStretchPortrait(this, on);
+                    Mirror.settingsChanged();
+                    Stretch.syncLater(this);
+                }));
+        card.addView(advancedToggle("Advanced", inCarAdvancedOpen,
+                () -> { inCarAdvancedOpen = !inCarAdvancedOpen; refresh(); }));
+        if (inCarAdvancedOpen) {
+            card.addView(switchRow("Pointer buttons (knob)",
+                    "Show Pointer buttons in Android Auto for cars with a knob and no pan button.",
+                    Prefs.pointerButtons(this), (sw, on) -> {
+                        Prefs.setPointerButtons(this, on);
                         Mirror.settingsChanged();
-                        refresh();
-                        d.dismiss();
-                    })
-                    .setNegativeButton("Close", null)
-                    .show();
-        }));
-
-        card.addView(optionRow("Touchpad + keyboard on the phone", null,
-                v -> startActivity(new Intent(this, ControlModeActivity.class))));
-        card.addView(valueRow("Touchpad sensitivity", Prefs.touchpadSensitivity(this) + "×", v -> {
-            String[] choices = {"0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "1.75×", "2.0×"};
-            float[] values = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
-            int current = 0;
-            for (int i = 0; i < values.length; i++) {
-                if (Math.abs(values[i] - Prefs.touchpadSensitivity(this)) < 0.01f) current = i;
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle("Touchpad sensitivity")
-                    .setSingleChoiceItems(choices, current, (d, which) -> {
-                        Prefs.setTouchpadSensitivity(this, values[which]);
-                        refresh();
-                        d.dismiss();
-                    })
-                    .setNegativeButton("Close", null)
-                    .show();
-        }));
-        card.addView(valueRow("Navigation bar side", Prefs.navRight(this) ? "Right" : "Left", v -> {
-            String[] choices = {"Left", "Right"};
-            new AlertDialog.Builder(this)
-                    .setTitle("Navigation bar on the car screen")
-                    .setSingleChoiceItems(choices, Prefs.navRight(this) ? 1 : 0, (d, which) -> {
-                        Prefs.setNavRight(this, which == 1);
-                        Mirror.settingsChanged();
-                        refresh();
-                        d.dismiss();
-                    })
-                    .setNegativeButton("Close", null)
-                    .show();
-        }));
+                        if (on) tellPointer();
+                    }));
+            card.addView(valueRow("Touchpad sensitivity",
+                    "How far the pointer moves per touchpad push. Higher makes it move further, faster.",
+                    Prefs.touchpadSensitivity(this) + "×", v -> {
+                        String[] choices = {"0.5×", "0.75×", "1.0×", "1.25×", "1.5×", "1.75×", "2.0×"};
+                        float[] values = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};
+                        int current = 0;
+                        for (int i = 0; i < values.length; i++) {
+                            if (Math.abs(values[i] - Prefs.touchpadSensitivity(this)) < 0.01f) current = i;
+                        }
+                        choose("Touchpad sensitivity",
+                                "Higher makes the pointer move further per push.",
+                                choices, current, (d, which) -> {
+                                    Prefs.setTouchpadSensitivity(this, values[which]);
+                                    refresh();
+                                    content.announceForAccessibility(
+                                            "Touchpad sensitivity: " + choices[which]);
+                                    d.dismiss();
+                                });
+                    }));
+            card.addView(valueRow("Navigation bar side",
+                    "Side of the car screen where AnyAutoDex's navigation bar (Back, Apps, Keyboard) appears.",
+                    Prefs.navRight(this) ? "Right" : "Left", v -> {
+                        String[] choices = {"Left", "Right"};
+                        choose("Navigation bar on the car screen", null, choices,
+                                Prefs.navRight(this) ? 1 : 0, (d, which) -> {
+                                    Prefs.setNavRight(this, which == 1);
+                                    Mirror.settingsChanged();
+                                    refresh();
+                                    content.announceForAccessibility(
+                                            "Navigation bar side: " + choices[which]);
+                                    d.dismiss();
+                                });
+                    }));
+            card.addView(valueRow("Touchpad + keyboard on the phone",
+                    "Open the on-phone touchpad and keyboard controls.", null,
+                    v -> startActivity(new Intent(this, ControlModeActivity.class))));
+        }
         content.addView(card);
     }
 
     private void refreshUpdates() {
         content.addView(header("Updates", false));
         LinearLayout card = card();
-        card.addView(switchRow("Check for updates automatically", Prefs.autoUpdate(this),
-                (sw, on) -> Prefs.setAutoUpdate(this, on)));
-        card.addView(valueRow("Copy diagnostic report", null, v -> copyReport()));
-        card.addView(valueRow("Check for updates now", null, v -> {
-            Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show();
-            Updater.check(this, true, r -> {
-                String m = r.error != null ? "Couldn't check for updates: " + r.error
-                        : r.version != null ? "AnyAuto " + r.version + " is ready to install"
-                        : "AnyAuto is up to date";
-                Toast.makeText(this, m, Toast.LENGTH_LONG).show();
-            });
-        }));
+        card.addView(switchRow("Check for updates automatically",
+                "Check GitHub for a new version when the app opens. Nothing runs in the background.",
+                Prefs.autoUpdate(this), (sw, on) -> Prefs.setAutoUpdate(this, on)));
+        card.addView(valueRow("Copy diagnostic report",
+                "Copy app, device and DeX session details to the clipboard.", null, v -> copyReport()));
+        card.addView(valueRow("Check for updates now",
+                "Check GitHub now for a newer version.", null, v -> {
+                    Toast.makeText(this, "Checking for updates…", Toast.LENGTH_SHORT).show();
+                    Updater.check(this, true, r -> {
+                        String m = r.error != null ? "Couldn't check for updates: " + r.error
+                                : r.version != null ? "AnyAutoDex " + r.version + " is ready to install"
+                                : "AnyAutoDex is up to date";
+                        Toast.makeText(this, m, Toast.LENGTH_LONG).show();
+                    });
+                }));
+        card.addView(valueRow("Help", "Set-up, use in the car and limits.", null,
+                v -> startActivity(new Intent(this, HelpActivity.class))));
         content.addView(card);
-
-        Button help = Ui.textButton(this, "Help");
-        help.setGravity(Gravity.START);
-        help.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
-        content.addView(help, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
 
@@ -445,44 +507,110 @@ public final class SettingsActivity extends Activity {
         }
     }
 
-    /** A row: label, an optional right-aligned value, an optional tap action. Min 56 dp. */
-    private LinearLayout optionRow(String label, String value, View.OnClickListener tap) {
+    /** Label plus an optional one-line subtitle (12 sp, text2, under the label). */
+    private LinearLayout labelBlock(String label, String subtitle) {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView l = Ui.text(this, label, 14, false, Ui.text(this));
+        col.addView(l);
+        if (subtitle != null) {
+            TextView s = Ui.text(this, subtitle, 12, false, Ui.text2(this));
+            s.setPadding(0, dp(4), 0, 0);
+            col.addView(s);
+        }
+        return col;
+    }
+
+    /** A row: label (+subtitle), an optional right-aligned value, an optional tap action. Min 56 dp. */
+    private LinearLayout optionRow(String label, String subtitle, String value,
+                                   View.OnClickListener tap) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
-        TextView l = Ui.text(this, label, 14, false, Ui.text(this));
-        row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(labelBlock(label, subtitle),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (value != null) {
             TextView v = Ui.text(this, value, 12, false, Ui.text2(this));
+            v.setGravity(Gravity.TOP);
             row.addView(v);
         }
         if (tap != null) row.setOnClickListener(tap);
         return row;
     }
 
-    /** A row: label on the left, a Switch on the right. */
-    private LinearLayout switchRow(String label, boolean on, Switch.OnCheckedChangeListener l) {
+    private LinearLayout optionRow(String label, String value, View.OnClickListener tap) {
+        return optionRow(label, null, value, tap);
+    }
+
+    /** A row: label (+subtitle) on the left, a Switch on the right. Min 56 dp. */
+    private LinearLayout switchRow(String label, String subtitle, boolean on, boolean enabled,
+                                   Switch.OnCheckedChangeListener l) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
-        TextView lbl = Ui.text(this, label, 14, false, Ui.text(this));
-        row.addView(lbl, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(labelBlock(label, subtitle),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Switch sw = new Switch(this);
         sw.setChecked(on);
+        sw.setEnabled(enabled);
+        sw.setAlpha(enabled ? 1f : 0.38f);
         sw.setOnCheckedChangeListener(l);
         row.addView(sw);
         return row;
     }
 
-    // valueRow = optionRow with no value
+    private LinearLayout switchRow(String label, String subtitle, boolean on,
+                                   Switch.OnCheckedChangeListener l) {
+        return switchRow(label, subtitle, on, true, l);
+    }
+
+    private LinearLayout switchRow(String label, boolean on, Switch.OnCheckedChangeListener l) {
+        return switchRow(label, null, on, true, l);
+    }
+
+    /** valueRow = optionRow with a subtitle and no value. */
+    private LinearLayout valueRow(String label, String subtitle, String value,
+                                  View.OnClickListener tap) {
+        return optionRow(label, subtitle, value, tap);
+    }
+
     private LinearLayout valueRow(String label, String value, View.OnClickListener tap) {
         return optionRow(label, value, tap);
     }
 
+    /** A collapsible "Advanced" header row (min 48 dp, chevron tinted with the accent). */
+    private LinearLayout advancedToggle(String label, boolean open, Runnable toggle) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(48));
+        row.setPadding(dp(8), dp(8), dp(8), dp(8));
+        row.setContentDescription(open ? label + ", expanded" : label + ", collapsed");
+        TextView t = Ui.text(this, label, 14, true, Ui.text(this));
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, open ? R.drawable.ic_chevron_up : R.drawable.ic_chevron_down,
+                Ui.accent(this)));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(iv, new LinearLayout.LayoutParams(dp(18), dp(18)));
+        row.setOnClickListener(v -> toggle.run());
+        return row;
+    }
+
+    /** The one single-choice dialog: immediate selection, Close button, optional message. */
+    private void choose(String title, String message, String[] items, int current,
+                        DialogInterface.OnClickListener onPick) {
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setSingleChoiceItems(items, current, onPick)
+                .setNegativeButton("Close", null);
+        if (message != null) b.setMessage(message);
+        b.show();
+    }
     // ------------------------------------------------------------------ actions
 
     private void selectMode(String mode) {
@@ -493,6 +621,9 @@ public final class SettingsActivity extends Activity {
         Prefs.setDisplayMode(this, mode);
         if (!dex) DexSession.get().stop();   // going back to apps stops the session
         refresh();
+        String switched = dex ? "Switched to DeX" : "Switched to Apps — DeX stopped";
+        Toast.makeText(this, switched, Toast.LENGTH_SHORT).show();
+        content.announceForAccessibility(switched);
     }
 
     private void onSessionAction(int reason) {
@@ -530,32 +661,33 @@ public final class SettingsActivity extends Activity {
                 if (presets[i][0] == w && presets[i][1] == h) { current = i; break; }
             }
         }
-        new AlertDialog.Builder(this)
-                .setTitle("Resolution")
-                .setSingleChoiceItems(items, current, (d, which) -> {
-                    if (presets[which][0] < 0) {
-                        // Auto: at DeX start the display is sized to the car screen
-                        boolean wasAuto = Prefs.dexResolutionAuto(this);
-                        Prefs.setDexResolutionAuto(this, true);
-                        Prefs.setDexCustom(this, false);
-                        if (!wasAuto && DexSession.get().state() == DexSession.ACTIVE) {
-                            Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
-                            DexSession.get().restart(this);
-                        }
-                        refresh();
-                    } else if (presets[which][0] == 0) {
-                        // Custom: keep the current values, show the two rows below
-                        Prefs.setDexResolutionAuto(this, false);
-                        Prefs.setDexCustom(this, true);
-                        refresh();
-                    } else {
-                        Prefs.setDexResolutionAuto(this, false);
-                        Prefs.setDexCustom(this, false);
-                        applyDexSize(presets[which][0], presets[which][1]);
-                    }
-                })
-                .setNegativeButton("Close", null)
-                .show();
+        choose("Resolution", null, items, current, (d, which) -> {
+            if (presets[which][0] < 0) {
+                // Auto: at DeX start the display is sized to the car screen
+                boolean wasAuto = Prefs.dexResolutionAuto(this);
+                Prefs.setDexResolutionAuto(this, true);
+                Prefs.setDexCustom(this, false);
+                if (!wasAuto && DexSession.get().state() == DexSession.ACTIVE) {
+                    Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
+                    DexSession.get().restart(this);
+                }
+                refresh();
+                content.announceForAccessibility("Resolution: " + items[which]);
+            } else if (presets[which][0] == 0) {
+                // Custom: keep the current values, show the two rows below
+                Prefs.setDexResolutionAuto(this, false);
+                Prefs.setDexCustom(this, true);
+                dexAdvancedOpen = true;
+                refresh();
+                content.announceForAccessibility("Resolution: " + items[which]);
+            } else {
+                Prefs.setDexResolutionAuto(this, false);
+                Prefs.setDexCustom(this, false);
+                applyDexSize(presets[which][0], presets[which][1]);
+                content.announceForAccessibility("Resolution: " + items[which]);
+            }
+            d.dismiss();
+        });
     }
 
     private void chooseCustomDim(boolean width) {
@@ -565,6 +697,9 @@ public final class SettingsActivity extends Activity {
         et.setSelection(et.length());
         AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle(width ? "Custom width" : "Custom height")
+                .setMessage(width
+                        ? "Width in pixels (even number, 480–3840). Applies on next DeX start; restarts a running DeX."
+                        : "Height in pixels (even number, 320–2160). Applies on next DeX start; restarts a running DeX.")
                 .setView(et)
                 .setPositiveButton("Save", null)
                 .setNegativeButton("Cancel", null)
@@ -613,18 +748,16 @@ public final class SettingsActivity extends Activity {
         String[] items = {"160", "213", "240", "320"};
         int current = 0;
         for (int i = 0; i < values.length; i++) if (values[i] == dpi) current = i;
-        new AlertDialog.Builder(this)
-                .setTitle("DPI")
-                .setSingleChoiceItems(items, current, (d, which) -> {
+        choose("DPI", "Higher DPI shows more content with smaller elements.",
+                items, current, (d, which) -> {
                     Prefs.setDexDpi(this, values[which]);
                     if (DexSession.get().state() == DexSession.ACTIVE) {
                         Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
                         DexSession.get().restart(this);
                     }
+                    content.announceForAccessibility("DPI: " + items[which]);
                     d.dismiss();
-                })
-                .setNegativeButton("Close", null)
-                .show();
+                });
     }
 
     private void tellPointer() {
@@ -642,7 +775,7 @@ public final class SettingsActivity extends Activity {
     }
 
     /**
-     * The one setup checklist (spec items 3+4): Shizuku running, AnyAuto allowed in it,
+     * The one setup checklist (spec items 3+4): Shizuku running, AnyAutoDex allowed in it,
      * DeX mode (when the phone has DeX), the car connected once. Shown until all work.
      */
     private void refreshSetup() {
@@ -658,7 +791,7 @@ public final class SettingsActivity extends Activity {
         setupRow(card, "Shizuku",
                 running ? "Running" : shell == Shell.State.NO_SHIZUKU ? "Not installed" : "Not running",
                 running ? null : v -> openShizuku());
-        setupRow(card, "AnyAuto in Shizuku", allowed ? "Allowed" : "Not allowed",
+        setupRow(card, "AnyAutoDex in Shizuku", allowed ? "Allowed" : "Not allowed",
                 allowed ? null : v -> openShizuku());
         if (dexSupported)
             setupRow(card, "DeX mode", dexOn ? "On" : "Off", dexOn ? null : v -> selectMode("dex"));
@@ -689,7 +822,7 @@ public final class SettingsActivity extends Activity {
             version = "unknown";
         }
         DexSession session = DexSession.get();
-        StringBuilder sb = new StringBuilder("AnyAuto report\n");
+        StringBuilder sb = new StringBuilder("AnyAutoDex report\n");
         sb.append("App: ").append(version).append('\n');
         sb.append("Android: ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
@@ -707,16 +840,16 @@ public final class SettingsActivity extends Activity {
         sb.append("Stop DeX on disconnect: ").append(Prefs.dexStopOnDisconnect(this) ? "on" : "off").append('\n');
         android.content.ClipboardManager cm =
                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("AnyAuto report", sb));
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("AnyAutoDex report", sb));
         Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show();
     }
 
     /**
-     * What AnyAuto does with the shell rights (spec item 6): the user should be able to answer
+     * What AnyAutoDex does with the shell rights (spec item 6): the user should be able to answer
      * "what is this app doing in Shizuku?" without reading the README.
      */
     private void refreshTrust() {
-        content.addView(header("What AnyAuto does via Shizuku", false));
+        content.addView(header("What AnyAutoDex does via Shizuku", false));
         LinearLayout card = card();
         String[] lines = {
                 "One service with the shell user's rights",

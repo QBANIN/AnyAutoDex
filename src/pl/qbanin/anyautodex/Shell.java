@@ -24,7 +24,7 @@ import rikka.shizuku.Shizuku;
  * Listeners are called on the main thread whenever {@link #state()} may have changed.
  */
 public final class Shell {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
     static final String SHIZUKU_PACKAGE = "moe.shizuku.privileged.api";
     // every Shizuku build and fork keeps these two names, whatever its package is called
     private static final String MANAGER_PROVIDER = "moe.shizuku.manager.ShizukuManagerProvider";
@@ -179,7 +179,7 @@ public final class Shell {
      * name (Shevery: com.hamondev.shevery, its stealth build a random one), but they all keep the
      * manager's binder provider class, so that is looked for first. Then the official package
      * name, then whichever app defines Shizuku's permission (Shevery's compatibility stub).
-     * Apps with a launcher icon are visible to AnyAuto (manifest queries), so the provider scan
+     * Apps with a launcher icon are visible to AnyAutoDex (manifest queries), so the provider scan
      * also works on Android 11 and newer. Cached for a few seconds: the home screen asks often.
      */
     static String manager() {

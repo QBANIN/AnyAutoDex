@@ -56,7 +56,7 @@ import java.util.concurrent.TimeUnit;
  * the host may destroy the screen surface as soon as its callback returns.
  */
 final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
     private static final int EGL_RECORDABLE_ANDROID = 0x3142;
 
     private static final String VERTEX =

@@ -28,13 +28,13 @@ import pl.qbanin.anyautodex.R;
 
 /**
  * The car screen: a NavigationTemplate whose surface the virtual display draws into. The controls
- * are AnyAuto's own navigation bar on the surface (Back, Apps, Keyboard, Close, Hide; drawn by
+ * are AnyAutoDex's own navigation bar on the surface (Back, Apps, Keyboard, Close, Hide; drawn by
  * the compositor, tapped through {@link Mirror}). Android Auto's action strip, which floats over
  * the app and must hold at least one button, has only the one that shows or hides that bar; the
  * map action strip has the pan button, which only cars without a touch screen show: it starts
- * AnyAuto's pointer for the knob or touchpad ({@link Mirror#panMode}). Once a car has used it,
+ * AnyAutoDex's pointer for the knob or touchpad ({@link Mirror#panMode}). Once a car has used it,
  * the action strip has Apps too, since the knob can reach Android Auto's buttons but not
- * AnyAuto's bar without the pointer. The car's Back button is the app's Back. When the app cannot
+ * AnyAutoDex's bar without the pointer. The car's Back button is the app's Back. When the app cannot
  * be shown, the reason goes in the template's message card.
  *
  * <p>With the setting "Pointer buttons" (knob cars that Android Auto takes for a touch screen, so
@@ -43,10 +43,10 @@ import pl.qbanin.anyautodex.R;
  * Done ({@link Mirror#pointerButtons(boolean)}).
  *
  * <p>The surface callbacks arrive on the main thread. They are forwarded to {@link Mirror}; the
- * gestures are logged ({@code adb logcat -s AnyAuto.car}) to check what the host sends.
+ * gestures are logged ({@code adb logcat -s AnyAutoDex.car}) to check what the host sends.
  */
 final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
-    private static final String TAG = "AnyAuto.car";
+    private static final String TAG = "AnyAutoDex.car";
     private final Mirror mirror;
 
     MirrorScreen(CarContext c, Mirror mirror) {

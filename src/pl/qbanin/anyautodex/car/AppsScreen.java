@@ -40,7 +40,7 @@ final class AppsScreen extends Screen {
         getLifecycle().addObserver(new DefaultLifecycleObserver() {
             @Override
             public void onStart(@NonNull LifecycleOwner owner) {
-                // the grid is part of using AnyAuto: keep the phone dark while it shows
+                // the grid is part of using AnyAutoDex: keep the phone dark while it shows
                 mirror.hold(true);
                 // apps ticked on the phone meanwhile
                 invalidate();
@@ -60,8 +60,8 @@ final class AppsScreen extends Screen {
         List<Apps.App> apps = Apps.chosen(c);
         if (apps.isEmpty()) {
             return new MessageTemplate.Builder(
-                    "No apps chosen yet.\nOpen AnyAuto on the phone and tick the apps for the car.")
-                    .setTitle("AnyAuto")
+                    "No apps chosen yet.\nOpen AnyAutoDex on the phone and tick the apps for the car.")
+                    .setTitle("AnyAutoDex")
                     .setHeaderAction(Action.APP_ICON)
                     .setIcon(CarIcon.APP_ICON)
                     .build();

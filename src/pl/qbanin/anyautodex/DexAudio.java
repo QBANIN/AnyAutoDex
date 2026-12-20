@@ -30,7 +30,7 @@ import java.nio.ByteBuffer;
  * or the video.
  */
 public final class DexAudio implements Closeable {
-    private static final String TAG = "AnyAuto.shell";
+    private static final String TAG = "AnyAutoDex.shell";
 
     private static final String AAC_MIME = "audio/mp4a-latm";
     private static final int AAC_FALLBACK_RATE = 48000;

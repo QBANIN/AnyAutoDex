@@ -29,14 +29,14 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>The display draws into a {@link Compositor}, which puts it into the <b>content rect</b>: the
  * part of the screen surface the user can see. That is the car's stable area (not covered by the
- * action strip, and the dashboard card's slice when AnyAuto is in the map card), else its visible
+ * action strip, and the dashboard card's slice when AnyAutoDex is in the map card), else its visible
  * area, else the whole surface; with "Full screen in the car" the stable area grows out to the
  * screen's edges and under the action strip ({@link #fullScreen(Rect)}). The display is sized to
  * the content rect, and car coordinates are moved into it before they reach {@link Touch}.
  *
- * <p>On the car, AnyAuto's <b>navigation bar</b> (Back, Apps, Keyboard, Close, Hide) takes a band
+ * <p>On the car, AnyAutoDex's <b>navigation bar</b> (Back, Apps, Keyboard, Close, Hide) takes a band
  * at the left (or, by the setting, the right) of the full-width view, beside the app; taps in it
- * are AnyAuto's, not the app's.
+ * are AnyAutoDex's, not the app's.
  *
  * <p>Cars without a touch screen (a rotary knob, a touchpad) get the <b>pointer</b>. Their only way
  * into the surface is Android Auto's pan mode: the pan button (which touch screens don't show)
@@ -63,14 +63,14 @@ import java.util.concurrent.TimeUnit;
  * closes the display; its tasks move back to the phone screen.
  */
 public final class Mirror implements Touch.Sink, Shell.Listener {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
     // the car sends the visible and the stable area one after the other: resize once
     private static final long CONTENT_SETTLE_MS = 150;
     // a gap between the stable area and the screen's edge this small is only the margin (12 px
     // on the desktop head unit), not room for Android Auto's button (a column of 100 px, a band of
     // 88 px) or the other card (far wider); in a card, a gap this small at the top is that band
     private static final int MARGIN_DP = 32, CARD_BAND_DP = 128;
-    // while the car shows AnyAuto: how often to ask whether the phone refused to stay dark
+    // while the car shows AnyAutoDex: how often to ask whether the phone refused to stay dark
     private static final long FIGHT_CHECK_MS = 10_000;
 
     public interface Listener {
@@ -140,7 +140,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Listener listener;
     // the car: its surfaces are ours to release (a SurfaceView's are not), and the phone is kept
-    // awake with its screen dark while AnyAuto is in use on the car screen (PhonePower)
+    // awake with its screen dark while AnyAutoDex is in use on the car screen (PhonePower)
     private final boolean car;
     private final Touch touch;
     private final Compositor compositor;
@@ -169,7 +169,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private int lastDir = -1, streak;
     private long lastNudge;
     private float pushX, pushY;       // a touchpad finger's distance past the edge
-    private boolean hold;             // the car shows AnyAuto's apps grid
+    private boolean hold;             // the car shows AnyAutoDex's apps grid
     private ComponentName app;        // what should be on the display
     private IDisplayService pushedTo; // the service the state below belongs to
     private boolean pushedOn;
@@ -280,7 +280,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
     }
 
-    /** The car shows AnyAuto's apps grid: AnyAuto is still in use, keep the phone dark. */
+    /** The car shows AnyAutoDex's apps grid: AnyAutoDex is still in use, keep the phone dark. */
     public void hold(boolean on) {
         io.post(() -> {
             hold = on;
@@ -889,7 +889,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         thread.quitSafely();
     }
 
-    /** True while AnyAuto is on the car screen: the one display is the car's then. */
+    /** True while AnyAutoDex is on the car screen: the one display is the car's then. */
     public static boolean carShowing() {
         return carShowing != null;
     }
@@ -1061,7 +1061,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /**
      * The flicker guard's memory (PhonePower): a phone that would not stay dark keeps its screen
      * on in later drives too, by turning on "Keep the phone's screen on" (the user can turn it off
-     * again in the menu). Asked every FIGHT_CHECK_MS while the car shows AnyAuto.
+     * again in the menu). Asked every FIGHT_CHECK_MS while the car shows AnyAutoDex.
      */
     private final Runnable checkFights = this::checkFights;
 
@@ -1295,7 +1295,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (s.phoneGroup() != 1 || Prefs.keepPhoneOn(context) || !Prefs.keyboardOnCar(context)) return;
         darkTold = true;
         Prefs.addDarkTold(context);
-        say("Your phone's screen is off on purpose while AnyAuto runs. It comes back when you leave AnyAuto.", true);
+        say("Your phone's screen is off on purpose while AnyAutoDex runs. It comes back when you leave AnyAutoDex.", true);
     }
 
     private String label(ComponentName c) {
@@ -1381,7 +1381,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             case OLD_SHIZUKU:
                 return new Problem("Shizuku is too old", "Update Shizuku on the phone.");
             case NO_PERMISSION:
-                return new Problem("AnyAuto isn't allowed in " + Shell.managerLabel(), "Open AnyAuto on the phone and tap Allow.");
+                return new Problem("AnyAutoDex isn't allowed in " + Shell.managerLabel(), "Open AnyAutoDex on the phone and tap Allow.");
             default:
                 return null;
         }
@@ -1399,7 +1399,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     text = "Start Shizuku on the phone.";
                     break;
                 case DexSession.ERR_SHIZUKU_NOT_ALLOWED:
-                    text = "Open AnyAuto on the phone and allow it in Shizuku.";
+                    text = "Open AnyAutoDex on the phone and allow it in Shizuku.";
                     break;
                 default:
                     text = "Retry from the phone's settings.";

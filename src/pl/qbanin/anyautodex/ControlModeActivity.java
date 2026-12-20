@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The phone's control surface for the car screen (spec PRIV-9): while AnyAuto is on the car,
+ * The phone's control surface for the car screen (spec PRIV-9): while AnyAutoDex is on the car,
  * the phone shows nothing of the app itself — the top 55% is a touchpad (a finger's distance
  * moves the pointer on the car screen, a tap clicks where it is) and the bottom 45% is a
  * keyboard that types into the focused field. The phone's screen stays on and rotation is

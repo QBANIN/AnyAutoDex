@@ -17,7 +17,7 @@ import java.util.Set;
  * On Android 16+ the overrides are taken off again (left from Android 15 before an upgrade).
  */
 final class Stretch {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
 
     private Stretch() {
     }
@@ -40,7 +40,7 @@ final class Stretch {
 
     /**
      * Puts the override on the chosen apps (each time: it is cheap, and it comes back if
-     * something cleared it) and takes it off the apps AnyAuto put it on that no longer need it.
+     * something cleared it) and takes it off the apps AnyAutoDex put it on that no longer need it.
      */
     static synchronized void sync(Context c) {
         if (!available()) return;

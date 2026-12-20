@@ -60,7 +60,7 @@ import java.util.List;
  * Bound by {@link Shell} with {@code Shizuku.bindUserService}; it dies with the app's process.
  */
 public final class DisplayService extends IDisplayService.Stub {
-    private static final String TAG = "AnyAuto.shell";
+    private static final String TAG = "AnyAutoDex.shell";
     private static final String SHELL = "com.android.shell";
 
     // DisplayManager.VIRTUAL_DISPLAY_FLAG_* (all but the first three are hidden)
@@ -95,7 +95,7 @@ public final class DisplayService extends IDisplayService.Stub {
     private int uiInput = -1;
     // the setting "Keep the phone's screen on"
     private boolean keepPhoneOn;
-    // the car shows AnyAuto (keepRunning)
+    // the car shows AnyAutoDex (keepRunning)
     private boolean carOn;
     // the display has a display group of its own, so it keeps running while the phone sleeps
     // (Android 14 emulator: group 1); on Android 17 builds it shares the phone's group 0
@@ -306,14 +306,14 @@ public final class DisplayService extends IDisplayService.Stub {
         stretched = false;
         Method ignore = ignoreSizeLimits();
         if (stretch && ignore != null && (f & TRUSTED) != 0) {
-            VirtualDisplayConfig.Builder b = new VirtualDisplayConfig.Builder("AnyAuto", w, h, d)
+            VirtualDisplayConfig.Builder b = new VirtualDisplayConfig.Builder("AnyAutoDex", w, h, d)
                     .setFlags(f).setSurface(s);
             ignore.invoke(b, true);
             VirtualDisplay vd = dm.createVirtualDisplay(b.build());
             stretched = vd != null;
             return vd;
         }
-        return dm.createVirtualDisplay("AnyAuto", w, h, d, s, f);
+        return dm.createVirtualDisplay("AnyAutoDex", w, h, d, s, f);
     }
 
     @Override
@@ -398,7 +398,7 @@ public final class DisplayService extends IDisplayService.Stub {
                             m.invoke(wm, id, 0);
                             done.append(" rotation-0");
                         } else if (p.length == 3 && p[0] == int.class && p[1] == int.class && p[2] == String.class) {
-                            m.invoke(wm, id, 0, "AnyAuto");
+                            m.invoke(wm, id, 0, "AnyAutoDex");
                             done.append(" rotation-0");
                         }
                         break;
@@ -589,7 +589,7 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     /**
-     * What happens to the phone while the car shows AnyAuto:
+     * What happens to the phone while the car shows AnyAutoDex:
      * <ul>
      * <li>the display has its own display group (it runs while the phone sleeps): the phone is
      *     left alone, it sleeps, locks and can be used as usual; a wake lock for the car display
@@ -633,7 +633,7 @@ public final class DisplayService extends IDisplayService.Stub {
                 PowerManager pm = context.createPackageContext(SHELL, 0).getSystemService(PowerManager.class);
                 Method m = PowerManager.class.getMethod("newWakeLock", int.class, String.class, int.class);
                 carLock = (PowerManager.WakeLock) m.invoke(pm,
-                        PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "AnyAuto:car-display", displayId);
+                        PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "AnyAutoDex:car-display", displayId);
                 carLock.setReferenceCounted(false);
             }
             if (carLock == null) return;

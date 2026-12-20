@@ -23,7 +23,7 @@ public final class DexNotice {
     private static NotificationManager nm(Context c) {
         Context app = c.getApplicationContext();
         NotificationManager nm = app.getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "AnyAuto",
+        nm.createNotificationChannel(new NotificationChannel(CHANNEL, "AnyAutoDex",
                 NotificationManager.IMPORTANCE_LOW));
         return nm;
     }
@@ -37,7 +37,7 @@ public final class DexNotice {
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         nm(c).notify(SESSION_ID, new Notification.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_car)
-                .setContentTitle("AnyAuto: DeX running")
+                .setContentTitle("AnyAutoDex: DeX running")
                 .setContentText("The DeX desktop is on the car screen")
                 .setOngoing(true)
                 .addAction(new Notification.Action.Builder(null, "Stop", stop).build())

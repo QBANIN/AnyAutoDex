@@ -26,17 +26,17 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Updates, only while AnyAuto is open: when the Home screen opens (setting "Check for updates
+ * Updates, only while AnyAutoDex is open: when the Home screen opens (setting "Check for updates
  * automatically", at most once an hour) or from the menu, asks GitHub for the latest release. A
  * newer one is downloaded and checked (this package, a higher version code, signed with the same
  * key) and the Home screen offers it. Nothing runs in the background.
  *
  * <p>Update hands the APK to UnknownAuto. Android Auto only accepts an app that Android's own
- * installer installed with Google Play as the installer, so a self-install would drop AnyAuto
+ * installer installed with Google Play as the installer, so a self-install would drop AnyAutoDex
  * out of the car; UnknownAuto's installer keeps that mark. One tap on Install there.
  */
 final class Updater {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
     static final String RELEASES_API = "https://api.github.com/repos/GitMag/AnyAuto/releases/latest";
     static final String RELEASES_PAGE = "https://github.com/GitMag/AnyAuto/releases/latest";
     private static final long MIN_INTERVAL_MS = 60 * 60 * 1000L;
@@ -107,7 +107,7 @@ final class Updater {
 
         File dir = new File(c.getCacheDir(), DIR);
         dir.mkdirs();
-        File apk = new File(dir, "AnyAuto-" + version + ".apk");
+        File apk = new File(dir, "AnyAutoDex-" + version + ".apk");
         File part = new File(dir, apk.getName() + ".part");
         download(c, url, part);
         String why = verify(c, part);
@@ -126,7 +126,7 @@ final class Updater {
     static File ready(Context c) {
         String v = Prefs.updateVersion(c);
         if (v == null) return null;
-        File apk = new File(new File(c.getCacheDir(), DIR), "AnyAuto-" + v + ".apk");
+        File apk = new File(new File(c.getCacheDir(), DIR), "AnyAutoDex-" + v + ".apk");
         if (!apk.isFile() || compare(v, installedName(c)) <= 0) {
             clean(c, null);
             Prefs.setUpdateVersion(c, null);
@@ -172,7 +172,7 @@ final class Updater {
         if (info.signingInfo == null) return "the download is not signed";
         for (Signature s : info.signingInfo.getApkContentsSigners()) {
             if (!pm.hasSigningCertificate(c.getPackageName(), s.toByteArray(), PackageManager.CERT_INPUT_RAW_X509)) {
-                return "the update is signed with another key than this copy of AnyAuto";
+                return "the update is signed with another key than this copy of AnyAutoDex";
             }
         }
         return null;
@@ -201,7 +201,7 @@ final class Updater {
         try {
             h.setConnectTimeout(15000);
             h.setReadTimeout(30000);
-            h.setRequestProperty("User-Agent", "AnyAuto/" + installedName(c));
+            h.setRequestProperty("User-Agent", "AnyAutoDex/" + installedName(c));
             h.setRequestProperty("Accept", url.startsWith("https://api.github.com/")
                     ? "application/vnd.github+json" : "application/octet-stream");
             int code = h.getResponseCode();

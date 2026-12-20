@@ -36,7 +36,7 @@ public final class Apps {
     private Apps() {
     }
 
-    /** All launchable apps but AnyAuto itself, sorted by name. */
+    /** All launchable apps but AnyAutoDex itself, sorted by name. */
     static List<App> launchable(Context c) {
         PackageManager pm = c.getPackageManager();
         Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);

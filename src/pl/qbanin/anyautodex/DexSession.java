@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
  */
 public final class DexSession {
     public static final int OFF = 0, STARTING = 1, ACTIVE = 2, ERROR = 3;
-    private static final String TAG = "AnyAuto.dex";
+    private static final String TAG = "AnyAutoDex.dex";
 
     // ERROR reasons
     public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
@@ -121,7 +121,7 @@ public final class DexSession {
                     case ERR_NO_SHIZUKU:
                         return "Shizuku isn't running";
                     case ERR_SHIZUKU_NOT_ALLOWED:
-                        return "Allow AnyAuto in Shizuku";
+                        return "Allow AnyAutoDex in Shizuku";
                     case ERR_DEX_UNSUPPORTED:
                         return "This phone has no Samsung DeX";
                     case ERR_TIMEOUT:

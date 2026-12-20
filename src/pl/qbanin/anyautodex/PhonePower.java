@@ -14,7 +14,7 @@ import java.lang.reflect.Method;
 
 /**
  * Shell side ({@link DisplayService}'s process): keeps the phone awake with its own screen dark
- * while the car shows AnyAuto.
+ * while the car shows AnyAutoDex.
  *
  * <p>Why: a virtual display belongs to a display group, and the group sleeps with its power
  * group: its apps pause and nothing reaches the car. {@code FLAG_OWN_DISPLAY_GROUP} would give it
@@ -28,18 +28,18 @@ import java.lang.reflect.Method;
  * <p>The power button still wins: it puts the phone to sleep and the car screen pauses. The
  * next tap on the car screen wakes the phone, dark again (the car side calls {@link #keep} with
  * true on every touch-down; touches of the phone preview must not). When the car no longer shows
- * AnyAuto the phone goes back to how it was: back to sleep if we woke it, otherwise its screen
+ * AnyAutoDex the phone goes back to how it was: back to sleep if we woke it, otherwise its screen
  * comes back on. On the Pixel 9 (Android 17, October build) restoring the panel state was not
  * always enough, so a panel that is still off half a second later gets a sleep-and-wake (the
  * phone then shows its lock screen).
  */
 final class PhonePower {
-    private static final String TAG = "AnyAuto.shell";
+    private static final String TAG = "AnyAutoDex.shell";
     private static final long WATCH_MS = 1000;
     // how long the panel stays lit once the user lit it (picked the phone up): without this
     // grace every tap in the app starts the off-on-off cycle again and the tap is lost
     private static final long LIT_GRACE_MS = 120_000;
-    // the car switches between AnyAuto's grid, the app and other screens: release only when it
+    // the car switches between AnyAutoDex's grid, the app and other screens: release only when it
     // has stayed away this long, so the phone does not light up and sleep on every switch
     static final long GRACE_MS = 8000;
     // the flicker guard: some phones turn their screen straight back on when it is powered off
@@ -65,7 +65,7 @@ final class PhonePower {
     // counted as two of the flicker guard's darkenings; the dim one while the screen stays on
     private final PowerManager.WakeLock dimLock, brightLock;
     private PowerManager.WakeLock held;
-    private boolean wanted; // the car shows AnyAuto
+    private boolean wanted; // the car shows AnyAutoDex
     private volatile boolean armed; // we hold the phone awake (and dark) right now
     private volatile boolean dark;  // false: the keyboard is on the phone, so its screen stays on
     private boolean wokeIt; // the phone was asleep when we armed
@@ -86,11 +86,11 @@ final class PhonePower {
         pm = powerManager(shell);
         // a screen wake lock keeps the phone's display group awake; ACQUIRE_CAUSES_WAKEUP wakes it
         dimLock = pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                "AnyAuto:car");
+                "AnyAutoDex:car");
         dimLock.setReferenceCounted(false);
         @SuppressWarnings("deprecation")
         int bright = PowerManager.SCREEN_BRIGHT_WAKE_LOCK;
-        brightLock = pm.newWakeLock(bright | PowerManager.ACQUIRE_CAUSES_WAKEUP, "AnyAuto:car-dark");
+        brightLock = pm.newWakeLock(bright | PowerManager.ACQUIRE_CAUSES_WAKEUP, "AnyAutoDex:car-dark");
         brightLock.setReferenceCounted(false);
         dm.registerDisplayListener(new DisplayManager.DisplayListener() {
             @Override
@@ -113,7 +113,7 @@ final class PhonePower {
     }
 
     /**
-     * The car shows AnyAuto (true; also on every touch-down on the car screen, which wakes the
+     * The car shows AnyAutoDex (true; also on every touch-down on the car screen, which wakes the
      * phone again if the user had put it to sleep) or not any more (false).
      */
     void keep(boolean on) {
@@ -259,7 +259,7 @@ final class PhonePower {
         try {
             try {
                 pm.getClass().getMethod("wakeUp", long.class, int.class, String.class)
-                        .invoke(pm, SystemClock.uptimeMillis(), 0, "AnyAuto");
+                        .invoke(pm, SystemClock.uptimeMillis(), 0, "AnyAutoDex");
             } catch (NoSuchMethodException e) {
                 pm.getClass().getMethod("wakeUp", long.class).invoke(pm, SystemClock.uptimeMillis());
             }

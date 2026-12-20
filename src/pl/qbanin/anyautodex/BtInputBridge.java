@@ -14,7 +14,7 @@ import android.view.MotionEvent;
  * Sends the phone's Bluetooth (or other hardware) keyboard and mouse to the car's display.
  *
  * <p>The system dispatches a Bluetooth keyboard's keys and a mouse's moves to the phone window
- * that has the focus, so while AnyAuto's screen is up they land in the activity: events whose
+ * that has the focus, so while AnyAutoDex's screen is up they land in the activity: events whose
  * source is a keyboard or a mouse are forwarded to the display the input goes to right now (the
  * DeX display while its session is active, otherwise the virtual display) — the same targets the
  * touchpad and the on-screen keyboard use, so a Bluetooth device and a finger steer the same

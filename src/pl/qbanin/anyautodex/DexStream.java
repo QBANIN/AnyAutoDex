@@ -36,7 +36,7 @@ import java.util.List;
  * codec (AVC, or HEVC if the phone sent it) is chosen from them.
  */
 public final class DexStream {
-    private static final String TAG = "AnyAuto";
+    private static final String TAG = "AnyAutoDex";
     // NALs wait here between the packet and the codec's input buffer; limited by bytes, not by
     // count (one IDR can be hundreds of KB, and the queue must not grow unbounded while the
     // codec output is full)
