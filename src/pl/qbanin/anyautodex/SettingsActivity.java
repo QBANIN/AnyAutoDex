@@ -515,30 +515,38 @@ public final class SettingsActivity extends Activity {
 
     private void chooseResolution() {
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
-        String[] items = {"Auto (car screen)", "1280 × 800", "1600 × 900", "Custom"};
-        int current = Prefs.dexResolutionAuto(this) ? 0
-                : w == 1280 && h == 800 ? 1 : w == 1600 && h == 900 ? 2 : 3;
+        // fixed presets, no manual entry needed: w < 0 = Auto (car screen), w == 0 = Custom
+        int[][] presets = {
+                {-1, -1}, {1280, 720}, {1280, 800}, {1600, 900},
+                {1920, 1080}, {1920, 1200}, {2560, 1440}, {0, 0}};
+        String[] items = new String[presets.length];
+        for (int i = 0; i < presets.length; i++) {
+            items[i] = presets[i][0] < 0 ? "Auto (car screen)"
+                    : presets[i][0] == 0 ? "Custom" : presets[i][0] + " × " + presets[i][1];
+        }
+        int current = Prefs.dexResolutionAuto(this) ? 0 : presets.length - 1;
+        if (!Prefs.dexResolutionAuto(this) && !Prefs.dexCustom(this)) {
+            for (int i = 0; i < presets.length; i++) {
+                if (presets[i][0] == w && presets[i][1] == h) { current = i; break; }
+            }
+        }
         new AlertDialog.Builder(this)
                 .setTitle("Resolution")
                 .setSingleChoiceItems(items, current, (d, which) -> {
-                    if (which == 0) {
+                    if (presets[which][0] < 0) {
                         // Auto: at DeX start the display is sized to the car screen
                         Prefs.setDexResolutionAuto(this, true);
                         Prefs.setDexCustom(this, false);
                         refresh();
-                    } else if (which == 1) {
-                        Prefs.setDexResolutionAuto(this, false);
-                        Prefs.setDexCustom(this, false);
-                        applyDexSize(1280, 800);
-                    } else if (which == 2) {
-                        Prefs.setDexResolutionAuto(this, false);
-                        Prefs.setDexCustom(this, false);
-                        applyDexSize(1600, 900);
-                    } else {
+                    } else if (presets[which][0] == 0) {
                         // Custom: keep the current values, show the two rows below
                         Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, true);
                         refresh();
+                    } else {
+                        Prefs.setDexResolutionAuto(this, false);
+                        Prefs.setDexCustom(this, false);
+                        applyDexSize(presets[which][0], presets[which][1]);
                     }
                 })
                 .setNegativeButton("Close", null)
