@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds anyauto.apk with the plain SDK tools (no Gradle), like the other apps here.
+# Builds anyautodex.apk with the plain SDK tools (no Gradle), like the other apps here.
 #   ./build.sh           build the APK
 #   ./build.sh install   build, then adb install -r onto the attached phone and open it
 #                        (ANDROID_SERIAL picks the device when several are attached)
@@ -7,7 +7,7 @@
 #   ./build.sh clean     remove build/ (libs/ stays)
 #
 # A plain adb install is enough for the phone side (the preview) and for the DHU. A real car only
-# shows AnyAuto when it is installed as if from Google Play: install anyauto.apk with UnknownAuto.
+# shows AnyAuto when it is installed as if from Google Play: install anyautodex.apk with UnknownAuto.
 #
 # Stages: deps (tools/fetch-deps.py) -> manifest merge (Google's manifest merger) ->
 # aapt2 compile (app + each AAR) -> aapt2 link (R classes) -> aidl -> javac -> d8 ->
@@ -25,7 +25,7 @@ APP_ID=pl.qbanin.anyautodex
 TARGET_SDK=35
 VERSION_CODE=26
 VERSION_NAME=0.26
-APK=anyauto.apk
+APK=anyautodex.apk
 
 if [ "$1" = "clean" ]; then rm -rf build $APK; echo "removed build/"; exit 0; fi
 
