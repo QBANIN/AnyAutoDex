@@ -215,6 +215,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private void refreshSessionInto(LinearLayout target, TypeDraft draft) {
+        target.removeAllViews();
         target.addView(header("DeX session", false));
         int state = DexSession.get().state();
         int reason = DexSession.get().errorReason();
