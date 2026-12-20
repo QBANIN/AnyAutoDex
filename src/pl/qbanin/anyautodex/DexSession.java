@@ -244,10 +244,11 @@ public final class DexSession {
             Log.w(TAG, "car surface " + w + "x" + h + " out of range or not landscape: keeping the running DeX size");
             return;
         }
-        carFitCtx = c.getApplicationContext();
+        Context fitCtx = c.getApplicationContext();
+        carFitCtx = fitCtx;
         carSurfaceChanged = true;
         exec.execute(() -> {
-            if (state == ACTIVE) checkCarFit(c);
+            if (state == ACTIVE) checkCarFit(fitCtx);
         });
     }
 

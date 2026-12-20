@@ -1113,6 +1113,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 return;
             }
             if (car && Prefs.displayModeIsDex(context)) {
+                // A restart (Auto refit or Settings) made a new video socket: drop the old
+                // decoder now, so the next ACTIVE builds a DexStream on the new port instead
+                // of syncDex()'s early return keeping the stale frame. null: no stopDeX() —
+                // the new start owns the service.
+                if (dexActive) stopDex(null);
                 // DeX mode but the session isn't active yet (or failed): say why, instead of
                 // showing the launcher with no explanation
                 DexSession ds = DexSession.get();
