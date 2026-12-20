@@ -548,9 +548,21 @@ public final class DexStream {
             // rejects an all-unspecified one: native_configure throws IllegalArgumentException
             // with "expected specified color aspects (0:0:0:0)" logged just before. The DeX
             // stream is SDR: BT.709 standard, limited (MPEG) range.
-            fmt.setInteger(MediaFormat.KEY_COLOR_RANGE, 1);      // 1 = limited (MPEG)
-            fmt.setInteger(MediaFormat.KEY_COLOR_STANDARD, 1);   // 1 = BT.709
-            fmt.setInteger(MediaFormat.KEY_COLOR_TRANSFER, 1);   // 1 = BT.709 (matches the standard)
+            // Trust the SPS VUI when it describes the stream; fall back to limited-range
+            // BT.709 SDR (the DeX stream is SDR). Symbolic constants only: the numeric
+            // values are not the ones used elsewhere (1 is COLOR_RANGE_FULL and
+            // COLOR_TRANSFER_LINEAR in android.media.MediaFormat), and the old hardcoded
+            // 1/1/1 told the decoder full-range linear — lifted blacks, lowered whites,
+            // washed-out low-contrast picture.
+            int[] aspects = hevc ? null : spsColorAspects(sps);
+            int range = aspects != null && aspects[0] >= 0 ? aspects[0] : MediaFormat.COLOR_RANGE_LIMITED;
+            int standard = aspects != null && aspects[1] >= 0 ? aspects[1] : MediaFormat.COLOR_STANDARD_BT709;
+            int transfer = aspects != null && aspects[2] >= 0 ? aspects[2] : MediaFormat.COLOR_TRANSFER_SDR_VIDEO;
+            Log.i(TAG, "dex stream: color aspects range=" + range + " standard=" + standard
+                    + " transfer=" + transfer + (aspects != null ? " (from SPS VUI)" : " (default limited/BT.709/SDR)"));
+            fmt.setInteger(MediaFormat.KEY_COLOR_RANGE, range);
+            fmt.setInteger(MediaFormat.KEY_COLOR_STANDARD, standard);
+            fmt.setInteger(MediaFormat.KEY_COLOR_TRANSFER, transfer);
 
             MediaCodec c = tryDecodeLadder(mime, fmt);
             if (c == null) throw new IOException("no decoder accepted the format");
@@ -633,9 +645,29 @@ public final class DexStream {
      * 1920x1088 with the bottom 8 pixels cropped away; giving the decoder only the cropped
      * size and no KEY_CROP leaves those padding rows in the picture at the edges.
      */
-    static int[] spsGeometry(byte[] spsNal) {
+    /** A parsed SPS: its displayable size, the coded frame size plus crop rect, and the
+     *  bit reader positioned at the VUI flag. */
+    private static final class SpsParse {
+        final int width, height; // displayable (cropped) size
+        final int codedWidth, codedHeight, cropLeft, cropTop, cropRight, cropBottom;
+        final Bits bits;
+        SpsParse(int width, int height, int codedWidth, int codedHeight,
+                 int cropLeft, int cropTop, int cropRight, int cropBottom, Bits bits) {
+            this.width = width;
+            this.height = height;
+            this.codedWidth = codedWidth;
+            this.codedHeight = codedHeight;
+            this.cropLeft = cropLeft;
+            this.cropTop = cropTop;
+            this.cropRight = cropRight;
+            this.cropBottom = cropBottom;
+            this.bits = bits;
+        }
+    }
+
+    private static SpsParse parseSps(byte[] spsNal) {
         if (spsNal == null || spsNal.length < 5) return null;
-        Bits b = new Bits(spsNal);
+        Bits b = new Bits(stripEmulationPrevention(spsNal));
         try {
             b.u(8); // the NAL header byte
             int profileIdc = b.u(8);
@@ -694,11 +726,87 @@ public final class DexStream {
                 cropTop = top * stepY;
                 cropBottom = codedHeight - bottom * stepY;
             }
-            return (cropRight > cropLeft && cropBottom > cropTop)
-                    ? new int[]{codedWidth, codedHeight, cropLeft, cropTop, cropRight, cropBottom}
+            int displayableWidth = cropRight - cropLeft;
+            int displayableHeight = cropBottom - cropTop;
+            return (displayableWidth > 0 && displayableHeight > 0)
+                    ? new SpsParse(displayableWidth, displayableHeight, codedWidth, codedHeight,
+                            cropLeft, cropTop, cropRight, cropBottom, b)
                     : null;
         } catch (RuntimeException e) {
             return null; // over-read or malformed SPS: let the caller fall back to its hint
+        }
+    }
+
+    /** Removes the emulation-prevention 0x03 bytes inserted after two 0x00 bytes. */
+    private static byte[] stripEmulationPrevention(byte[] nal) {
+        byte[] out = new byte[nal.length];
+        int n = 0, zeros = 0;
+        for (int i = 0; i < nal.length; i++) {
+            byte v = nal[i];
+            if (zeros >= 2 && v == 0x03 && i + 1 < nal.length && nal[i + 1] <= 0x03) {
+                zeros = 0;
+                continue; // drop the prevention byte, keep the following one next round
+            }
+            out[n++] = v;
+            zeros = v == 0 ? zeros + 1 : 0;
+        }
+        return n == nal.length ? nal : java.util.Arrays.copyOf(out, n);
+    }
+
+    static int[] spsSize(byte[] spsNal) {
+        SpsParse p = parseSps(spsNal);
+        return p == null ? null : new int[]{p.width, p.height};
+    }
+
+    /** The coded frame geometry of an H.264 SPS: {@code {codedWidth, codedHeight,
+     *  cropLeft, cropTop, cropRight, cropBottom}} in pixels, where the crop rect
+     *  (exclusive right/bottom) is the displayable area inside the coded frame, or
+     *  null when the SPS cannot be parsed. */
+    static int[] spsGeometry(byte[] spsNal) {
+        SpsParse p = parseSps(spsNal);
+        return p == null ? null : new int[]{p.codedWidth, p.codedHeight,
+                p.cropLeft, p.cropTop, p.cropRight, p.cropBottom};
+    }
+
+    /**
+     * The color aspects the SPS VUI describes, as
+     * {@code {KEY_COLOR_RANGE, KEY_COLOR_STANDARD, KEY_COLOR_TRANSFER}} values, or null
+     * when the SPS has no VUI / no video signal type. A component is -1 when the VUI
+     * does not pin it down, so the caller can fall back per component.
+     * <p>
+     * Only the video_signal_type block is read; the rest of the VUI is not needed.
+     * Primaries/matrix 1 is BT.709, 9 / 6 / 7 is BT.601 (525 vs 625 from the matrix
+     * value); transfer 1 is BT.709 and 8 is SMPTE 170M (the 601 transfer).
+     */
+    static int[] spsColorAspects(byte[] spsNal) {
+        SpsParse p = parseSps(spsNal);
+        if (p == null) return null;
+        try {
+            if (p.bits.u(1) == 0) return null; // vui_parameters_present_flag
+            if (p.bits.u(1) == 0) return null; // video_signal_type_present_flag
+            p.bits.u(8); // video_format
+            boolean fullRange = p.bits.u(1) != 0; // video_full_range_flag
+            int range = fullRange ? MediaFormat.COLOR_RANGE_FULL : MediaFormat.COLOR_RANGE_LIMITED;
+            int standard = -1, transfer = -1;
+            if (p.bits.u(1) != 0) { // colour_description_present_flag
+                int primaries = p.bits.ue();
+                int tc = p.bits.ue();
+                int matrix = p.bits.ue();
+                if (primaries == 1 || matrix == 1) {
+                    standard = MediaFormat.COLOR_STANDARD_BT709;
+                    transfer = MediaFormat.COLOR_TRANSFER_SDR_VIDEO;
+                } else if (primaries == 9 || matrix == 9 || matrix == 6 || matrix == 7) {
+                    standard = matrix == 9 ? MediaFormat.COLOR_STANDARD_BT601_PAL
+                            : MediaFormat.COLOR_STANDARD_BT601_NTSC;
+                    transfer = MediaFormat.COLOR_TRANSFER_SDR_VIDEO;
+                }
+                if (tc == 1 || tc == 8) { // BT.709 / SMPTE 170M: both are SDR video transfer
+                    transfer = MediaFormat.COLOR_TRANSFER_SDR_VIDEO;
+                }
+            }
+            return new int[]{range, standard, transfer};
+        } catch (RuntimeException e) {
+            return null; // malformed VUI: the caller's defaults apply
         }
     }
 
