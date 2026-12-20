@@ -592,20 +592,92 @@ public final class Dex {
     }
 
     // The DeX display comes up at its own size; put the requested one on it, if any.
+    // The DeX display comes up at its own size; put the requested one on it, if any.
+    // setDisplaySize is a hidden Samsung method and its signature changed on One UI 7
+    // (Android 15): the old (int, Point) lookup on DisplayManagerGlobal throws
+    // NoSuchMethodException there, leaving the display at the 1920x1080 default. So probe
+    // both DisplayManagerGlobal and the IDisplayManager proxy for any setDisplaySize*
+    // method (public or declared) and adapt the arguments to its parameter types instead
+    // of betting on one signature; first one that runs wins, best effort as before.
     private void applySize(int id, int w, int h, int d) {
         if (w > 0 && h > 0) {
-            try {
-                dmg.getClass().getMethod("setDisplaySize", int.class, Point.class).invoke(dmg, id, new Point(w, h));
-            } catch (Throwable t) {
-                Log.w(TAG, "dex: setDisplaySize: " + t.getMessage());
-            }
+            tryDisplayMethod(new Object[]{dmg, idm}, id, new int[]{w, h, d, 0}, "setDisplaySize");
+            logDisplaySize(id, w, h);
         }
         if (d > 0) {
-            try {
-                dmg.getClass().getMethod("setDisplayDensity", int.class, int.class).invoke(dmg, id, d);
-            } catch (Throwable t) {
-                Log.w(TAG, "dex: setDisplayDensity: " + t.getMessage());
+            tryDisplayMethod(new Object[]{dmg, idm}, id, new int[]{d, 0, 0, 0}, "setDisplayDensity");
+        }
+    }
+
+    // Tries every method named name* whose first parameter is the display id and whose
+    // other parameters are ints (filled in order from intValues) or a Point (filled with
+    // w/h taken from intValues[0]/intValues[1]); returns true on the first successful call.
+    private static boolean tryDisplayMethod(Object[] targets, int id, int[] intValues, String name) {
+        Throwable last = null;
+        for (Object target : targets) {
+            if (target == null) continue;
+            for (java.lang.reflect.Method m : allMethods(target.getClass())) {
+                if (!m.getName().startsWith(name)) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                if (pt.length == 0 || pt[0] != int.class) continue;
+                Object[] args = new Object[pt.length];
+                args[0] = id;
+                // With a Point parameter the size already travels in the Point, so any
+                // ints left are density/flags, not width/height.
+                boolean hasPoint = java.util.Arrays.asList(pt).contains(Point.class);
+                int intSlot = hasPoint ? 2 : 0;
+                boolean usable = true;
+                for (int i = 1; i < pt.length; i++) {
+                    if (pt[i] == int.class) {
+                        args[i] = intSlot < intValues.length ? intValues[intSlot] : 0;
+                        intSlot++;
+                    } else if (pt[i] == Point.class) {
+                        if (intValues.length < 2) { usable = false; break; }
+                        args[i] = new Point(intValues[0], intValues[1]);
+                    } else {
+                        usable = false;
+                        break;
+                    }
+                }
+                if (!usable) continue;
+                try {
+                    m.setAccessible(true);
+                    m.invoke(target, args);
+                    return true;
+                } catch (java.lang.reflect.InvocationTargetException e) {
+                    last = e.getCause();
+                } catch (Throwable t) {
+                    last = t;
+                }
             }
+        }
+        Log.w(TAG, "dex: " + name + ": " + (last != null ? last.getMessage() : "no matching method"));
+        return false;
+    }
+
+    private static java.lang.reflect.Method[] allMethods(Class<?> cls) {
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        java.util.List<java.lang.reflect.Method> out = new java.util.ArrayList<>();
+        for (java.lang.reflect.Method m : java.util.stream.Stream.concat(
+                java.util.Arrays.stream(cls.getMethods()), java.util.Arrays.stream(cls.getDeclaredMethods())).toList()) {
+            if (seen.add(m.getName() + java.util.Arrays.toString(m.getParameterTypes()))) out.add(m);
+        }
+        return out.toArray(new java.lang.reflect.Method[0]);
+    }
+
+    // Read back what the display actually got, so a wrong guess shows in logcat instead
+    // of only the missing method: requested vs logical size of the display.
+    private void logDisplaySize(int id, int w, int h) {
+        try {
+            Object info = dmg.getClass().getMethod("getDisplayInfo", int.class).invoke(dmg, id);
+            if (info == null) return;
+            int lw = displayField(info.getClass(), info, "logicalWidth", "mLogicalWidth", "width");
+            int lh = displayField(info.getClass(), info, "logicalHeight", "mLogicalHeight", "height");
+            if (lw > 0 && lh > 0) {
+                Log.i(TAG, "dex: display " + id + " logical size " + lw + "x" + lh
+                        + " (requested " + w + "x" + h + ")");
+            }
+        } catch (Throwable ignored) {
         }
     }
 }
