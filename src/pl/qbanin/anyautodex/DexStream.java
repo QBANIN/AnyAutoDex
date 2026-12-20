@@ -394,24 +394,40 @@ public final class DexStream {
     /**
      * The payload as N x 188-byte TS packets. Only the video PID's body is fed to the
      * Annex-B scanner; other PIDs (e.g., 0x1100 "C0" units) are metadata and are discarded.
-     * The body is always bytes [4..188) — do not apply adaptation-field semantics (the
-     * stream is not standard TS; AFC=1 packets carry data in [4..188) anyway).
+     * <p>
+     * The payload offset depends on the adaptation-field control (AFC, byte 3 bits 7-6):
+     * AFC=1 carries data in [4..188); AFC=3 has an adaptation field of
+     * {@code 1 + adaptation_field_length} bytes first (length byte at [4], then the field,
+     * mostly 0xFF stuffing) and the payload follows it; AFC=2/0 carry no payload. Feeding
+     * the adaptation field as data injected ~40-95 stuffing bytes into the middle of a
+     * slice NAL: ffmpeg counts 918 decode errors on the raw body vs 1 with the field
+     * skipped, and the decoder concealed most of the damage — the rest showed up as
+     * transient pink macroblock rectangles, worst in the last slice rows (the taskbar).
      */
     private void parseTsChunks(byte[] d, int at, int n) {
         for (int c = 0; c + TS_CHUNK <= n; c += TS_CHUNK) {
             if ((d[at + c] & 0xFF) != 0x47) continue; // not a valid TS packet
             int pid = ((d[at + c + 1] & 0x1F) << 8) | (d[at + c + 2] & 0xFF);
             if (pid != VIDEO_PID) continue; // discard non-video PIDs (e.g., C0 metadata units)
-            // TEMP debug (v0.25, Manager item 2): count the trailing 0x93 bytes of the body
-            // [4..188). The chunk tail is padded with 0x93 when the Annex-B stream does not fill
-            // it; counting them reveals how much a "trim trailing 0x93" would cut (and whether a
-            // real data byte that happens to be 0x93 would be cut off, corrupting the frame tail).
+            int afc = ((d[at + c + 3] & 0xFF) >> 4) & 0x03;
+            int payloadOff = 4;
+            if (afc == 3) {
+                payloadOff = 5 + (d[at + c + 4] & 0xFF); // length byte + adaptation field
+                if (payloadOff > TS_CHUNK) continue; // malformed: no payload left
+            } else if (afc != 1) {
+                continue; // AFC=2: adaptation only; AFC=0: reserved, no payload
+            }
+            // TEMP debug (v0.25, Manager item 2): count the trailing 0x93 bytes of the
+            // payload. The chunk tail is padded with 0x93 when the Annex-B stream does
+            // not fill it; counting them reveals how much a "trim trailing 0x93" would
+            // cut (and whether a real data byte that happens to be 0x93 would be cut
+            // off, corrupting the frame tail).
             int bodyEnd = at + c + TS_CHUNK;
             int e = bodyEnd;
-            while (e > at + c + 4 && (d[e - 1] & 0xFF) == 0x93) e--;
+            while (e > at + c + payloadOff && (d[e - 1] & 0xFF) == 0x93) e--;
             tail0x93Count += (bodyEnd - e);
             videoChunkCount++;
-            feedAnnexB(d, at + c + 4, TS_CHUNK - 4); // body = [4..188), no trimming
+            feedAnnexB(d, at + c + payloadOff, TS_CHUNK - payloadOff);
         }
     }
 
