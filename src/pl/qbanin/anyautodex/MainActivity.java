@@ -425,7 +425,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout e = new LinearLayout(this);
         e.setOrientation(LinearLayout.VERTICAL);
         e.setGravity(Gravity.CENTER_HORIZONTAL);
-        e.setPadding(dp(32), dp(72), dp(32), dp(24));
+        // Keep the text clear of the floating bottom bar: 16 dp above the section header
+        // (the old 72 dp pushed the text under the bar on a fresh install), and reserve
+        // the bar's height (48 dp + its 12 dp margins) below, like the list padding
+        // does for the last row, so the state can also be scrolled clear of it.
+        e.setPadding(dp(32), dp(16), dp(32), dp(24 + 12 + 48 + 12));
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
         e.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));
