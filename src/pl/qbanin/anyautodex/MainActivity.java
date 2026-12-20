@@ -73,7 +73,13 @@ public final class MainActivity extends Activity implements Shell.Listener {
         header.addView(sec);
 
         empty = emptyState();
-        header.addView(empty);
+        // Reserve room for the overlay bottom bar (48 dp + gaps) below this
+        // state: internal padding does not lift it when the notice cards
+        // above make the header taller than the screen.
+        LinearLayout.LayoutParams emptyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        emptyLp.bottomMargin = dp(72);
+        header.addView(empty, emptyLp);
 
         ListView list = new ListView(this);
         list.addHeaderView(header, null, false);
@@ -425,9 +431,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout e = new LinearLayout(this);
         e.setOrientation(LinearLayout.VERTICAL);
         e.setGravity(Gravity.CENTER_HORIZONTAL);
-        // Bottom padding clears the overlay bottom bar (48 dp + gaps) when the
-        // notice cards above push this state to the end of the header.
-        e.setPadding(dp(32), dp(72), dp(32), dp(72));
+        e.setPadding(dp(32), dp(72), dp(32), dp(24));
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
         e.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));

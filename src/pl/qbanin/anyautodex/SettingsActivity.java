@@ -21,6 +21,8 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -654,17 +656,42 @@ public final class SettingsActivity extends Activity {
                 break;
             }
         }
-        new AlertDialog.Builder(this)
+        // Custom view, not setMessage + setSingleChoiceItems: on One UI the
+        // presence of a message makes the choice list vanish, whatever the
+        // builder call order. "Current: ..." as a plain TextView plus a
+        // RadioGroup does not depend on that quirk.
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setPadding(dp(24), dp(8), dp(24), dp(8));
+        view.addView(Ui.text(this,
+                        "Current: " + current + ". Picking an option applies it at once.",
+                        14, false, Ui.text2(this)),
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        RadioGroup group = new RadioGroup(this);
+        group.setOrientation(RadioGroup.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            RadioButton button = new RadioButton(this);
+            button.setText(items[i]);
+            button.setId(View.generateViewId());
+            group.addView(button, new RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (i == currentIndex) group.check(button.getId());
+        }
+        view.addView(group, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setSingleChoiceItems(items, currentIndex, (d, which) -> {
-                    d.dismiss();
-                    onPick.accept(which);
-                })
+                .setView(view)
                 .setNegativeButton("Close", null)
-                // Message last: on One UI, setMessage before setSingleChoiceItems
-                // makes the list vanish, leaving only "Current: ..." and Close.
-                .setMessage("Current: " + current + ". Picking an option applies it at once.")
                 .show();
+        for (int i = 0; i < group.getChildCount(); i++) {
+            final int index = i;
+            group.getChildAt(i).setOnClickListener(v -> {
+                dialog.dismiss();
+                onPick.accept(index);
+            });
+        }
     }
     // ------------------------------------------------------------------ actions
 
