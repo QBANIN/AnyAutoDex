@@ -654,9 +654,11 @@ public final class SettingsActivity extends Activity {
                 break;
             }
         }
+        // No setMessage here: with a message, AlertController only attaches the
+        // list when there is no message, so the dialog showed just the text and
+        // "Close" with no options to pick. The current value is the checked item.
         new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setMessage("Current: " + current + ". Picking an option applies it at once.")
                 .setSingleChoiceItems(items, currentIndex, (d, which) -> {
                     d.dismiss();
                     onPick.accept(which);
