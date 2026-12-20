@@ -122,29 +122,38 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     if (svc == null) return true;
                     int[] ds = svc.inputSize(); // the DeX display's size (or -1 if none)
                     if (ds[0] <= 0 || ds[1] <= 0) return true;
-                    int[] pointerIds = new int[e.getPointerCount()];
-                    for (int i = 0; i < e.getPointerCount(); i++) {
-                        pointerIds[i] = i;
-                    }
                     // The DeX video is stretched to fill the whole view (FILL mode: the content
                     // fills the full width and height of the view, even if the aspect ratio differs),
                     // so a tap is mapped linearly against the whole view.
                     int vw = v.getWidth(), vh = v.getHeight();
                     if (vw <= 0 || vh <= 0) return true;
+                    MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[e.getPointerCount()];
                     MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[e.getPointerCount()];
                     for (int i = 0; i < e.getPointerCount(); i++) {
+                        // build the event like Touch.java / `input tap` do: pointer
+                        // properties carry the tool type (the PointerCoords-only
+                        // form defaults it to UNKNOWN and the DeX launcher drops it)
+                        MotionEvent.PointerProperties p = new MotionEvent.PointerProperties();
+                        p.id = i;
+                        p.toolType = MotionEvent.TOOL_TYPE_FINGER;
+                        props[i] = p;
                         MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
                         c.x = e.getX(i) / vw * ds[0];
                         c.y = e.getY(i) / vh * ds[1];
+                        c.pressure = 1;
+                        c.size = 1;
                         coords[i] = c;
                         if (e.getAction() == MotionEvent.ACTION_DOWN) {
                             Log.i("AnyAuto", "dex touch: view=" + vw + "x" + vh + " video=" + ds[0] + "x" + ds[1]
-                                    + " tap=(" + e.getX(i) + "," + e.getY(i) + ") -> mapped=(" + c.x + "," + c.y + ")");
+                                    + " tap=(" + e.getX(i) + "," + e.getY(i) + ") -> mapped=(" + c.x + "," + c.y + ")"
+                                    + " xPrec=" + e.getXPrecision() + " yPrec=" + e.getYPrecision()
+                                    + " btn=" + e.getButtonState() + " flags=" + e.getFlags()
+                                    + " tool=" + e.getToolType(i));
                         }
                     }
                     MotionEvent m = MotionEvent.obtain(e.getDownTime(), e.getEventTime(), e.getAction(),
-                            e.getPointerCount(), pointerIds, coords,
-                            e.getMetaState(), e.getXPrecision(), e.getYPrecision(),
+                            e.getPointerCount(), props, coords,
+                            e.getMetaState(), 0, e.getXPrecision(), e.getYPrecision(),
                             0, e.getEdgeFlags(), InputDevice.SOURCE_TOUCHSCREEN, 0);
                     svc.touch(m);
                     m.recycle();
