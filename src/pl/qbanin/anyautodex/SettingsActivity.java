@@ -655,13 +655,16 @@ public final class SettingsActivity extends Activity {
             }
         }
         new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setMessage("Current: " + current + ". Picking an option applies it at once.")
                 .setSingleChoiceItems(items, currentIndex, (d, which) -> {
                     d.dismiss();
                     onPick.accept(which);
                 })
                 .setNegativeButton("Close", null)
+                // Message last: on One UI, setMessage before setSingleChoiceItems
+                // makes the list vanish, leaving only "Current: ..." and Close.
+                .setMessage("Current: " + current + ". Picking an option applies it at once.")
                 .show();
     }
     // ------------------------------------------------------------------ actions

@@ -425,7 +425,9 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout e = new LinearLayout(this);
         e.setOrientation(LinearLayout.VERTICAL);
         e.setGravity(Gravity.CENTER_HORIZONTAL);
-        e.setPadding(dp(32), dp(72), dp(32), dp(24));
+        // Bottom padding clears the overlay bottom bar (48 dp + gaps) when the
+        // notice cards above push this state to the end of the header.
+        e.setPadding(dp(32), dp(72), dp(32), dp(72));
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
         e.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));
