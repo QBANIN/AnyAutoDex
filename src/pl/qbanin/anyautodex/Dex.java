@@ -70,6 +70,7 @@ public final class Dex {
     private int displayId = -1;
     private int uiDisplayId = -1;
     private int rtpVideoPort, rtpAudioPort;
+    private int requestedWidth, requestedHeight;
     private Socket rtspSocket;
     private DexAudio audioPipe;
     private HandlerThread watchThread;
@@ -120,6 +121,8 @@ public final class Dex {
             releaseResources(); // leftovers from an earlier attempt, if any
             waitPortFree(RTSP_PORT, 5000);
             rtpVideoPort = videoPort; // the app's decoder owns the socket
+            requestedWidth = width;
+            requestedHeight = height;
             rtpAudioPort = allocatePort();
             audioPipe = new DexAudio(rtpAudioPort); // decodes and plays the audio RTP
             startWatching();
@@ -324,12 +327,16 @@ public final class Dex {
                 .newInstance("height", String.valueOf(height));
         Object fpsParam = paramClass.getConstructor(String.class, String.class)
                 .newInstance("fps", "30");
+        Object resolutionParam = paramClass.getConstructor(String.class, String.class)
+                .newInstance("resolution", width + "x" + height);
         builderClass.getMethod("addParameter", String.class, paramClass)
                 .invoke(builder, "initparams", widthParam);
         builderClass.getMethod("addParameter", String.class, paramClass)
                 .invoke(builder, "initparams", heightParam);
         builderClass.getMethod("addParameter", String.class, paramClass)
                 .invoke(builder, "initparams", fpsParam);
+        builderClass.getMethod("addParameter", String.class, paramClass)
+                .invoke(builder, "initparams", resolutionParam);
         return builderClass.getMethod("build").invoke(builder);
     }
 
@@ -368,6 +375,42 @@ public final class Dex {
         return null;
     }
 
+
+    // Builds the sink's wfd_video_formats for the requested resolution. The phone's WFD source
+    // picks the stream resolution from the two 48-bit resolution masks (fields 4 and 5), not from
+    // the initparams, so a single-bit mask forces that resolution. Bits were measured against the
+    // One UI 7 source (Picked video resolution log). Unknown sizes fall back to the wide masks,
+    // which pick 1920x1080.
+    private static String wfdVideoFormats(int width, int height) {
+        long mask = -1;
+        switch (width + "x" + height) {
+            case "800x600": mask = 1L << 0; break;
+            case "1152x864": mask = 1L << 4; break;
+            case "1280x768": mask = 1L << 6; break;
+            case "1280x800": mask = 1L << 8; break;
+            case "800x480": mask = 1L << 16; break;
+            case "854x480": mask = 1L << 18; break;
+            case "864x480": mask = 1L << 20; break;
+            case "1280x720": mask = 1L << 21; break;
+            case "640x360": mask = 1L << 22; break;
+            case "1920x1080": mask = 1L << 23; break;
+            case "960x540": mask = 1L << 24; break;
+        }
+        String formats;
+        if (mask >= 0) {
+            String m = String.format("%012x", mask);
+            formats = "40 00 01 10 " + m + " " + m + " 00003fff 10 0000 001f 11 "
+                    + String.format("%04x %04x", width, height)
+                    + ", 02 10 " + m + " " + m + " 00003fff 10 0000 001f 11 "
+                    + String.format("%04x %04x", width, height);
+        } else {
+            formats = "40 00 01 10 0001bdeb 1fffffff 00003fff 10 0000 001f 11 "
+                    + String.format("%04x %04x", width, height)
+                    + ", 02 10 0001bdeb 1fffffff 00000fff 10 0000 001f 11 "
+                    + String.format("%04x %04x", width, height);
+        }
+        return formats;
+    }
     // WFD RTSP: the phone's RemoteDisplay sends the requests (OPTIONS, GET_PARAMETER,
     // SET_PARAMETER) and answers ours (SETUP, PLAY); we answer with our capabilities, which
     // include the HIDC input list, so the DeX display accepts touch and gestures.
@@ -446,7 +489,7 @@ public final class Dex {
                     if (body.contains("wfd_video_formats")) {
                         String m3Body = "wfd_client_rtp_ports: RTP/AVP/UDP;unicast " + rtpVideoPort + " 0 mode=play\r\n"
                                 + "wfd_audio_codecs: LPCM 00000003 00, AAC 0000000f 00\r\n"
-                                + "wfd_video_formats: 40 00 01 10 0001bdeb 1fffffff 00003fff 10 0000 001f 11 0500 0320, 02 10 0001bdeb 1fffffff 00000fff 10 0000 001f 11 0500 0320\r\n"
+                                + "wfd_video_formats: " + wfdVideoFormats(requestedWidth, requestedHeight) + "\r\n"
                                 + "wfd_content_protection: none\r\n"
                                 + "wfd_uibc_capability: input_category_list=HIDC;hidc_cap_list=Keyboard/USB, Mouse/USB, MultiTouch/USB, Gesture/USB, RemoteControl/USB;port=none\r\n";
                         byte[] bodyBytes = m3Body.getBytes(StandardCharsets.US_ASCII);
