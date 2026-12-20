@@ -2,6 +2,7 @@ package pl.qbanin.anyautodex;
 
 import android.app.Activity;
 import android.content.ComponentName;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
@@ -63,6 +64,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     // held in fields so onDestroy can detach them: both registries live as long as the process
     private final Runnable dexStateListener = this::updateDexPreview; // DexSession.set() posts to main already
     private final Runnable carShowingListener = this::onCarShowingChanged;
+    private FrameLayout area; // the black picture area, re-fitted when the car size changes
+    private SharedPreferences.OnSharedPreferenceChangeListener carSizeListener;
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -71,31 +74,20 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         mirror = new Mirror(this, this, false);
 
         // the picture: black area left of the rail, the surface centred in the car's shape
-        FrameLayout area = new FrameLayout(this);
+        area = new FrameLayout(this);
         area.setBackgroundColor(Color.BLACK);
         view = new SurfaceView(this);
         view.getHolder().addCallback(this);
         area.addView(view, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
-        int[] car = Prefs.carSize(this);
-        if (car != null) {
-            area.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
-                int aw = r - l, ah = bt - t;
-                if (aw <= 0 || ah <= 0) return;
-                float aspect = car[0] / (float) car[1];
-                int w = aw, h = Math.round(aw / aspect);
-                if (h > ah) {
-                    h = ah;
-                    w = Math.round(ah * aspect);
-                }
-                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
-                if (lp.width != w || lp.height != h) {
-                    lp.width = w;
-                    lp.height = h;
-                    view.post(() -> view.setLayoutParams(lp));
-                }
-            });
-        }
+        // Letterbox the picture to the car's shape, read fresh on every layout change: a
+        // surface recorded while the preview is open must resize it without a restart.
+        // No saved car size yet: the picture fills the whole area, as before.
+        area.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> applyCarFit());
+        carSizeListener = (sp, key) -> {
+            if (Prefs.CAR_W.equals(key) || Prefs.CAR_H.equals(key)) area.post(this::applyCarFit);
+        };
+        Prefs.shared(this).registerOnSharedPreferenceChangeListener(carSizeListener);
 
         blocked = Mirror.carShowing(); // before the listeners register (review m3)
         Log.i("AnyAuto", "preview: onCreate state dexMode=" + dexMode + " blocked=" + blocked);
@@ -241,6 +233,41 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         if (dexMode && !blocked) updateDexPreview();
     }
 
+
+    /**
+     * Letterboxes the simulated car picture to the current saved car size, read fresh each
+     * time (a new surface recorded by MirrorScreen while the preview is open resizes it
+     * without a restart). No saved size: the picture fills the whole area, as before.
+     * The DeX view is not touched — it fills its view by design.
+     */
+    private void applyCarFit() {
+        if (area == null || view == null) return;
+        int aw = area.getWidth(), ah = area.getHeight();
+        if (aw <= 0 || ah <= 0) return;
+        int[] car = Prefs.carSize(this);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        if (lp == null) return;
+        if (car == null || car[0] <= 0 || car[1] <= 0) {
+            if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT
+                    || lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                view.post(() -> view.setLayoutParams(lp));
+            }
+            return;
+        }
+        float aspect = car[0] / (float) car[1];
+        int w = aw, h = Math.max(1, Math.round(aw / aspect));
+        if (h > ah) {
+            h = ah;
+            w = Math.max(1, Math.round(ah * aspect));
+        }
+        if (lp.width != w || lp.height != h) {
+            lp.width = w;
+            lp.height = h;
+            view.post(() -> view.setLayoutParams(lp));
+        }
+    }
     /** Close (rare) at the top, the two toggles in the middle, Back (all the time) at the bottom. */
     private View rail() {
         LinearLayout rail = new LinearLayout(this);
@@ -350,6 +377,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         else mirror.release();
         DexSession.get().removeListener(dexStateListener);
         Mirror.removeCarListener(carShowingListener);
+        if (carSizeListener != null) Prefs.shared(this).unregisterOnSharedPreferenceChangeListener(carSizeListener);
         super.onDestroy();
     }
 
