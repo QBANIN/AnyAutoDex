@@ -21,6 +21,7 @@ import androidx.core.graphics.drawable.IconCompat;
 import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleOwner;
 
+import pl.qbanin.anyautodex.DexSession;
 import pl.qbanin.anyautodex.Mirror;
 import pl.qbanin.anyautodex.Prefs;
 import pl.qbanin.anyautodex.R;
@@ -182,6 +183,8 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
         Log.i(TAG, "surface " + s.getWidth() + "x" + s.getHeight() + "@" + s.getDpi());
         if (s.getSurface() == null) return;
         Prefs.setCarSize(getCarContext(), s.getWidth(), s.getHeight());
+        // Auto: fit a DeX session started before this surface (or refit a running one) to it
+        DexSession.get().fitToCarSurface(getCarContext(), s.getWidth(), s.getHeight());
         mirror.surface(s.getSurface(), s.getWidth(), s.getHeight(), s.getDpi());
     }
 

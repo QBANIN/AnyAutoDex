@@ -50,6 +50,9 @@ public final class DexSession {
     private long startedAt; // 0 = not started from this process: no timeout of its own
     private boolean streamOurs; // this process started the session: the video socket is alive (or the decoder holds it)
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
+    private volatile boolean carSurfaceChanged; // a valid car surface arrived while Auto is on; it may not be the size the running DeX display was made with yet
+    private Context carFitCtx; // application context of that surface, for the refit once the session is ACTIVE
+    private int runningW, runningH; // size startDeX was last called with; 0 = none running. Executor thread only.
     // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
     private DatagramSocket videoSocket;
     // while no decoder holds the socket, a drain thread discards the stream: the system's WFD
@@ -222,6 +225,44 @@ public final class DexSession {
         });
     }
 
+    /** A car surface an Auto start may use: the same ranges and landscape rule as the custom dimensions. */
+    static boolean isCarFitSize(int w, int h) {
+        return w >= 480 && w <= 3840 && h >= 320 && h <= 2160 && w > h;
+    }
+
+    /**
+     * A car surface arrived or changed (MirrorScreen, after Prefs.setCarSize recorded it).
+     * With Auto on and a valid landscape size, the DeX display must match it: if the session
+     * is ACTIVE and was made at another size, refit once; if it is still STARTING, leave the
+     * flag for the ACTIVE transition (set), since startNow may already have used the last
+     * surface. OFF and stopping need nothing: the next startNow reads the fresh car size.
+     * Auto off, or an invalid/portrait surface: no save, no restart.
+     */
+    public void fitToCarSurface(Context c, int w, int h) {
+        if (!Prefs.dexResolutionAuto(c)) return;
+        if (!isCarFitSize(w, h)) {
+            Log.w(TAG, "car surface " + w + "x" + h + " out of range or not landscape: keeping the running DeX size");
+            return;
+        }
+        carFitCtx = c.getApplicationContext();
+        carSurfaceChanged = true;
+        exec.execute(() -> {
+            if (state == ACTIVE) checkCarFit(c);
+        });
+    }
+
+    /** One refit to the current car surface, only when the running display is at another size. */
+    private void checkCarFit(Context c) {
+        if (state != ACTIVE || !Prefs.dexResolutionAuto(c)) return;
+        carSurfaceChanged = false;
+        int[] car = Prefs.carSize(c);
+        if (car == null || !isCarFitSize(car[0], car[1])) return;
+        if (runningW == car[0] && runningH == car[1]) return;
+        Log.i(TAG, "car surface is " + car[0] + "x" + car[1] + ", DeX runs " + runningW + "x" + runningH + ": refitting");
+        stopService();
+        startNow(c);
+    }
+
     /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
     public void restart(Context c) {
         exec.execute(() -> {
@@ -257,6 +298,8 @@ public final class DexSession {
             videoSocket.close();
             videoSocket = null;
         }
+        runningW = 0;
+        runningH = 0;
     }
 
     /**
@@ -324,19 +367,21 @@ public final class DexSession {
             Log.i(TAG, "video socket bound " + videoSocket.getLocalAddress() + ":" + videoSocket.getLocalPort() + " pid=" + android.os.Process.myPid() + " uid=" + android.os.Process.myUid());
             int w = Prefs.dexW(c), h = Prefs.dexH(c);
             if (Prefs.dexResolutionAuto(c)) {
-                // "Auto": match the DeX display to the last car screen size and remember it in the settings
+                // "Auto": match the DeX display to the current car screen size (recorded by
+                // MirrorScreen before fitToCarSurface) and remember it in the settings
                 int[] car = Prefs.carSize(c);
-                // the same rules as the custom dimensions (review n1): ranges and landscape W > H
-                if (car != null && car[0] >= 480 && car[0] <= 3840 && car[1] >= 320 && car[1] <= 2160
-                        && car[0] > car[1]) {
+                if (car != null && isCarFitSize(car[0], car[1])) {
                     w = car[0];
                     h = car[1];
                     Prefs.setDexSize(c, w, h);
+                    carSurfaceChanged = false; // this start consumed the current surface
                 } else {
                     Log.w(TAG, "auto size " + (car == null ? "unknown" : car[0] + "x" + car[1])
                             + " out of range or not landscape: keeping " + w + "x" + h);
                 }
             }
+            runningW = 0;
+            runningH = 0;
             int id = s.startDeX(w, h, Prefs.dexDpi(c), videoSocket.getLocalPort());
             if (id < 0) {
                 videoSocket.close();
@@ -345,6 +390,8 @@ public final class DexSession {
                 lastErrorDetail = s.lastError();
                 set(ERROR, mapError(s.lastError()));
             } else {
+                runningW = w;
+                runningH = h;
                 startedAt = System.currentTimeMillis();
                 streamOurs = true;
                 set(STARTING, 0);
@@ -520,6 +567,12 @@ public final class DexSession {
             else DexNotice.cancelSession(appCtx);
         }
         for (Runnable l : listeners) main.post(l::run);
+        // A surface that arrived while the session was STARTING may have been missed by its
+        // start: re-check against the current car size now that it is ACTIVE (no-op if it fits).
+        if (newState == ACTIVE && carSurfaceChanged && carFitCtx != null) {
+            Context fitCtx = carFitCtx;
+            exec.execute(() -> checkCarFit(fitCtx));
+        }
     }
 
     private static int mapError(String e) {

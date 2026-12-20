@@ -337,7 +337,7 @@ public final class Prefs {
         p(c).edit().putBoolean("dex_stop_on_disconnect", on).apply();
     }
 
-    /** Resolution "Auto" (default off): at DeX start the display is sized to the last car screen and the values are remembered in Prefs. */
+    /** Resolution "Auto" (default off): at DeX start the display is sized to the current car screen; a changed surface refits it, and the values are remembered in Prefs. */
     public static boolean dexResolutionAuto(Context c) {
         return p(c).getBoolean("dex_resolution_auto", false);
     }
