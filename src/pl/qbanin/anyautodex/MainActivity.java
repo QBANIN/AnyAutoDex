@@ -33,8 +33,8 @@ import java.util.List;
 /**
  * Home: status cards only when something needs doing (the car
  * has the display, Shizuku isn't ready, not installed for the car), then the apps in the car with
- * Try, and one pinned button at the bottom, Choose apps. Help and the install guidance are in
- * the overflow menu.
+ * Try, a bottom bar (Settings | Help | pinned Choose apps), and a slim DeX Start/Stop strip
+ * in DeX mode. The overflow menu still offers Settings too.
  */
 public final class MainActivity extends Activity implements Shell.Listener {
     static final String UNKNOWNAUTO = "com.mag.unknownauto";
@@ -85,15 +85,32 @@ public final class MainActivity extends Activity implements Shell.Listener {
             if (a != null) tryApp(a);
         });
 
+        // Bottom bar (48 dp): Settings | Help, then the pinned Choose apps. The overflow
+        // menu still offers Settings too.
+        LinearLayout bottomBar = new LinearLayout(this);
+        bottomBar.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+        Button settingsB = Ui.textButton(this, "Settings");
+        settingsB.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        bottomBar.addView(settingsB, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
+        Button helpB = Ui.textButton(this, "Help");
+        helpB.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
+        bottomBar.addView(helpB, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         Button choose = Ui.filled(this, "Choose apps");
         choose.setOnClickListener(v -> startActivity(new Intent(this, PickerActivity.class)));
+        LinearLayout.LayoutParams chooseLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+        chooseLp.setMargins(dp(8), 0, 0, 0);
+        bottomBar.addView(choose, chooseLp);
 
         FrameLayout root = new FrameLayout(this);
         root.addView(list, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48), Gravity.BOTTOM);
-        root.addView(choose, bp);
+        root.addView(bottomBar, bp);
+        // the bar sits 12 dp above the navigation bar; the list can scroll its last row clear of it
         // the button sits 12 dp above the navigation bar; the list can scroll its last row clear of it
         // edge-to-edge (Android 15+): the top inset covers the status bar and the action bar
         root.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -107,7 +124,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 bottom = insets.getSystemWindowInsetBottom();
             }
             bp.setMargins(dp(16), 0, dp(16), bottom + dp(12));
-            choose.setLayoutParams(bp);
+            bottomBar.setLayoutParams(bp);
             list.setPadding(0, top, 0, bottom + dp(12 + 48 + 12));
             return insets;
         });
@@ -265,7 +282,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         String update = Updater.readyVersion(this);
         if (update != null) {
             boolean ua = isUnknownAutoInstalled(this);
-            View c = card(R.drawable.ic_check, "AnyAuto " + update + " is ready",
+            View c = card(R.drawable.ic_check, "AnyAutoDex " + update + " is ready",
                     ua ? "Tap Update, then Install in UnknownAuto. UnknownAuto keeps AnyAuto installed the way Android Auto accepts."
                             : "Updates install with UnknownAuto, so Android Auto keeps accepting AnyAuto. Get UnknownAuto first.",
                     Ui.filled(this, ua ? "Update" : "Get UnknownAuto"),
@@ -301,14 +318,43 @@ public final class MainActivity extends Activity implements Shell.Listener {
                             : "On some phones, the car screen only runs while the phone is awake. On those, while")
                             + " the car shows AnyAuto, the phone stays awake with its screen off. That's on purpose, "
                             + "not a crash: the screen comes back when you leave AnyAuto in the car. "
-                            + "To keep it on, turn on ⋮ → Keep the phone's screen on.",
+                            + "To keep it on, turn on Keep the phone's screen on in Settings.",
                     Ui.textButton(this, "Got it"), v -> {
                         Prefs.hideDarkNote(this);
                         refresh();
                     });
             cards.addView(c);
         }
-
+        // DeX session strip (slim, not a card): only in DeX mode, and only when it can
+        // be started or stopped here. STARTING/ERROR already have the attention card above.
+        if (Prefs.displayModeIsDex(this)) {
+            int state = DexSession.get().state();
+            if (state == DexSession.OFF || state == DexSession.ACTIVE) {
+                boolean off = state == DexSession.OFF;
+                LinearLayout strip = new LinearLayout(this);
+                strip.setOrientation(LinearLayout.HORIZONTAL);
+                strip.setGravity(Gravity.CENTER_VERTICAL);
+                strip.setMinimumHeight(dp(48));
+                strip.setPadding(dp(16), dp(8), dp(16), dp(8));
+                ImageView iv = new ImageView(this);
+                iv.setImageDrawable(Ui.icon(this,
+                        off ? R.drawable.ic_shell : R.drawable.ic_car,
+                        off ? Ui.text2(this) : Ui.accent(this)));
+                iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                strip.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
+                TextView t = Ui.text(this,
+                        DexSession.label(state, DexSession.get().errorReason()), 14, false, Ui.text2(this));
+                t.setPadding(dp(12), 0, 0, 0);
+                strip.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                Button b = Ui.textButton(this, off ? "Start DeX" : "Stop DeX");
+                b.setOnClickListener(v -> {
+                    if (off) DexSession.get().start(this);
+                    else DexSession.get().stop();
+                });
+                strip.addView(b);
+                cards.addView(strip);
+            }
+        }
         boolean none = chosen.isEmpty();
         section.setVisibility(none ? View.GONE : View.VISIBLE);
         sectionCount.setVisibility(none ? View.GONE : View.VISIBLE);
