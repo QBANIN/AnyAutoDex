@@ -1247,7 +1247,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             dexStream = new DexStream(sock, dexSurface, dw, dh, (ok, detail) -> io.post(() -> setProblem(
                     ok ? null : new Problem("DeX video stream failed", detail))));
             dexStream.start();
-            dexStream.start();
             dexActive = true;
             dexAttachedW = dw;
             dexAttachedH = dh;
