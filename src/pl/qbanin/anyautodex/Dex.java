@@ -123,7 +123,7 @@ public final class Dex {
             rtpAudioPort = allocatePort();
             audioPipe = new DexAudio(rtpAudioPort); // decodes and plays the audio RTP
             startWatching();
-            connectWifiDisplayWithConfig.invoke(idm, buildConfig(), buildCallback());
+            connectWifiDisplayWithConfig.invoke(idm, buildConfig(width, height), buildCallback());
             rtspSocket = connectRtspLoopback(6000);
             if (rtspSocket == null) {
                 throw new IllegalStateException("the system did not open rtsp port " + RTSP_PORT);
@@ -309,12 +309,27 @@ public final class Dex {
         }
     }
 
-    private static Object buildConfig() throws Exception {
+    private static Object buildConfig(int width, int height) throws Exception {
         Class<?> builderClass = Class.forName("android.hardware.display.SemWifiDisplayConfig$Builder");
         Object builder = builderClass.getDeclaredConstructor().newInstance();
         builderClass.getMethod("setApConnection", String.class, String.class, String.class, String.class)
                 .invoke(builder, "127.0.0.1", String.valueOf(RTSP_PORT), DISPLAY_NAME, DUMMY_MAC);
         builderClass.getMethod("setMode", int.class).invoke(builder, MODE_WIRELESS_DEX);
+        // Native WifiDisplaySource reads width/height/fps from initparams (WFDConfigParser);
+        // without them it falls back to its 1920x1080 default and no sink format changes it.
+        Class<?> paramClass = Class.forName("android.hardware.display.SemWifiDisplayParameter");
+        Object widthParam = paramClass.getConstructor(String.class, String.class)
+                .newInstance("width", String.valueOf(width));
+        Object heightParam = paramClass.getConstructor(String.class, String.class)
+                .newInstance("height", String.valueOf(height));
+        Object fpsParam = paramClass.getConstructor(String.class, String.class)
+                .newInstance("fps", "30");
+        builderClass.getMethod("addParameter", String.class, paramClass)
+                .invoke(builder, "initparams", widthParam);
+        builderClass.getMethod("addParameter", String.class, paramClass)
+                .invoke(builder, "initparams", heightParam);
+        builderClass.getMethod("addParameter", String.class, paramClass)
+                .invoke(builder, "initparams", fpsParam);
         return builderClass.getMethod("build").invoke(builder);
     }
 
@@ -431,7 +446,7 @@ public final class Dex {
                     if (body.contains("wfd_video_formats")) {
                         String m3Body = "wfd_client_rtp_ports: RTP/AVP/UDP;unicast " + rtpVideoPort + " 0 mode=play\r\n"
                                 + "wfd_audio_codecs: LPCM 00000003 00, AAC 0000000f 00\r\n"
-                                + "wfd_video_formats: 40 00 01 10 0001bdeb 1fffffff 00003fff 10 0000 001f 11 0780 0438, 02 10 0001bdeb 1fffffff 00000fff 10 0000 001f 11 0780 0438\r\n"
+                                + "wfd_video_formats: 40 00 01 10 0001bdeb 1fffffff 00003fff 10 0000 001f 11 0500 0320, 02 10 0001bdeb 1fffffff 00000fff 10 0000 001f 11 0500 0320\r\n"
                                 + "wfd_content_protection: none\r\n"
                                 + "wfd_uibc_capability: input_category_list=HIDC;hidc_cap_list=Keyboard/USB, Mouse/USB, MultiTouch/USB, Gesture/USB, RemoteControl/USB;port=none\r\n";
                         byte[] bodyBytes = m3Body.getBytes(StandardCharsets.US_ASCII);
