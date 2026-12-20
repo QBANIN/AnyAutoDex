@@ -535,8 +535,13 @@ public final class SettingsActivity extends Activity {
                 .setSingleChoiceItems(items, current, (d, which) -> {
                     if (presets[which][0] < 0) {
                         // Auto: at DeX start the display is sized to the car screen
+                        boolean wasAuto = Prefs.dexResolutionAuto(this);
                         Prefs.setDexResolutionAuto(this, true);
                         Prefs.setDexCustom(this, false);
+                        if (!wasAuto && DexSession.get().state() == DexSession.ACTIVE) {
+                            Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
+                            DexSession.get().restart(this);
+                        }
                         refresh();
                     } else if (presets[which][0] == 0) {
                         // Custom: keep the current values, show the two rows below

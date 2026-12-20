@@ -183,6 +183,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private DexStream dexStream;
     private Surface dexSurface;
     private boolean dexActive;
+    private int dexAttachedW, dexAttachedH; // size the DeX decoder was attached for; 0 = none attached
     private int dexRetries; // review M1: retries while the phone preview holds the video socket
     private boolean vdPaused; // the virtual display is paused, its surface given to the decoder
     private volatile ComponentName launched;
@@ -863,6 +864,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 dexSurface = null;
             }
             dexActive = false;
+            dexAttachedW = 0;
+            dexAttachedH = 0;
             if (s != null) {
                 try {
                     s.close();
@@ -1110,6 +1113,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 return;
             }
             if (car && Prefs.displayModeIsDex(context)) {
+                // A restart (Auto refit or Settings) made a new video socket: drop the old
+                // decoder now, so the next ACTIVE builds a DexStream on the new port instead
+                // of syncDex()'s early return keeping the stale frame. null: no stopDeX() —
+                // the new start owns the service.
+                if (dexActive) stopDex(null);
                 // DeX mode but the session isn't active yet (or failed): say why, instead of
                 // showing the launcher with no explanation
                 DexSession ds = DexSession.get();
@@ -1206,10 +1214,16 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         // back (its onCarShowingChanged stops the preview stream), the retry below picks it up
         setCarShowing(this);
         if (dexActive) {
-            compositor.nav(navBar, navSkip, navRight, true);
-            touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
-            setProblem(null);
-            return;
+            if (dexAttachedW == dw && dexAttachedH == dh) {
+                compositor.nav(navBar, navSkip, navRight, true);
+                touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
+                setProblem(null);
+                return;
+            }
+            // the session refit to a new size: the decoder still holds the old socket and
+            // display, and the new socket is only taken below. Release the decoder only —
+            // stopDex(s) would stopDeX() the new display, which is already running
+            stopDex(null);
         }
         DatagramSocket sock = DexSession.get().takeVideoSocket();
         if (sock == null) {
@@ -1234,6 +1248,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     ok ? null : new Problem("DeX video stream failed", detail))));
             dexStream.start();
             dexActive = true;
+            dexAttachedW = dw;
+            dexAttachedH = dh;
             dexRetries = 0;
             Log.i(TAG, "dex mode: video stream on port " + sock.getLocalPort());
         } catch (Exception e) {
@@ -1265,6 +1281,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             }
         }
         dexActive = false;
+        dexAttachedW = 0;
+        dexAttachedH = 0;
     }
 
     /**
@@ -1316,6 +1334,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             dexSurface = null;
         }
         dexActive = false;
+        dexAttachedW = 0;
+        dexAttachedH = 0;
         vdPaused = false;
         Shell.lost(s);
         setProblem(shellProblem(Shell.state()));
