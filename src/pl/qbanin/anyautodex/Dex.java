@@ -70,7 +70,9 @@ public final class Dex {
     private int displayId = -1;
     private int uiDisplayId = -1;
     private int rtpVideoPort, rtpAudioPort;
-    private int requestedWidth, requestedHeight;
+    // the size start() was asked for: advertised to the system in the RTSP handshake, so the
+    // display it creates comes up at it (0 = none requested, keep the system's default)
+    private int requestedW, requestedH;
     private Socket rtspSocket;
     private DexAudio audioPipe;
     private HandlerThread watchThread;
@@ -120,13 +122,13 @@ public final class Dex {
         try {
             releaseResources(); // leftovers from an earlier attempt, if any
             waitPortFree(RTSP_PORT, 5000);
+            requestedW = width > 0 && height > 0 ? width : 0;
+            requestedH = width > 0 && height > 0 ? height : 0;
             rtpVideoPort = videoPort; // the app's decoder owns the socket
-            requestedWidth = width;
-            requestedHeight = height;
             rtpAudioPort = allocatePort();
             audioPipe = new DexAudio(rtpAudioPort); // decodes and plays the audio RTP
             startWatching();
-            connectWifiDisplayWithConfig.invoke(idm, buildConfig(width, height), buildCallback());
+            connectWifiDisplayWithConfig.invoke(idm, buildConfig(), buildCallback());
             rtspSocket = connectRtspLoopback(6000);
             if (rtspSocket == null) {
                 throw new IllegalStateException("the system did not open rtsp port " + RTSP_PORT);
@@ -312,31 +314,12 @@ public final class Dex {
         }
     }
 
-    private static Object buildConfig(int width, int height) throws Exception {
+    private static Object buildConfig() throws Exception {
         Class<?> builderClass = Class.forName("android.hardware.display.SemWifiDisplayConfig$Builder");
         Object builder = builderClass.getDeclaredConstructor().newInstance();
         builderClass.getMethod("setApConnection", String.class, String.class, String.class, String.class)
                 .invoke(builder, "127.0.0.1", String.valueOf(RTSP_PORT), DISPLAY_NAME, DUMMY_MAC);
         builderClass.getMethod("setMode", int.class).invoke(builder, MODE_WIRELESS_DEX);
-        // Native WifiDisplaySource reads width/height/fps from initparams (WFDConfigParser);
-        // without them it falls back to its 1920x1080 default and no sink format changes it.
-        Class<?> paramClass = Class.forName("android.hardware.display.SemWifiDisplayParameter");
-        Object widthParam = paramClass.getConstructor(String.class, String.class)
-                .newInstance("width", String.valueOf(width));
-        Object heightParam = paramClass.getConstructor(String.class, String.class)
-                .newInstance("height", String.valueOf(height));
-        Object fpsParam = paramClass.getConstructor(String.class, String.class)
-                .newInstance("fps", "30");
-        Object resolutionParam = paramClass.getConstructor(String.class, String.class)
-                .newInstance("resolution", width + "x" + height);
-        builderClass.getMethod("addParameter", String.class, paramClass)
-                .invoke(builder, "initparams", widthParam);
-        builderClass.getMethod("addParameter", String.class, paramClass)
-                .invoke(builder, "initparams", heightParam);
-        builderClass.getMethod("addParameter", String.class, paramClass)
-                .invoke(builder, "initparams", fpsParam);
-        builderClass.getMethod("addParameter", String.class, paramClass)
-                .invoke(builder, "initparams", resolutionParam);
         return builderClass.getMethod("build").invoke(builder);
     }
 
@@ -375,42 +358,6 @@ public final class Dex {
         return null;
     }
 
-
-    // Builds the sink's wfd_video_formats for the requested resolution. The phone's WFD source
-    // picks the stream resolution from the two 48-bit resolution masks (fields 4 and 5), not from
-    // the initparams, so a single-bit mask forces that resolution. Bits were measured against the
-    // One UI 7 source (Picked video resolution log). Unknown sizes fall back to the wide masks,
-    // which pick 1920x1080.
-    private static String wfdVideoFormats(int width, int height) {
-        long mask = -1;
-        switch (width + "x" + height) {
-            case "800x600": mask = 1L << 0; break;
-            case "1152x864": mask = 1L << 4; break;
-            case "1280x768": mask = 1L << 6; break;
-            case "1280x800": mask = 1L << 8; break;
-            case "800x480": mask = 1L << 16; break;
-            case "854x480": mask = 1L << 18; break;
-            case "864x480": mask = 1L << 20; break;
-            case "1280x720": mask = 1L << 21; break;
-            case "640x360": mask = 1L << 22; break;
-            case "1920x1080": mask = 1L << 23; break;
-            case "960x540": mask = 1L << 24; break;
-        }
-        String formats;
-        if (mask >= 0) {
-            String m = String.format("%012x", mask);
-            formats = "40 00 01 10 " + m + " " + m + " 00003fff 10 0000 001f 11 "
-                    + String.format("%04x %04x", width, height)
-                    + ", 02 10 " + m + " " + m + " 00003fff 10 0000 001f 11 "
-                    + String.format("%04x %04x", width, height);
-        } else {
-            formats = "40 00 01 10 0001bdeb 1fffffff 00003fff 10 0000 001f 11 "
-                    + String.format("%04x %04x", width, height)
-                    + ", 02 10 0001bdeb 1fffffff 00000fff 10 0000 001f 11 "
-                    + String.format("%04x %04x", width, height);
-        }
-        return formats;
-    }
     // WFD RTSP: the phone's RemoteDisplay sends the requests (OPTIONS, GET_PARAMETER,
     // SET_PARAMETER) and answers ours (SETUP, PLAY); we answer with our capabilities, which
     // include the HIDC input list, so the DeX display accepts touch and gestures.
@@ -486,10 +433,29 @@ public final class Dex {
                             + "Require: org.wfa.wfd1.0\r\n\r\n");
 
                 } else if (firstLine.startsWith("GET_PARAMETER")) {
+                    Log.d(TAG, "dex rtsp GET_PARAMETER body: " + body);
                     if (body.contains("wfd_video_formats")) {
+                        // The system creates the DeX display at the resolution it picks from
+                        // the wfd_video_formats masks (CEA/VESA/HH bitmaps), not from the
+                        // max-hres/max-vres tail: with all masks set it picks 1920x1080.
+                        // Advertise only the requested resolution's bits, so it has no
+                        // choice. No setDisplaySize exists on One UI 7, so this is how the
+                        // size reaches the display; applySize() is only a fallback.
+                        String res = (requestedW > 0 && requestedH > 0)
+                                ? hex4(requestedW) + " " + hex4(requestedH) : "0780 0438";
+                        int[] masks = (requestedW > 0 && requestedH > 0)
+                                ? resolutionMasks(requestedW, requestedH) : null;
+                        String cea = masks != null ? hex8(masks[0]) : "0001bdeb";
+                        String vesa = masks != null ? hex8(masks[1]) : "1fffffff";
+                        String hh = masks != null ? hex8(masks[2]) : "00003fff";
+                        Log.d(TAG, "dex rtsp advertising " + res + " masks " + cea + " " + vesa
+                                + " " + hh + " (requested " + requestedW + "x" + requestedH + ")");
                         String m3Body = "wfd_client_rtp_ports: RTP/AVP/UDP;unicast " + rtpVideoPort + " 0 mode=play\r\n"
                                 + "wfd_audio_codecs: LPCM 00000003 00, AAC 0000000f 00\r\n"
-                                + "wfd_video_formats: " + wfdVideoFormats(requestedWidth, requestedHeight) + "\r\n"
+                                + "wfd_video_formats: 40 00 01 10 " + cea + " " + vesa + " " + hh
+                                + " 10 0000 001f 11 " + res + ", 02 10 " + cea + " " + vesa + " "
+                                + (masks != null ? hex8(masks[2]) : "00000fff")
+                                + " 10 0000 001f 11 " + res + "\r\n"
                                 + "wfd_content_protection: none\r\n"
                                 + "wfd_uibc_capability: input_category_list=HIDC;hidc_cap_list=Keyboard/USB, Mouse/USB, MultiTouch/USB, Gesture/USB, RemoteControl/USB;port=none\r\n";
                         byte[] bodyBytes = m3Body.getBytes(StandardCharsets.US_ASCII);
@@ -649,7 +615,57 @@ public final class Dex {
         return displayId;
     }
 
-    // The DeX display comes up at its own size; put the requested one on it, if any.
+    // Eight-digit, zero-padded, lower-case hex, as the WFD masks want it.
+    private static String hex8(int v) {
+        String s = Integer.toHexString(v);
+        return "00000000".substring(Math.min(8, s.length())) + s;
+    }
+
+    // WFD resolution tables: {width, height, first bit, second bit} for the resolution
+    // (bit -1 = no such entry; the two columns are just two mask bits belonging to it,
+    // not necessarily a p30/p60 pair). The system picks a resolution from the CEA,
+    // VESA and HH masks, so a requested size outside all three tables gets null and
+    // the caller advertises every mask.
+    private static final int[][] RES_CEA = {
+            {640, 480, 0, -1}, {720, 480, -1, 1}, {720, 480, -1, 2}, {720, 576, 3, -1},
+            {720, 576, -1, 4}, {1280, 720, 5, 6}, {1920, 1080, 7, 8}, {1920, 1080, -1, 9},
+            {1280, 720, 10, -1}, {1280, 720, 11, -1}, {1920, 1080, 12, -1}, {1920, 1080, 13, -1},
+            {1920, 1080, -1, 14}, {1280, 720, 15, -1}, {1920, 1080, 16, -1},
+    };
+    private static final int[][] RES_VESA = {
+            {800, 600, 0, 1}, {1024, 768, 2, 3}, {1152, 864, 4, 5}, {1280, 768, 6, 7},
+            {1280, 800, 8, 9}, {1360, 768, 10, 11}, {1366, 768, 12, 13}, {1280, 1024, 14, 15},
+            {1440, 1050, 16, 17}, {1440, 900, 18, 19}, {1600, 900, 20, 21}, {1600, 1200, 22, 23},
+            {1680, 1024, 24, 25}, {1680, 1050, 26, 27}, {1920, 1200, 28, -1},
+    };
+    private static final int[][] RES_HH = {
+            {800, 480, 0, 1}, {854, 480, 2, 3}, {864, 480, 4, 5}, {640, 360, 6, 7},
+            {960, 540, 8, 9}, {848, 480, 10, 11},
+    };
+
+    // {CEA mask, VESA mask, HH mask} with only the requested resolution's bits set, or
+    // null when the size is in none of the WFD tables.
+    private static int[] resolutionMasks(int w, int h) {
+        for (int t = 0; t < 3; t++) {
+            int[][] table = t == 0 ? RES_CEA : t == 1 ? RES_VESA : RES_HH;
+            for (int[] r : table) {
+                if (r[0] == w && r[1] == h) {
+                    int[] masks = new int[3];
+                    if (r[2] >= 0) masks[t] |= 1 << r[2];
+                    if (r[3] >= 0) masks[t] |= 1 << r[3];
+                    return masks;
+                }
+            }
+        }
+        return null;
+    }
+
+    // Four-digit, zero-padded, lower-case hex, as the WFD format string wants it.
+    private static String hex4(int v) {
+        String s = Integer.toHexString(v);
+        return "0000".substring(Math.min(4, s.length())) + s;
+    }
+
     // The DeX display comes up at its own size; put the requested one on it, if any.
     // setDisplaySize is a hidden Samsung method and its signature changed on One UI 7
     // (Android 15): the old (int, Point) lookup on DisplayManagerGlobal throws
