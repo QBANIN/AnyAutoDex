@@ -527,11 +527,23 @@ public final class DexStream {
             // bitstream. The C2 layer demands KEY_WIDTH/KEY_HEIGHT in the configure()
             // format and will not derive them from the SPS in csd-0 (the S23 / Android 15
             // logs "width is missing, which is required for image/video components").
-            int[] size = hevc ? null : spsSize(sps);
-            int w = size != null ? size[0] : width;
-            int h = size != null ? size[1] : height;
+            int[] geo = hevc ? null : spsGeometry(sps);
+            int w = geo != null ? geo[0] : width;
+            int h = geo != null ? geo[1] : height;
             fmt.setInteger(MediaFormat.KEY_WIDTH, w);
             fmt.setInteger(MediaFormat.KEY_HEIGHT, h);
+            // The coded frame is macroblock-aligned (1920x1080 is coded as 1920x1088), so
+            // the decoder's buffer carries padding rows/columns outside the displayable
+            // area. KEY_CROP tells it where the real picture is; without it the compositor
+            // shows the whole coded buffer and the padding shows up as edge artifacts.
+            if (geo != null && (geo[2] != 0 || geo[3] != 0 || geo[4] != w || geo[5] != h)) {
+                fmt.setInteger(MediaFormat.KEY_CROP_LEFT, geo[2]);
+                fmt.setInteger(MediaFormat.KEY_CROP_TOP, geo[3]);
+                fmt.setInteger(MediaFormat.KEY_CROP_RIGHT, geo[4]); // exclusive
+                fmt.setInteger(MediaFormat.KEY_CROP_BOTTOM, geo[5]); // exclusive
+                Log.i(TAG, "dex stream: SPS crop " + geo[2] + "," + geo[3] + " - "
+                        + geo[4] + "," + geo[5] + " in coded " + w + "x" + h);
+            }
             // Qualcomm's QC2 on Android 15 validates the format's color aspects and
             // rejects an all-unspecified one: native_configure throws IllegalArgumentException
             // with "expected specified color aspects (0:0:0:0)" logged just before. The DeX
@@ -619,23 +631,36 @@ public final class DexStream {
         }
         return null;
     }
-
     /**
-     * The coded frame size of an H.264 SPS NAL unit (Annex B: one-byte NAL header, then the
-     * RBSP payload), in pixels and after frame cropping. Returns {@code {width, height}} or
+     * The coded frame geometry of an H.264 SPS NAL unit (Annex B: one-byte NAL header, then the
+     * RBSP payload). Returns {@code {codedWidth, codedHeight, cropLeft, cropTop, cropRight,
+     * cropBottom}} in pixels, where the crop rect {@code (cropLeft, cropTop) - (cropRight,
+     * cropBottom)} is the displayable area inside the coded frame (exclusive right/bottom), or
      * null when the SPS cannot be parsed.
      * <p>
      * Field order per ITU-T H.264 7.3.2.2 (the same one FFmpeg's h264_ps.c reads). It exists
      * because the C2 layer — e.g. Qualcomm's on the S23, Android 15 — demands KEY_WIDTH and
      * KEY_HEIGHT in the configure() format and does not derive them from the SPS in csd-0.
+     * The coded size is a whole number of macroblocks, so a 1920x1080 stream is coded as
+     * 1920x1088 with the bottom 8 pixels cropped away; giving the decoder only the cropped
+     * size and no KEY_CROP leaves those padding rows in the picture at the edges.
      */
-    /** A parsed SPS: its coded size plus the bit reader positioned at the VUI flag. */
+    /** A parsed SPS: its displayable size, the coded frame size plus crop rect, and the
+     *  bit reader positioned at the VUI flag. */
     private static final class SpsParse {
-        final int width, height;
+        final int width, height; // displayable (cropped) size
+        final int codedWidth, codedHeight, cropLeft, cropTop, cropRight, cropBottom;
         final Bits bits;
-        SpsParse(int width, int height, Bits bits) {
+        SpsParse(int width, int height, int codedWidth, int codedHeight,
+                 int cropLeft, int cropTop, int cropRight, int cropBottom, Bits bits) {
             this.width = width;
             this.height = height;
+            this.codedWidth = codedWidth;
+            this.codedHeight = codedHeight;
+            this.cropLeft = cropLeft;
+            this.cropTop = cropTop;
+            this.cropRight = cropRight;
+            this.cropBottom = cropBottom;
             this.bits = bits;
         }
     }
@@ -683,22 +708,30 @@ public final class DexStream {
             }
             b.ue(); // max_num_ref_frames
             b.u(1); // gaps_in_frame_num_value_allowed_flag
-            int width = (b.ue() + 1) * 16;  // pic_width_in_mbs * 16
-            int height = (b.ue() + 1) * 16; // pic_height_in_map_units * 16
+            int codedWidth = (b.ue() + 1) * 16;  // pic_width_in_mbs * 16
+            int codedHeight = (b.ue() + 1) * 16; // pic_height_in_map_units * 16
             boolean frameMbsOnly = b.u(1) != 0;
             if (!frameMbsOnly) {
-                height *= 2; // a map unit spans two fields
+                codedHeight *= 2; // a map unit spans two fields
                 b.u(1);      // mb_adaptive_frame_field_flag
             }
             b.u(1); // direct_8x8_inference_flag
+            int cropLeft = 0, cropTop = 0, cropRight = codedWidth, cropBottom = codedHeight;
             if (b.u(1) != 0) { // frame_cropping_flag
                 int left = b.ue(), right = b.ue(), top = b.ue(), bottom = b.ue();
                 int stepX = (chroma == 1 || chroma == 2) ? 2 : 1;
                 int stepY = (frameMbsOnly ? 1 : 2) * ((chroma == 1) ? 2 : 1);
-                width -= (left + right) * stepX;
-                height -= (top + bottom) * stepY;
+                cropLeft = left * stepX;
+                cropRight = codedWidth - right * stepX;
+                cropTop = top * stepY;
+                cropBottom = codedHeight - bottom * stepY;
             }
-            return (width > 0 && height > 0) ? new SpsParse(width, height, b) : null;
+            int displayableWidth = cropRight - cropLeft;
+            int displayableHeight = cropBottom - cropTop;
+            return (displayableWidth > 0 && displayableHeight > 0)
+                    ? new SpsParse(displayableWidth, displayableHeight, codedWidth, codedHeight,
+                            cropLeft, cropTop, cropRight, cropBottom, b)
+                    : null;
         } catch (RuntimeException e) {
             return null; // over-read or malformed SPS: let the caller fall back to its hint
         }
@@ -723,6 +756,16 @@ public final class DexStream {
     static int[] spsSize(byte[] spsNal) {
         SpsParse p = parseSps(spsNal);
         return p == null ? null : new int[]{p.width, p.height};
+    }
+
+    /** The coded frame geometry of an H.264 SPS: {@code {codedWidth, codedHeight,
+     *  cropLeft, cropTop, cropRight, cropBottom}} in pixels, where the crop rect
+     *  (exclusive right/bottom) is the displayable area inside the coded frame, or
+     *  null when the SPS cannot be parsed. */
+    static int[] spsGeometry(byte[] spsNal) {
+        SpsParse p = parseSps(spsNal);
+        return p == null ? null : new int[]{p.codedWidth, p.codedHeight,
+                p.cropLeft, p.cropTop, p.cropRight, p.cropBottom};
     }
 
     /**
