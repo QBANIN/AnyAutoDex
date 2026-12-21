@@ -55,6 +55,16 @@ public final class Headless extends BroadcastReceiver {
                     return;
                 }
 
+                        // --es install <path>: install the APK at path through a
+                        // PackageInstaller session in the shell uid (DisplayService.installApk),
+                        // as if from Google Play. Installing over this app restarts the process,
+                        // so the result goes to logcat (and lastError), not back here.
+                        if (intent.hasExtra("install")) {
+                            for (int i = 0; i < 20 && Shell.state() != Shell.State.READY; i++) Thread.sleep(500);
+                            Log.i(TAG, "headless: install " + intent.getStringExtra("install")
+                                    + ": " + s.installApk(intent.getStringExtra("install")));
+                            return;
+                        }
                         // --es startdex: start the DeX session like the UI button does (works from
                         // a locked phone; the session is designed to run with the screen dark);
                         // --es stopdex stops it. Keep the app process alive afterwards (.Try).

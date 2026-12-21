@@ -3,12 +3,14 @@ package pl.qbanin.anyautodex;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.app.PendingIntent;
 import android.app.UiAutomation;
 import android.content.AttributionSource;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.hardware.display.DisplayManager;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
@@ -38,7 +40,10 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -746,6 +751,52 @@ public final class DisplayService extends IDisplayService.Stub {
             return removed > 0 ? "ok" : "none";
         } catch (Throwable t) {
             lastError = "close: " + describe(t);
+            Log.w(TAG, lastError, t);
+            return lastError;
+        }
+    }
+
+    /**
+     * Installs path through a PackageInstaller session made here, in the shell uid, with
+     * installerPackageName=com.android.vending: the system installer then records the same
+     * fields as a Play install (packageSource 3, originating com.android.shell), which is
+     * what makes the car show the app; {@code pm install -i} alone does not. The commit
+     * starts the system installer, whose dialog confirms the install (like King Installer).
+     */
+    @Override
+    public synchronized String installApk(String path) {
+        File apk = new File(path);
+        if (!apk.isFile()) return "no file: " + path;
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setInstallerPackageName("com.android.vending");
+        params.setSize(apk.length());
+        try {
+            int sessionId = installer.createSession(params);
+            try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+                try (InputStream in = new FileInputStream(apk);
+                     OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+                    session.fsync(out);
+                }
+                // The system starts its installer for the commit; the sender only gets the result.
+                PendingIntent result = PendingIntent.getActivity(context, 0, new Intent(),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+                session.commit(result.getIntentSender());
+            } catch (Throwable t) {
+                try (PackageInstaller.Session s = installer.openSession(sessionId)) { s.abandon(); }
+                catch (Throwable ignored) {}
+                lastError = "install " + path + ": " + describe(t);
+                Log.w(TAG, lastError, t);
+                return lastError;
+            }
+            Log.i(TAG, "install committed: " + path);
+            return "ok";
+        } catch (Throwable t) {
+            lastError = "install " + path + ": " + describe(t);
             Log.w(TAG, lastError, t);
             return lastError;
         }

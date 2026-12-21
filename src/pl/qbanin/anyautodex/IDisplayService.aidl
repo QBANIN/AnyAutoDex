@@ -121,4 +121,10 @@ interface IDisplayService {
     // stream in "dex" mode) and says it here: -1 = let the service decide (by the
     // session's state), 0 = the service's own virtual display, regardless of it.
     oneway void inputDisplay(int displayId) = 26;
+
+    // Installs the APK at path through a PackageInstaller session made in this (shell)
+    // process, as if from Google Play: installerPackageName=com.android.vending, so the
+    // car sees it as a Play install. The system installer shows its dialog; an install
+    // over this app restarts its process. Returns "ok" or the reason it failed.
+    String installApk(in String path) = 27;
 }
