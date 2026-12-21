@@ -58,6 +58,15 @@ public final class Headless extends BroadcastReceiver {
                         // --es startdex: start the DeX session like the UI button does (works from
                         // a locked phone; the session is designed to run with the screen dark);
                         // --es stopdex stops it. Keep the app process alive afterwards (.Try).
+                        // --es install <path>: install the APK at <path> through the shell
+                        // service's PackageInstaller session (installer=com.android.vending,
+                        // like King Installer); the system installer dialog does the rest
+                        String installPath = intent.getStringExtra("install");
+                        if (installPath != null) {
+                            for (int i = 0; i < 20 && Shell.state() != Shell.State.READY; i++) Thread.sleep(500);
+                            Log.i(TAG, "headless: install " + installPath + ": " + s.installApk(installPath));
+                            return;
+                        }
                         if (intent.hasExtra("startdex")) {
                             for (int i = 0; i < 20 && Shell.state() != Shell.State.READY; i++) Thread.sleep(500);
                             Log.i(TAG, "headless: DeX session start requested (shizuku " + Shell.state() + ")");
