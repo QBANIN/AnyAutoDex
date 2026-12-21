@@ -1,5 +1,7 @@
 package pl.qbanin.anyautodex;
 
+import android.app.Activity;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -71,6 +73,49 @@ final class Ui {
         return night(c) ? sys(c, android.R.color.system_neutral2_700, 0xFF44474F)
                 : sys(c, android.R.color.system_neutral2_200, 0xFFC5C6CC);
     }
+    // Material 3 role aliases over the same system colours (spec: GUI redesign).
+    static int primary(Context c) { return accent(c); }
+    static int onPrimary(Context c) { return onAccent(c); }
+    static int primaryContainer(Context c) { return accentContainer(c); }
+    static int onPrimaryContainer(Context c) { return onAccentContainer(c); }
+    static int surface(Context c) { return card(c); }
+    static int onSurface(Context c) { return text(c); }
+    static int onSurfaceVariant(Context c) { return text2(c); }
+    static int outlineVariant(Context c) { return outline(c); }
+    static int error(Context c) { return onErrorContainer(c); }
+    static int surfaceContainer(Context c) {
+        return night(c) ? sys(c, android.R.color.system_neutral1_900, 0xFF141619)
+                : sys(c, android.R.color.system_neutral1_100, 0xFFDDE1EA);
+    }
+    /** System animations off (Settings > Animation scale = 0): skip durations. */
+    static boolean reducedMotion(Context c) {
+        try {
+            android.content.ContentResolver r = c.getContentResolver();
+            if (android.provider.Settings.Global.getFloat(r,
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) return true;
+            return android.provider.Settings.Global.getFloat(r,
+                    android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+    /** Fade activity transitions (200 ms), skipped under reduced motion. */
+    static void fade(Activity a) {
+        if (!reducedMotion(a)) a.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+    }
+    // Type scale helpers (M3 on Views): title 17 medium, body 14, label 14 medium, caption 12.
+    static TextView title(Context c, CharSequence s, int color) {
+        return text(c, s, 17, true, color);
+    }
+    static TextView body(Context c, CharSequence s, int color) {
+        return text(c, s, 14, false, color);
+    }
+    static TextView label(Context c, CharSequence s, int color) {
+        return text(c, s, 14, true, color);
+    }
+    static TextView caption(Context c, CharSequence s, int color) {
+        return text(c, s, 12, false, color);
+    }
 
     static int text(Context c) {
         return attrColor(c, android.R.attr.textColorPrimary);
@@ -115,6 +160,16 @@ final class Ui {
         Button b = baseButton(c, label, onAccent(c));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
                 round(accent(c), dp(c, 24)), null));
+        return b;
+    }
+
+    /** A secondary action: outlined pill, primary text. */
+    static Button outlined(Context c, String label) {
+        Button b = baseButton(c, label, primary(c));
+        GradientDrawable g = round(0x00000000, dp(c, 24));
+        g.setStroke(dp(c, 1), outlineVariant(c));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(primary(c) & 0x33FFFFFF), g, null));
+        b.setMinimumHeight(dp(c, 48));
         return b;
     }
 

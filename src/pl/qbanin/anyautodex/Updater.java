@@ -37,7 +37,7 @@ import java.net.URL;
  */
 final class Updater {
     private static final String TAG = "AnyAuto";
-    // This fork's releases, not upstream GitMag/AnyAuto: different package and signing key
+    // GitHub Releases QBANIN/AnyAutoDex: different package and signing key than upstream
     // (CI: QBANIN_KEYSTORE_*, alias anyauto), and upstream's latest (0.17) is older than this
     // build (0.28), so an upstream check never found a newer release and never passed verify().
     static final String RELEASES_API = "https://api.github.com/repos/QBANIN/AnyAutoDex/releases/latest";
