@@ -22,14 +22,14 @@ final class Stretch {
     private Stretch() {
     }
 
-    /** True where the setting works app by app (Android 15). */
+    /** True where the setting works app by app (Android 15). Pure logic in {@link StretchRules}. */
     static boolean byApp() {
-        return Build.VERSION.SDK_INT == 35;
+        return StretchRules.byApp(Build.VERSION.SDK_INT);
     }
 
-    /** The setting can do something here (Android 15+). */
+    /** The setting can do something here (Android 15+). Pure logic in {@link StretchRules}. */
     static boolean available() {
-        return Build.VERSION.SDK_INT >= 35;
+        return StretchRules.available(Build.VERSION.SDK_INT);
     }
 
     /** {@link #sync} off the main thread. */
@@ -50,8 +50,7 @@ final class Stretch {
         if (byApp() && Prefs.stretchPortrait(c)) {
             for (ComponentName cn : Prefs.carAppComponents(c)) want.add(cn.getPackageName());
         }
-        Set<String> remove = Prefs.stretchedApps(c);
-        remove.removeAll(want);
+        Set<String> remove = StretchRules.pendingRemoval(Prefs.stretchedApps(c), want);
         if (want.isEmpty() && remove.isEmpty()) return;
         try {
             String r = s.stretchApps(want.toArray(new String[0]), remove.toArray(new String[0]));
