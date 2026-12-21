@@ -83,7 +83,7 @@ final class AppsScreen extends Screen {
                         mirror.open(a.component);
                         getScreenManager().pop();
                     });
-            if (a.component.equals(open)) item.setText(c.getString(R.string.common_open));
+            if (a.component.equals(open)) item.setText(c.getString(R.string.car_apps_open));
             list.addItem(item.build());
         }
         return new GridTemplate.Builder()

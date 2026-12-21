@@ -311,4 +311,5 @@
     <string name="update_not_newer">Pobrana wersja nie jest nowsza</string>
     <string name="update_not_signed">Pobrana wersja nie jest podpisana</string>
     <string name="update_other_key">Aktualizacja jest podpisana innym kluczem niż ta kopia AnyAuto</string>
+    <string name="car_apps_open">Otwórz</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AnyAutoDex</string>
+    <string name="app_name" translatable="false">AnyAutoDex</string>
     <string name="common_anyauto">AnyAuto</string>
 
     <!-- Common -->
@@ -277,8 +277,7 @@
     <string name="car_dex_video_stream_failed">DeX video stream failed</string>
     <string name="car_cant_start_dex_video">Can\'t start the DeX video</string>
     <string name="car_apps_empty_body">No apps chosen yet.\nOpen AnyAuto on the phone and tick the apps for the car.</string>
-    <string name="_unused_car_apps_open">Open</string>
-    <string name="_unused_car_apps_title">Apps</string>
+    <string name="car_apps_open">Open</string>
     <string name="notice_dex_running">AnyAuto: DeX running</string>
     <string name="notice_dex_running_body">The DeX desktop is on the car screen</string>
 
@@ -290,7 +289,6 @@
     <string name="picker_hint_tick">Tick the apps to show in the car.</string>
     <string name="picker_no_match_fmt">No apps match “%1$s”</string>
     <string name="picker_clear_search">Clear search</string>
-    <string name="picker_search_icon">Search</string>
 
     <!-- Preview (Try) -->
     <string name="preview_on_car_screen">AnyAuto is on the car screen</string>

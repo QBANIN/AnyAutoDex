@@ -75,7 +75,7 @@ public final class PickerActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        Button done = Ui.filled(this, "Done");
+        Button done = Ui.filled(this, getString(R.string.common_done));
         done.setOnClickListener(v -> finish());
         LinearLayout.LayoutParams donep = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         donep.setMargins(dp(16), dp(8), dp(16), dp(12));
