@@ -1,6 +1,10 @@
 package pl.qbanin.anyautodex;
 
 import java.util.Arrays;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -19,6 +23,7 @@ public final class PureLogicTest {
         dexLabels();
         stretchRules();
         rtpPacket();
+        groupTitles();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -179,6 +184,40 @@ public final class PureLogicTest {
         return c;
     }
 
+
+    // ---- Settings group titles (PRIV-82) ----
+    // The collapsible advanced headers sit next to a chevron with 8 dp of
+    // padding, leaving ~248 dp at 14 sp on a 320 dp screen: a title that
+    // outgrows that wraps to a second line. Keep every such title (and the
+    // 17 sp group titles at 288 dp) on one line, in both locales.
+    private static void groupTitles() {
+        checkTitle("res/values/strings.xml", "settings_advanced_dex_display_fmt", 30, 4);
+        checkTitle("res/values/strings.xml", "settings_group_input", 36, -1);
+        checkTitle("res/values-pl/strings.xml", "settings_advanced_dex_display_fmt", 32, 4);
+        checkTitle("res/values-pl/strings.xml", "settings_group_input", 36, -1);
+        checkTitle("res/values-pl/strings.xml", "settings_group_privacy", 26, -1);
+        checkTitle("res/values-pl/strings.xml", "settings_finish_setup", 24, -1);
+        checkTitle("res/values-pl/strings.xml", "settings_updates_support", 24, -1);
+    }
+
+    private static void checkTitle(String path, String name, int maxChars, int count) {
+        String xml;
+        try {
+            xml = Files.readString(Path.of(path));
+        } catch (Exception e) {
+            check(false, name + " in " + path + " (unreadable: " + e.getMessage() + ")");
+            return;
+        }
+        Matcher m = Pattern.compile("<string name=\"" + Pattern.quote(name) + "\">([^<]*)</string>")
+                .matcher(xml);
+        if (!m.find()) {
+            check(false, name + " present in " + path);
+            return;
+        }
+        String value = count >= 0 ? m.group(1).replace("%1$d", Integer.toString(count)) : m.group(1);
+        check(value.length() <= maxChars,
+                name + " in " + path + " fits one line (" + value.length() + " <= " + maxChars + "): " + value);
+    }
     private static void check(boolean cond, String name) {
         checks++;
         if (!cond) {

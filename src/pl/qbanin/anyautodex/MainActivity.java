@@ -364,7 +364,14 @@ public final class MainActivity extends Activity implements Shell.Listener {
             cards.addView(c);
         }
         // DeX session card (spec PRIV-80 section 3): in DeX mode, before the app list.
-        if (Prefs.displayModeIsDex(this)) cards.addView(dexSessionCard());
+        // DeX session card (spec PRIV-80 section 3): in DeX mode, before the app list.
+        if (Prefs.displayModeIsDex(this)) {
+            View sessionCard = dexSessionCard();
+            cards.addView(sessionCard);
+            // The overlay bottom bar covers the card's action row when it rests
+            // half-scrolled: bring a partially covered card clear of the bar.
+            sessionCard.post(() -> scrollSessionCardClear(sessionCard));
+        }
         boolean none = chosen.isEmpty();
         section.setVisibility(none ? View.GONE : View.VISIBLE);
         sectionCount.setVisibility(none ? View.GONE : View.VISIBLE);
@@ -721,6 +728,10 @@ public final class MainActivity extends Activity implements Shell.Listener {
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         c.addView(top);
         LinearLayout actions = new LinearLayout(this);
+        // Stacked: the primary action takes the card's full inner width, so it
+        // stays fully touchable on narrow screens (320 dp) instead of being
+        // squeezed next to the mode switch and resting under the overlay bar.
+        actions.setOrientation(LinearLayout.VERTICAL);
         actions.setGravity(Gravity.END);
         actions.setPadding(0, dp(8), 0, 0);
         Button primary = null;
@@ -732,13 +743,16 @@ public final class MainActivity extends Activity implements Shell.Listener {
             primary.setOnClickListener(v -> DexSession.get().stop());
         } else if (state == DexSession.STARTING) {
             primary = Ui.filled(this, getString(R.string.home_dex_starting));
-            primary.setEnabled(false); // reserved width below keeps the layout from shifting
+            primary.setEnabled(false); // full-width placeholder keeps the layout from shifting
         } else { // ERROR: retry, like the attention card above
             primary = Ui.filled(this, getString(R.string.common_retry));
             primary.setOnClickListener(v -> DexSession.get().start(this));
         }
         if (primary != null) {
-            primary.setMinimumWidth(dp(128));
+            LinearLayout.LayoutParams primaryLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            primaryLp.setMargins(0, 0, 0, dp(4));
+            primary.setLayoutParams(primaryLp);
             actions.addView(primary);
         }
         Button switchMode = Ui.textButton(this, getString(R.string.home_switch_mode));
@@ -751,6 +765,21 @@ public final class MainActivity extends Activity implements Shell.Listener {
             c.animate().alpha(1f).setDuration(150).start();
         }
         return c;
+    }
+
+    /** Scrolls a session card resting half under the overlay bottom bar clear of it. */
+    private void scrollSessionCardClear(View card) {
+        int[] cardLoc = new int[2];
+        int[] listLoc = new int[2];
+        card.getLocationOnScreen(cardLoc);
+        list.getLocationOnScreen(listLoc);
+        int reserve = list.getPaddingBottom() > 0 ? list.getPaddingBottom() : dp(72);
+        int clearBottom = list.getHeight() - reserve; // in list coordinates
+        int cardTop = cardLoc[1] - listLoc[1];
+        int cardBottom = cardLoc[1] + card.getHeight() - listLoc[1];
+        if (cardBottom > clearBottom && cardTop < clearBottom) {
+            list.scrollBy(0, cardBottom - clearBottom + dp(8));
+        }
     }
 
     /** One-tap Apps <-> DeX switch from Home; mirrors SettingsActivity.selectMode. */
