@@ -163,7 +163,7 @@ public final class ControlModeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // the active input source (the touchpad now; Bluetooth arrives with the next sub-issue)
-        chip = Ui.text(this, "\u2316 Touchpad", 12, false, Ui.text2(this));
+        chip = Ui.text(this, "\u2316 " + getString(R.string.control_touchpad), 12, false, Ui.text2(this));
         GradientDrawable pill = new GradientDrawable();
         pill.setCornerRadius(Ui.dp(this, 999));
         pill.setColor(Ui.card(this));
@@ -191,7 +191,7 @@ public final class ControlModeActivity extends Activity {
         dotBg.setColor(accent);
         dot.setBackground(dotBg);
         connectingBox.addView(dot, new LinearLayout.LayoutParams(Ui.dp(this, 12), Ui.dp(this, 12)));
-        TextView connecting = Ui.text(this, "Connecting to the screen…", 14, true, Ui.text(this));
+        TextView connecting = Ui.text(this, getString(R.string.control_connecting), 14, true, Ui.text(this));
         connecting.setPadding(0, Ui.dp(this, 12), 0, 0);
         connectingBox.addView(connecting);
         stateBox.addView(connectingBox, centered());
@@ -203,18 +203,18 @@ public final class ControlModeActivity extends Activity {
         monitor.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
         monitor.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         emptyBox.addView(monitor, new LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)));
-        TextView noScreen = Ui.text(this, "No active screen", 14, true, Ui.text(this));
+        TextView noScreen = Ui.text(this, getString(R.string.control_no_active_screen), 14, true, Ui.text(this));
         noScreen.setPadding(0, Ui.dp(this, 12), 0, 0);
         emptyBox.addView(noScreen);
         TextView hint = Ui.text(this,
-                "Start an app in Android Auto on the car screen to control the cursor", 14, false, Ui.text2(this));
+                getString(R.string.control_no_active_screen_body), 14, false, Ui.text2(this));
         hint.setGravity(Gravity.CENTER);
         emptyBox.addView(hint, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         stateBox.addView(emptyBox, centered());
 
         focusBox = new FrameLayout(this);
-        TextView lost = Ui.text(this, "The app lost focus — touch the screen to return", 14, true, Ui.text(this));
+        TextView lost = Ui.text(this, getString(R.string.control_lost_focus), 14, true, Ui.text(this));
         lost.setGravity(Gravity.CENTER);
         focusBox.addView(lost, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
@@ -564,7 +564,7 @@ public final class ControlModeActivity extends Activity {
             dotRing.setStrokeWidth(Ui.dp(ControlModeActivity.this, 6));
             slopPx = Ui.dp(ControlModeActivity.this, TAP_SLOP_DP);
             deadzonePx = Ui.dp(ControlModeActivity.this, DEADZONE_DP);
-            setContentDescription("Touchpad — moves the cursor on the car screen");
+            setContentDescription(getString(R.string.control_touchpad_desc));
         }
 
         /** The cursor dot, as fractions of this view (spec §3.1). */

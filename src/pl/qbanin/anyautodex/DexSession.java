@@ -108,28 +108,28 @@ public final class DexSession {
     }
 
     /** The session card's status text (spec §5). */
-    public static String label(int state, int reason) {
+    public static String label(android.content.Context c, int state, int reason) {
         switch (state) {
             case OFF:
-                return "DeX off";
+                return c.getString(R.string.dex_off);
             case STARTING:
-                return "Starting DeX… may take ~30 s";
+                return c.getString(R.string.dex_starting);
             case ACTIVE:
-                return "DeX running";
+                return c.getString(R.string.dex_running);
             default:
                 switch (reason) {
                     case ERR_NO_SHIZUKU:
-                        return "Shizuku isn't running";
+                        return c.getString(R.string.dex_no_shizuku);
                     case ERR_SHIZUKU_NOT_ALLOWED:
-                        return "Allow AnyAuto in Shizuku";
+                        return c.getString(R.string.dex_not_allowed);
                     case ERR_DEX_UNSUPPORTED:
-                        return "This phone has no Samsung DeX";
+                        return c.getString(R.string.dex_unsupported);
                     case ERR_TIMEOUT:
-                        return "DeX didn't start (60 s)";
+                        return c.getString(R.string.dex_timeout);
                     case ERR_WFD_PORT_BUSY:
-                        return "WFD port busy";
+                        return c.getString(R.string.dex_wfd_busy);
                     default:
-                        return "DeX video stream failed";
+                        return c.getString(R.string.dex_stream_failed);
                 }
         }
     }
@@ -138,16 +138,16 @@ public final class DexSession {
      * The session card's fixing action, or null. DexUnsupported gets no button (spec §5 variant B):
      * the hint text under the card says where the switch is.
      */
-    public static String actionLabel(int state, int reason) {
+    public static String actionLabel(android.content.Context c, int state, int reason) {
         if (state != ERROR) return null;
         switch (reason) {
             case ERR_NO_SHIZUKU:
             case ERR_SHIZUKU_NOT_ALLOWED:
-                return "Open Shizuku";
+                return c.getString(R.string.dex_action_open_shizuku);
             case ERR_DEX_UNSUPPORTED:
                 return null;
             default:
-                return "Retry";
+                return c.getString(R.string.dex_action_retry);
         }
     }
 

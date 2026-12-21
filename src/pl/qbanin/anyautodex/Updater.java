@@ -170,13 +170,13 @@ final class Updater {
     private static String verify(Context c, File apk) {
         PackageManager pm = c.getPackageManager();
         PackageInfo info = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
-        if (info == null) return "the download is not an APK";
-        if (!c.getPackageName().equals(info.packageName)) return "the download is another app";
-        if (info.getLongVersionCode() <= installedCode(c)) return "the download is not newer";
-        if (info.signingInfo == null) return "the download is not signed";
+        if (info == null) return c.getString(R.string.update_not_apk);
+        if (!c.getPackageName().equals(info.packageName)) return c.getString(R.string.update_another_app);
+        if (info.getLongVersionCode() <= installedCode(c)) return c.getString(R.string.update_not_newer);
+        if (info.signingInfo == null) return c.getString(R.string.update_not_signed);
         for (Signature s : info.signingInfo.getApkContentsSigners()) {
             if (!pm.hasSigningCertificate(c.getPackageName(), s.toByteArray(), PackageManager.CERT_INPUT_RAW_X509)) {
-                return "the update is signed with another key than this copy of AnyAuto";
+                return c.getString(R.string.update_other_key);
             }
         }
         return null;

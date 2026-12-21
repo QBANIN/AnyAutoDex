@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleOwner;
 import pl.qbanin.anyautodex.Apps;
 import pl.qbanin.anyautodex.Mirror;
 import pl.qbanin.anyautodex.Prefs;
+import pl.qbanin.anyautodex.R;
 
 import java.util.List;
 
@@ -60,8 +61,8 @@ final class AppsScreen extends Screen {
         List<Apps.App> apps = Apps.chosen(c);
         if (apps.isEmpty()) {
             return new MessageTemplate.Builder(
-                    "No apps chosen yet.\nOpen AnyAuto on the phone and tick the apps for the car.")
-                    .setTitle("AnyAuto")
+                    c.getString(R.string.car_apps_empty_body))
+                    .setTitle(c.getString(R.string.common_anyauto))
                     .setHeaderAction(Action.APP_ICON)
                     .setIcon(CarIcon.APP_ICON)
                     .build();
@@ -82,11 +83,11 @@ final class AppsScreen extends Screen {
                         mirror.open(a.component);
                         getScreenManager().pop();
                     });
-            if (a.component.equals(open)) item.setText("Open");
+            if (a.component.equals(open)) item.setText(c.getString(R.string.common_open));
             list.addItem(item.build());
         }
         return new GridTemplate.Builder()
-                .setTitle("Apps")
+                .setTitle(c.getString(R.string.common_apps))
                 .setHeaderAction(open != null ? Action.BACK : Action.APP_ICON)
                 .setSingleList(list.build())
                 .build();
