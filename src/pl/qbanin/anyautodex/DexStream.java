@@ -273,6 +273,7 @@ public final class DexStream {
             // Preview-only FPS: count this frame in the 1 s window, publish on rollover.
             if (fpsWindowStartMs == 0) {
                 fpsWindowStartMs = lastFrameMs;
+                fpsWindowFrames = 1; // count the first frame too, or fps reads one low
             } else if (lastFrameMs - fpsWindowStartMs >= 1000) {
                 fps = (fpsWindowFrames + 1) * 1000L / (lastFrameMs - fpsWindowStartMs);
                 fpsWindowStartMs = lastFrameMs;

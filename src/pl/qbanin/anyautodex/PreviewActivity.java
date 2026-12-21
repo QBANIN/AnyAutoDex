@@ -372,9 +372,9 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
 
     @Override
     protected void onDestroy() {
+        dexStatsHandler.removeCallbacks(dexStatsTick);
+        if (dexStats != null) dexStats.setVisibility(View.GONE);
         if (dexStream != null) {
-            dexStatsHandler.removeCallbacks(dexStatsTick);
-            if (dexStats != null) dexStats.setVisibility(View.GONE);
             // the session outlives the activity: hand the socket back, the drain keeps it alive
             DatagramSocket s = dexStream.stopKeepingSocket();
             dexStream = null;
@@ -511,7 +511,9 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         String latency = ago < 0 ? "no frame yet"
                 : ago < 1000 ? ago + " ms since last frame"
                 : (ago / 1000) + " s since last frame";
-        dexStats.setText("DeX preview: " + dexStream.fps() + " fps · " + latency
+        // No frame for over a second (still desktop): the last published fps is stale.
+        long shownFps = ago < 0 || ago > 1000 ? 0 : dexStream.fps();
+        dexStats.setText("DeX preview: " + shownFps + " fps · " + latency
                 + " · " + dexStream.presentedFrames() + " frames");
         dexStats.setVisibility(View.VISIBLE);
         dexStatsHandler.postDelayed(dexStatsTick, 500);

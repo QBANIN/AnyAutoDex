@@ -475,16 +475,21 @@ public final class Prefs {
     public static void setDexQualityProfile(Context c, String profile) {
         if (!QUALITY_AUTO.equals(profile) && !QUALITY_PERFORMANCE.equals(profile)
                 && !QUALITY_QUALITY.equals(profile)) return;
-        p(c).edit().putString("dex_quality_profile", profile).apply();
         int[] size = dexQualitySize(profile);
+        // One edit, one apply: the profile and the size it implies land together, so a
+        // process killed mid-write can't leave Quality pointing at 1280 x 800.
+        SharedPreferences.Editor e = p(c).edit();
+        e.putString("dex_quality_profile", profile);
         if (size == null) { // Auto: sized to the car screen at DeX start
-            setDexResolutionAuto(c, true);
-            setDexCustom(c, false);
+            e.putBoolean("dex_resolution_auto", true);
+            e.putBoolean("dex_custom", false);
         } else {
-            setDexResolutionAuto(c, false);
-            setDexCustom(c, false);
-            setDexSize(c, size[0], size[1]);
+            e.putBoolean("dex_resolution_auto", false);
+            e.putBoolean("dex_custom", false);
+            e.putInt(DEX_W, size[0]);
+            e.putInt(DEX_H, size[1]);
         }
+        e.apply();
     }
 
     /** Stores the profile implied by the current resolution settings (after a manual pick). */
