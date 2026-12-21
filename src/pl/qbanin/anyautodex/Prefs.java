@@ -22,6 +22,7 @@ public final class Prefs {
     private static final String AUTO_UPDATE = "auto_update";
     private static final String UPDATE_CHECKED = "update_checked";
     private static final String UPDATE_VERSION = "update_version";
+    private static final String UPDATE_CHECK_ERROR = "update_check_error";
     private static final String NAV_BAR = "nav_bar";
     private static final String NAV_RIGHT = "nav_right";
     private static final String PHONE_GROUP = "phone_group";
@@ -261,6 +262,14 @@ public final class Prefs {
 
     static long lastUpdateCheck(Context c) {
         return p(c).getLong(UPDATE_CHECKED, 0);
+    }
+    /** Error of the last check, "" if it was OK, null if never checked (Home shows the date too). */
+    static String updateCheckError(Context c) {
+        return p(c).getString(UPDATE_CHECK_ERROR, null);
+    }
+
+    static void setUpdateCheckError(Context c, String error) {
+        p(c).edit().putString(UPDATE_CHECK_ERROR, error == null ? "" : error).apply();
     }
 
     static void setLastUpdateCheck(Context c, long when) {

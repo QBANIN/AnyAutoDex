@@ -28,6 +28,8 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.List;
 
 /**
@@ -301,6 +303,18 @@ public final class MainActivity extends Activity implements Shell.Listener {
             news.setOnClickListener(v -> Updater.openReleasePage(this));
             ((LinearLayout) c.findViewWithTag("buttons")).addView(news, 0);
             cards.addView(c);
+        }
+        // Last update check (from QBANIN/AnyAutoDex): date + OK / error, not just the log.
+        // A ready update already has its own card above; this row covers the up-to-date and
+        // failed cases, which otherwise left no trace on Home.
+        if (update == null && Prefs.lastUpdateCheck(this) > 0) {
+            String err = Prefs.updateCheckError(this);
+            String when = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                    .format(new Date(Prefs.lastUpdateCheck(this)));
+            cards.addView(slim(Ui.icon(this, R.drawable.ic_check, Ui.text2(this)), null,
+                    err != null && !err.isEmpty()
+                            ? "Updates last checked " + when + " — couldn't check: " + err
+                            : "Updates last checked " + when + " — up to date"));
         }
         long version = versionCode();
         if (!installedForCar(this) && !Prefs.installCardHidden(this, version)) {
