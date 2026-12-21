@@ -24,6 +24,7 @@ public final class PureLogicTest {
         stretchRules();
         rtpPacket();
         groupTitles();
+        coverMap();
         dragStart();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -248,6 +249,22 @@ public final class PureLogicTest {
         String value = count >= 0 ? m.group(1).replace("%1$d", Integer.toString(count)) : m.group(1);
         check(value.length() <= maxChars,
                 name + " in " + path + " fits one line (" + value.length() + " <= " + maxChars + "): " + value);
+    }
+    // ---- CoverMap ----
+    private static void coverMap() {
+        // Phone preview 2142x1080 showing a 1600x900 stream: fill crops
+        // ~62 view px top and bottom, so a title-bar tap must map below
+        // the old linear value (95 -> ~118, not 79).
+        float y = CoverMap.mapY(95, 2142, 1080, 1600, 900);
+        check(y > 110 && y < 125, "cover y undoes vertical crop (" + y + ")");
+        check(Math.abs(CoverMap.mapX(1000, 2142, 1080, 1600, 900) - 1000f / 2142f * 1600f) < 1,
+                "cover x is linear when width is the binding axis");
+        // Same aspect: identity.
+        check(CoverMap.mapY(500, 1600, 900, 1600, 900) == 500, "cover identity same aspect");
+        check(CoverMap.mapX(800, 1600, 900, 1600, 900) == 800, "cover identity x same aspect");
+        // Narrow view: horizontal crop instead.
+        float x = CoverMap.mapX(100, 900, 1080, 1600, 900);
+        check(x > 500 && x < 515, "cover x undoes horizontal crop (" + x + ")");
     }
     private static void check(boolean cond, String name) {
         checks++;
