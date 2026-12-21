@@ -17,6 +17,7 @@ import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -50,6 +51,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
     private final AppAdapter adapter = new AppAdapter();
     private List<Apps.App> chosen = new ArrayList<>();
     private int lastDexState = -1; // for the session card crossfade, on state change only
+    private View dexCard; // latest DeX session card, for scroll-into-view after a rebuild
+    private boolean pendingDexScroll;
     private final Runnable carChanged = this::refresh;
 
     @Override
@@ -386,6 +389,26 @@ public final class MainActivity extends Activity implements Shell.Listener {
             empty.setVisibility(none ? View.VISIBLE : View.GONE);
         }
         adapter.notifyDataSetChanged();
+        // On a session state change, scroll the DeX card clear of the bottom bar
+        // (a plain rebuild leaves it under the bar on tall headers). Wait for the
+        // next full layout: list.post() fires before the new header is measured.
+        if (pendingDexScroll) {
+            pendingDexScroll = false;
+            ViewTreeObserver.OnGlobalLayoutListener l = new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override public void onGlobalLayout() {
+                    list.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    if (dexCard == null || dexCard.getParent() == null || dexCard.getHeight() == 0) return;
+                    int[] cardLoc = new int[2];
+                    int[] listLoc = new int[2];
+                    dexCard.getLocationOnScreen(cardLoc);
+                    list.getLocationOnScreen(listLoc);
+                    int dy = cardLoc[1] + dexCard.getHeight()
+                            - (listLoc[1] + list.getHeight() - dp(72));
+                    if (dy > 0) list.scrollBy(0, dy);
+                }
+            };
+            list.getViewTreeObserver().addOnGlobalLayoutListener(l);
+        }
     }
 
     // ------------------------------------------------------------------ first-drive checklist
@@ -721,7 +744,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         c.addView(top);
         LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.END);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(0, dp(8), 0, 0);
         Button primary = null;
         if (state == DexSession.OFF) {
@@ -738,14 +761,21 @@ public final class MainActivity extends Activity implements Shell.Listener {
             primary.setOnClickListener(v -> DexSession.get().start(this));
         }
         if (primary != null) {
-            primary.setMinimumWidth(dp(128));
-            actions.addView(primary);
+            // Full width: on a 320 dp-wide screen a side-by-side row squeezed
+            // Start under the bottom bar; a full-width button is always tappable.
+            actions.addView(primary, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
+        c.addView(actions);
+        LinearLayout switchRow = new LinearLayout(this);
+        switchRow.setGravity(Gravity.END);
         Button switchMode = Ui.textButton(this, getString(R.string.home_switch_mode));
         switchMode.setEnabled(!DexSession.get().busy());
         switchMode.setOnClickListener(v -> switchMode());
-        actions.addView(switchMode);
-        c.addView(actions);
+        switchRow.addView(switchMode);
+        c.addView(switchRow);
+        dexCard = c;
+        if (changed) pendingDexScroll = true;
         if (changed && !Ui.reducedMotion(this)) {
             c.setAlpha(0f);
             c.animate().alpha(1f).setDuration(150).start();

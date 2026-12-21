@@ -106,7 +106,7 @@
     <!-- Settings -->
     <string name="settings_display_mode">Display mode</string>
     <string name="settings_group_mode">Mode</string>
-    <string name="settings_group_input">Control and input (4 options)</string>
+    <string name="settings_group_input">Control and input</string>
     <string name="settings_group_diagnostics">Diagnostics</string>
     <string name="settings_group_privacy">Privacy and trust</string>
     <string name="home_switch_mode">Switch mode</string>

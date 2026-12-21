@@ -1085,7 +1085,7 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.settings_trust_4),
         };
         for (String l : lines) {
-            TextView t = Ui.caption(this, "• " + l);
+            TextView t = Ui.text(this, "• " + l, 13, false, Ui.text2(this));
             t.setPadding(0, dp(2), 0, dp(2));
             card.addView(t);
         }
