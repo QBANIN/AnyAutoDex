@@ -429,6 +429,8 @@ public final class Prefs {
         p(c).edit().putString(DEX_LAST_ERROR, text)
                 .putLong(DEX_LAST_ERROR_AT, System.currentTimeMillis())
                 .putInt(DEX_ERRORS, dexErrors(c) + 1).apply();
+    }
+
     /** Debug dump of the raw DeX datagrams (default off): no dexdump_*.bin file is written. */
     public static boolean dexDumpEnabled(Context c) {
         return p(c).getBoolean("dex_dump", false);
