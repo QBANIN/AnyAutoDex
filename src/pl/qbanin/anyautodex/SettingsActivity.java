@@ -379,7 +379,7 @@ public final class SettingsActivity extends Activity {
                 (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
         content.addView(card);
         // Advanced: DeX display — collapsed by default, expanded state only in memory
-        int count = 2 + (Prefs.dexCustom(this) ? 2 : 0);
+        int count = 4 + (Prefs.dexCustom(this) ? 2 : 0);
         content.addView(advancedHeader("Advanced — DeX display (" + count + " options)",
                 dexDisplayExpanded, () -> {
                     dexDisplayExpanded = !dexDisplayExpanded;
@@ -400,6 +400,13 @@ public final class SettingsActivity extends Activity {
                         "Exact DeX desktop height in pixels. Only for the Custom resolution.",
                         String.valueOf(h), v -> chooseCustomDim(false)));
             }
+            adv.addView(optionRow("Quality profile",
+                    "Auto fits the car screen; Performance is the safe 1280 × 800; Quality is 1920 × 1080 and may heat the phone and drain the battery more. Changing the profile restarts DeX.",
+                    dexQualityLabel(Prefs.dexQualityProfile(this)), v -> chooseQualityProfile()));
+            adv.addView(switchRow("DeX debug dump",
+                    "Writes raw DeX video datagrams to a dexdump_*.bin file (max 4096 packets / 8 MB). Off by default; no restart needed.",
+                    Prefs.dexDumpEnabled(this),
+                    (sw, on) -> Prefs.setDexDumpEnabled(this, on)));
             adv.addView(optionRow("DPI",
                     "Density of the DeX desktop. Higher = smaller, sharper text; lower = larger touch targets. A change restarts DeX.",
                     String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
@@ -744,6 +751,40 @@ public final class SettingsActivity extends Activity {
         if (i != null) startActivity(i);
     }
 
+    private static String dexQualityLabel(String profile) {
+        if (Prefs.QUALITY_AUTO.equals(profile)) return "Auto (car screen)";
+        if (Prefs.QUALITY_PERFORMANCE.equals(profile)) return "Performance (1280 × 800)";
+        if (Prefs.QUALITY_QUALITY.equals(profile)) return "Quality (1920 × 1080)";
+        return "Custom";
+    }
+
+    private void chooseQualityProfile() {
+        String[] profiles = {Prefs.QUALITY_AUTO, Prefs.QUALITY_PERFORMANCE, Prefs.QUALITY_QUALITY};
+        String[] items = {
+                "Auto (car screen)",
+                "Performance (1280 × 800)",
+                "Quality (1920 × 1080) — may heat the phone and drain the battery"};
+        String current = Prefs.dexQualityProfile(this);
+        // A Custom resolution is not a profile: preselect Performance, the safe default.
+        if (!current.equals(Prefs.QUALITY_AUTO) && !current.equals(Prefs.QUALITY_PERFORMANCE)
+                && !current.equals(Prefs.QUALITY_QUALITY)) current = Prefs.QUALITY_PERFORMANCE;
+        choose("Quality profile", dexQualityLabel(current), items, which -> {
+            String profile = profiles[which];
+            if (profile.equals(Prefs.dexQualityProfile(this))) {
+                refresh();
+                return;
+            }
+            Prefs.setDexQualityProfile(this, profile);
+            if (DexSession.get().state() == DexSession.ACTIVE) {
+                Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
+                DexSession.get().restart(this);
+            } else {
+                Toast.makeText(this, "Quality profile changed — applies on the next DeX start",
+                        Toast.LENGTH_SHORT).show();
+            }
+            refresh();
+        });
+    }
     private void chooseResolution() {
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
         // fixed presets, no manual entry needed: w < 0 = Auto (car screen), w == 0 = Custom
@@ -768,6 +809,7 @@ public final class SettingsActivity extends Activity {
                         boolean wasAuto = Prefs.dexResolutionAuto(this);
                         Prefs.setDexResolutionAuto(this, true);
                         Prefs.setDexCustom(this, false);
+                        Prefs.noteDexResolution(this);
                         if (!wasAuto && DexSession.get().state() == DexSession.ACTIVE) {
                             Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
                             DexSession.get().restart(this);
@@ -777,6 +819,7 @@ public final class SettingsActivity extends Activity {
                         // Custom: keep the current values, show the two rows below
                         Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, true);
+                        Prefs.noteDexResolution(this);
                         refresh();
                     } else {
                         Prefs.setDexResolutionAuto(this, false);
@@ -828,6 +871,7 @@ public final class SettingsActivity extends Activity {
 
     private void applyDexSize(int w, int h) {
         Prefs.setDexSize(this, w, h);
+        Prefs.noteDexResolution(this);
         if (DexSession.get().state() == DexSession.ACTIVE) {
             Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
             DexSession.get().restart(this);

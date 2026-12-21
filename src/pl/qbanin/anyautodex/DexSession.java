@@ -69,8 +69,9 @@ public final class DexSession {
     // the app's context, for the Shizuku auto-retry and the session notification
     private Context appCtx;
 
-    // TEMP debug: dump the raw datagrams (4-byte BE length + full bytes) so the proprietary
-    // WFD framing can be studied offline; bounded by packet count and total bytes
+    // Debug dump (Prefs.dexDumpEnabled, default off): raw datagrams (4-byte BE length + full
+    // bytes) so the proprietary WFD framing can be studied offline; bounded by packet count
+    // and total bytes, counters reset when the file closes
     private java.io.RandomAccessFile dumpFile;
     private long dumpBytesWritten;
     private int dumpPkts;
@@ -274,6 +275,7 @@ public final class DexSession {
         }
         runningW = 0;
         runningH = 0;
+        closeDump(); // next session gets a fresh file and a fresh 4096-packet / 8 MB budget
     }
 
     /**
@@ -444,16 +446,20 @@ public final class DexSession {
     }
 
     /**
-     * TEMP debug: append one raw datagram (4-byte BE length + bytes) to the dump file. Called
+     * Append one raw datagram (4-byte BE length + bytes) to the dump file. Called
      * from the drain loop and from DexStream; the first datagram creates the file in the app's
      * external files dir so the user can share it. Bounded by packet count and total bytes.
+     * Off by default (Prefs.dexDumpEnabled): with no flag the hot path does one pref read.
      */
     public synchronized void dumpDatagram(byte[] d, int off, int len) {
-        if (d == null || len <= 0) return;
+        if (d == null || len <= 0 || appCtx == null) return;
+        if (!Prefs.dexDumpEnabled(appCtx)) {
+            if (dumpFile != null) closeDump(); // turned off mid-session: close and reset
+            return;
+        }
         if (dumpPkts >= DUMP_MAX_PKTS || dumpBytesWritten + 4L + len > DUMP_MAX_BYTES) return;
         try {
             if (dumpFile == null) {
-                if (appCtx == null) return;
                 java.io.File dir = appCtx.getExternalFilesDir(null);
                 if (dir == null) return;
                 java.io.File f = new java.io.File(dir, "dexdump_" + (System.currentTimeMillis() / 1000) + ".bin");
@@ -472,12 +478,21 @@ public final class DexSession {
             }
         } catch (Exception e) {
             Log.w(TAG, "dex dump failed: " + e);
+            closeDump();
+        }
+    }
+
+    /** Closes the dump file (if any) and resets its counters, so the next file gets a full budget. */
+    public synchronized void closeDump() {
+        if (dumpFile != null) {
             try {
-                if (dumpFile != null) dumpFile.close();
+                dumpFile.close();
             } catch (Exception ignored) {
             }
             dumpFile = null;
         }
+        dumpBytesWritten = 0;
+        dumpPkts = 0;
     }
 
     /**
