@@ -562,7 +562,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
                             v -> Shell.requestPermission()));
                 } else if (reason == DexSession.ERR_NO_SHIZUKU) {
                     items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                            DexSession.label(DexSession.ERROR, reason), "Open " + shizuku,
+                            DexSession.label(DexSession.ERROR, reason),
+                                    Shell.manager() == null ? "Get Shizuku" : "Open " + shizuku,
                             v -> openShizuku()));
                 } else {
                     items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
@@ -629,7 +630,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        int tint = item.state == ChecklistState.OK ? Ui.accent(this)
+        int tint = item.state == ChecklistState.OK || item.state == ChecklistState.RESOLVED
+                ? Ui.accent(this)
                 : item.state == ChecklistState.WAITING ? Ui.text2(this) : Ui.text(this);
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Ui.icon(this, item.icon, tint));
