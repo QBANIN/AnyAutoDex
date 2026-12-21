@@ -1,5 +1,7 @@
 package pl.qbanin.anyautodex;
 
+import android.app.Activity;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -78,6 +80,70 @@ final class Ui {
 
     static int text2(Context c) {
         return attrColor(c, android.R.attr.textColorSecondary);
+    }
+
+    // ---- Material 3 role aliases over the system colours above (no new AAR) ----
+    static int primary(Context c) { return accent(c); }
+    static int onPrimary(Context c) { return onAccent(c); }
+    static int primaryContainer(Context c) { return accentContainer(c); }
+    static int onPrimaryContainer(Context c) { return onAccentContainer(c); }
+    static int surface(Context c) { return card(c); }
+    static int onSurface(Context c) { return text(c); }
+    static int onSurfaceVariant(Context c) { return text2(c); }
+    static int error(Context c) {
+        return night(c) ? sys(c, android.R.color.system_error_100, 0xFFFFB4AB)
+                : sys(c, android.R.color.system_error_700, 0xFFBA1A1A);
+    }
+
+    static int surfaceContainer(Context c) {
+        return night(c) ? sys(c, android.R.color.system_neutral1_900, 0xFF24272E)
+                : sys(c, android.R.color.system_neutral1_100, 0xFFE6E9F0);
+    }
+
+    static int outlineVariant(Context c) {
+        return night(c) ? sys(c, android.R.color.system_neutral2_600, 0xFF8E9099)
+                : sys(c, android.R.color.system_neutral2_400, 0xFFC9CBD2);
+    }
+
+    /** 17 sp medium: card / group titles. */
+    static TextView title(Context c, CharSequence s) { return text(c, s, 17, true, onSurface(c)); }
+
+    /** 14 sp regular: body copy. */
+    static TextView body(Context c, CharSequence s) { return text(c, s, 14, false, onSurface(c)); }
+
+    /** 14 sp medium: buttons and segment labels. */
+    static TextView label(Context c, CharSequence s) { return text(c, s, 14, true, onSurface(c)); }
+
+    /** 12 sp regular: hints and captions. */
+    static TextView caption(Context c, CharSequence s) { return text(c, s, 12, false, onSurfaceVariant(c)); }
+
+    /** Secondary action: outlined pill, primary text, 48 dp minimum height. */
+    static Button outlined(Context c, String label) {
+        Button b = baseButton(c, label, primary(c));
+        GradientDrawable g = round(0x00000000, dp(c, 24));
+        g.setStroke(dp(c, 1), outlineVariant(c));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(primary(c) & 0x33FFFFFF), g, null));
+        return b;
+    }
+
+    /** System animations off (Settings.Global animator / transition scale == 0). */
+    static boolean reducedMotion(Context c) {
+        try {
+            if (android.provider.Settings.Global.getInt(c.getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE) == 0) return true;
+        } catch (Exception ignored) {
+        }
+        try {
+            if (android.provider.Settings.Global.getInt(c.getContentResolver(),
+                    android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE) == 0) return true;
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    /** 200 ms fade between activities; a no-op under reduced motion. */
+    static void fade(Activity a) {
+        if (!reducedMotion(a)) a.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
     }
 
     private static int attrColor(Context c, int attr) {

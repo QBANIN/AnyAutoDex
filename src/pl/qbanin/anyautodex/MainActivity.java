@@ -35,7 +35,7 @@ import java.util.List;
 /**
  * Home: status cards only when something needs doing (the car
  * has the display, Shizuku isn't ready, not installed for the car), then the apps in the car with
- * Try, a bottom bar (Settings | Help | pinned Choose apps), and a slim DeX Start/Stop strip
+ * Try, a bottom bar (Settings | Help | pinned Choose apps), and a DeX session card
  * in DeX mode. The overflow menu still offers Settings too.
  */
 public final class MainActivity extends Activity implements Shell.Listener {
@@ -49,6 +49,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     private ListView list;
     private final AppAdapter adapter = new AppAdapter();
     private List<Apps.App> chosen = new ArrayList<>();
+    private int lastDexState = -1; // for the session card crossfade, on state change only
     private final Runnable carChanged = this::refresh;
 
     @Override
@@ -71,7 +72,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         sectionCount = Ui.text(this, "", 14, false, Ui.text2(this));
         sec.addView(sectionCount);
         Button preview = Ui.textButton(this, getString(R.string.home_preview));
-        preview.setOnClickListener(v -> startActivity(new Intent(this, PreviewActivity.class)));
+        preview.setOnClickListener(v -> { startActivity(new Intent(this, PreviewActivity.class)); Ui.fade(this); });
         sec.addView(preview);
         header.addView(sec);
 
@@ -100,15 +101,15 @@ public final class MainActivity extends Activity implements Shell.Listener {
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
         Button settingsB = Ui.textButton(this, getString(R.string.common_settings));
-        settingsB.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        settingsB.setOnClickListener(v -> { startActivity(new Intent(this, SettingsActivity.class)); Ui.fade(this); });
         bottomBar.addView(settingsB, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         Button helpB = Ui.textButton(this, getString(R.string.common_help));
-        helpB.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
+        helpB.setOnClickListener(v -> { startActivity(new Intent(this, HelpActivity.class)); Ui.fade(this); });
         bottomBar.addView(helpB, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
         Button choose = Ui.filled(this, getString(R.string.home_choose_apps));
-        choose.setOnClickListener(v -> startActivity(new Intent(this, PickerActivity.class)));
+        choose.setOnClickListener(v -> { startActivity(new Intent(this, PickerActivity.class)); Ui.fade(this); });
         LinearLayout.LayoutParams chooseLp = new LinearLayout.LayoutParams(0, dp(48), 1);
         chooseLp.setMargins(dp(8), 0, 0, 0);
         bottomBar.addView(choose, chooseLp);
@@ -201,6 +202,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == MENU_SETTINGS) {
             startActivity(new Intent(this, SettingsActivity.class));
+            Ui.fade(this);
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -361,36 +363,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
                     });
             cards.addView(c);
         }
-        // DeX session strip (slim, not a card): only in DeX mode, and only when it can
-        // be started or stopped here. STARTING/ERROR already have the attention card above.
-        if (!checklistExpanded && Prefs.displayModeIsDex(this)) {
-            int state = DexSession.get().state();
-            if (state == DexSession.OFF || state == DexSession.ACTIVE) {
-                boolean off = state == DexSession.OFF;
-                LinearLayout strip = new LinearLayout(this);
-                strip.setOrientation(LinearLayout.HORIZONTAL);
-                strip.setGravity(Gravity.CENTER_VERTICAL);
-                strip.setMinimumHeight(dp(48));
-                strip.setPadding(dp(16), dp(8), dp(16), dp(8));
-                ImageView iv = new ImageView(this);
-                iv.setImageDrawable(Ui.icon(this,
-                        off ? R.drawable.ic_shell : R.drawable.ic_car,
-                        off ? Ui.text2(this) : Ui.accent(this)));
-                iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                strip.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
-                TextView t = Ui.text(this,
-                        DexSession.label(this, state, DexSession.get().errorReason()), 14, false, Ui.text2(this));
-                t.setPadding(dp(12), 0, 0, 0);
-                strip.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                Button b = Ui.textButton(this, off ? getString(R.string.common_start_dex) : getString(R.string.common_stop_dex));
-                b.setOnClickListener(v -> {
-                    if (off) DexSession.get().start(this);
-                    else DexSession.get().stop();
-                });
-                strip.addView(b);
-                cards.addView(strip);
-            }
-        }
+        // DeX session card (spec PRIV-80 section 3): in DeX mode, before the app list.
+        if (Prefs.displayModeIsDex(this)) cards.addView(dexSessionCard());
         boolean none = chosen.isEmpty();
         section.setVisibility(none ? View.GONE : View.VISIBLE);
         sectionCount.setVisibility(none ? View.GONE : View.VISIBLE);
@@ -716,6 +690,78 @@ public final class MainActivity extends Activity implements Shell.Listener {
         return r;
     }
 
+    /** DeX session card on Home (PRIV-80 section 3): state + filled Start/Stop + mode switch. */
+    private View dexSessionCard() {
+        int state = DexSession.get().state();
+        int reason = DexSession.get().errorReason();
+        boolean changed = state != lastDexState;
+        lastDexState = state;
+        boolean error = state == DexSession.ERROR;
+        int bg = error ? Ui.errorContainer(this) : Ui.surface(this);
+        int fg = error ? Ui.onErrorContainer(this) : Ui.onSurface(this);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(16), dp(16), dp(16), dp(8));
+        c.setBackground(Ui.round(bg, dp(16)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(12), dp(16), 0);
+        c.setLayoutParams(lp);
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this,
+                state == DexSession.ACTIVE ? R.drawable.ic_car
+                        : error ? R.drawable.ic_phone_alert : R.drawable.ic_shell,
+                state == DexSession.ACTIVE ? Ui.primary(this) : error ? fg : Ui.onSurfaceVariant(this)));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        top.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        TextView t = Ui.text(this, DexSession.label(this, state, reason), 16, true, fg);
+        t.setPadding(dp(12), 0, 0, 0);
+        top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        c.addView(top);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.END);
+        actions.setPadding(0, dp(8), 0, 0);
+        Button primary = null;
+        if (state == DexSession.OFF) {
+            primary = Ui.filled(this, getString(R.string.common_start_dex));
+            primary.setOnClickListener(v -> DexSession.get().start(this));
+        } else if (state == DexSession.ACTIVE) {
+            primary = Ui.filled(this, getString(R.string.common_stop_dex));
+            primary.setOnClickListener(v -> DexSession.get().stop());
+        } else if (state == DexSession.STARTING) {
+            primary = Ui.filled(this, getString(R.string.home_dex_starting));
+            primary.setEnabled(false); // reserved width below keeps the layout from shifting
+        } else { // ERROR: retry, like the attention card above
+            primary = Ui.filled(this, getString(R.string.common_retry));
+            primary.setOnClickListener(v -> DexSession.get().start(this));
+        }
+        if (primary != null) {
+            primary.setMinimumWidth(dp(128));
+            actions.addView(primary);
+        }
+        Button switchMode = Ui.textButton(this, getString(R.string.home_switch_mode));
+        switchMode.setOnClickListener(v -> switchMode());
+        actions.addView(switchMode);
+        c.addView(actions);
+        if (changed && !Ui.reducedMotion(this)) {
+            c.setAlpha(0f);
+            c.animate().alpha(1f).setDuration(150).start();
+        }
+        return c;
+    }
+
+    /** One-tap Apps <-> DeX switch from Home; mirrors SettingsActivity.selectMode. */
+    private void switchMode() {
+        if (DexSession.get().busy()) return;
+        boolean toDex = !Prefs.displayModeIsDex(this);
+        if (toDex && !DexSession.dexUsable()) return;
+        Prefs.setDisplayMode(this, toDex ? "dex" : "apps");
+        if (!toDex) DexSession.get().stop();
+        refresh();
+    }
+
     private View card(int icon, String title, String body) {
         return card(icon, title, body, null, null);
     }
@@ -801,6 +847,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     private void tryApp(Apps.App a) {
         if (Mirror.carShowing()) return;
         startActivity(new Intent(this, PreviewActivity.class).putExtra(PreviewActivity.EXTRA_APP, a.component));
+        Ui.fade(this);
     }
 
     private void openStore() {

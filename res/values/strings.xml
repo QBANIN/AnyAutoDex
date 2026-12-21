@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">AnyAutoDex</string>
-    <string name="common_anyauto">AnyAuto</string>
+    <string name="common_anyauto">AnyAutoDex</string>
 
     <!-- Common -->
     <string name="common_settings">Settings</string>
@@ -34,7 +34,7 @@
     <string name="dex_starting">Starting DeX… may take ~30 s</string>
     <string name="dex_running">DeX running</string>
     <string name="dex_no_shizuku">Shizuku isn\'t running</string>
-    <string name="dex_not_allowed">Allow AnyAuto in Shizuku</string>
+    <string name="dex_not_allowed">Allow AnyAutoDex in Shizuku</string>
     <string name="dex_unsupported">This phone has no Samsung DeX</string>
     <string name="dex_timeout">DeX didn\'t start (60 s)</string>
     <string name="dex_wfd_busy">WFD port busy</string>
@@ -47,7 +47,7 @@
     <string name="home_section_in_car">In the car</string>
     <string name="home_preview">Preview</string>
     <string name="home_choose_apps">Choose apps</string>
-    <string name="home_install_body">Android Auto only runs apps installed from Google Play. Reinstall AnyAuto with UnknownAuto before using it in a car. The desktop head unit works either way.</string>
+    <string name="home_install_body">Android Auto only runs apps installed from Google Play. Reinstall AnyAutoDex with UnknownAuto before using it in a car. The desktop head unit works either way.</string>
     <string name="home_on_car_screen">On the car screen</string>
     <string name="home_on_car_body_blocked">The car is using the display. Try is unavailable meanwhile.</string>
     <string name="home_on_car_body_phone_awake">The car is using the display. The phone stays awake with its screen off. Try is unavailable meanwhile.</string>
@@ -55,17 +55,17 @@
     <string name="home_shizuku_running_fmt">%1$s is running</string>
     <string name="home_connecting_fmt">Connecting to %1$s…</string>
     <string name="home_shizuku_not_installed">Shizuku isn\'t installed</string>
-    <string name="home_shizuku_not_installed_body">AnyAuto needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.</string>
+    <string name="home_shizuku_not_installed_body">AnyAutoDex needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.</string>
     <string name="home_shizuku_not_running_fmt">%1$s isn\'t running</string>
     <string name="home_shizuku_not_running_body_fmt">Start it in %1$s: Wireless debugging, then Start. It stops at every reboot.</string>
     <string name="home_shizuku_too_old">Shizuku is too old</string>
     <string name="home_shizuku_too_old_body">Update Shizuku to version 11 or newer.</string>
-    <string name="home_allow_in_fmt">Allow AnyAuto in %1$s</string>
+    <string name="home_allow_in_fmt">Allow AnyAutoDex in %1$s</string>
     <string name="home_allow_body_fmt">%1$s asks once. Choose Allow all the time.</string>
     <string name="home_dex_on_fix_shizuku">DeX mode is on; fix Shizuku to use it.</string>
     <string name="home_update_ready_fmt">AnyAutoDex %1$s is ready</string>
-    <string name="home_update_ready_ua">Tap Update, then Install in UnknownAuto. UnknownAuto keeps AnyAuto installed the way Android Auto accepts.</string>
-    <string name="home_update_ready_no_ua">Updates install with UnknownAuto, so Android Auto keeps accepting AnyAuto. Get UnknownAuto first.</string>
+    <string name="home_update_ready_ua">Tap Update, then Install in UnknownAuto. UnknownAuto keeps AnyAutoDex installed the way Android Auto accepts.</string>
+    <string name="home_update_ready_no_ua">Updates install with UnknownAuto, so Android Auto keeps accepting AnyAutoDex. Get UnknownAuto first.</string>
     <string name="home_whats_new">What\'s new</string>
     <string name="home_update_checked_error_fmt">Updates last checked %1$s — couldn\'t check: %2$s</string>
     <string name="home_update_checked_ok_fmt">Updates last checked %1$s — up to date</string>
@@ -74,7 +74,7 @@
     <string name="home_dark_title_maybe">The phone\'s screen may go dark in the car</string>
     <string name="home_dark_body_certain_prefix">On this phone, the car screen only runs while the phone is awake. So while</string>
     <string name="home_dark_body_maybe_prefix">On some phones, the car screen only runs while the phone is awake. On those, while</string>
-    <string name="home_dark_body_common">the car shows AnyAuto, the phone stays awake with its screen off. That\'s on purpose, not a crash: the screen comes back when you leave AnyAuto in the car. To keep it on, turn on Keep the phone\'s screen on in Settings.</string>
+    <string name="home_dark_body_common">the car shows AnyAutoDex, the phone stays awake with its screen off. That\'s on purpose, not a crash: the screen comes back when you leave AnyAutoDex in the car. To keep it on, turn on Keep the phone\'s screen on in Settings.</string>
     <string name="home_got_it">Got it</string>
     <plurals name="home_section_count">
         <item quantity="one">1 app</item>
@@ -93,11 +93,11 @@
     <string name="home_unknownauto_open">Open UnknownAuto</string>
     <string name="home_unknownauto_get">Get UnknownAuto</string>
     <string name="home_checklist_shizuku_working">Shizuku is working</string>
-    <string name="home_checklist_permission">AnyAuto has permission</string>
+    <string name="home_checklist_permission">AnyAutoDex has permission</string>
     <string name="home_checklist_first_shizuku">First get Shizuku working.</string>
     <string name="home_checklist_unknownauto">UnknownAuto is installed</string>
     <string name="home_checklist_unknownauto_body">Android Auto only runs apps installed from Google Play. UnknownAuto does that install.</string>
-    <string name="home_checklist_installed_for_car">AnyAuto is installed for the car</string>
+    <string name="home_checklist_installed_for_car">AnyAutoDex is installed for the car</string>
     <string name="home_checklist_first_unknownauto">First install UnknownAuto.</string>
     <string name="home_checklist_dex_supported">This phone supports DeX</string>
     <string name="home_checklist_dex_start_check">Start DeX to check whether this phone supports it.</string>
@@ -105,6 +105,12 @@
 
     <!-- Settings -->
     <string name="settings_display_mode">Display mode</string>
+    <string name="settings_group_mode">Mode</string>
+    <string name="settings_group_input">Control and input (4 options)</string>
+    <string name="settings_group_diagnostics">Diagnostics</string>
+    <string name="settings_group_privacy">Privacy and trust</string>
+    <string name="home_switch_mode">Switch mode</string>
+    <string name="home_dex_starting">Starting…</string>
     <string name="settings_mode_dex">Samsung DeX</string>
     <string name="settings_dex_requires_samsung">Requires a Samsung phone with Samsung DeX</string>
     <string name="settings_dex_no_samsung">No Samsung DeX here: a DeX-like desktop runs on the virtual display</string>
@@ -139,14 +145,14 @@
     <string name="settings_touchpad_sensitivity">Touchpad sensitivity</string>
     <string name="settings_touchpad_sensitivity_desc">How fast the pointer moves for a given touchpad movement. Higher = faster.</string>
     <string name="settings_nav_bar_side">Navigation bar side</string>
-    <string name="settings_nav_bar_side_desc">Which side of the car screen AnyAuto\'s navigation bar sits on.</string>
+    <string name="settings_nav_bar_side_desc">Which side of the car screen AnyAutoDex\'s navigation bar sits on.</string>
     <string name="settings_nav_right">Right</string>
     <string name="settings_nav_left">Left</string>
     <string name="settings_pointer_buttons_knob">Pointer buttons (knob)</string>
     <string name="settings_pointer_buttons_knob_desc">Adds Pointer buttons for cars with a knob and no pan button. Turning on shows a one-time explanation.</string>
     <string name="settings_touchpad_keyboard_phone">Touchpad + keyboard on the phone</string>
     <string name="settings_touchpad_keyboard_phone_desc">Open the on-phone touchpad and keyboard controls for the car display.</string>
-    <string name="settings_not_connected_yet">Not connected to Android Auto yet: connect the phone to the car and choose AnyAuto for it.</string>
+    <string name="settings_not_connected_yet">Not connected to Android Auto yet: connect the phone to the car and choose AnyAutoDex for it.</string>
     <string name="settings_full_screen">Full screen in the car</string>
     <string name="settings_full_screen_desc">Lets the app use the whole car display, without Android Auto\'s bar over it. Turn off if the app\'s own controls are covered.</string>
     <string name="settings_stretch_portrait">Stretch portrait apps</string>
@@ -180,7 +186,7 @@
     <string name="settings_status_running">Running</string>
     <string name="settings_status_not_installed">Not installed</string>
     <string name="settings_status_not_running">Not running</string>
-    <string name="settings_setup_anyauto_in_shizuku">AnyAuto in Shizuku</string>
+    <string name="settings_setup_anyauto_in_shizuku">AnyAutoDex in Shizuku</string>
     <string name="settings_status_allowed">Allowed</string>
     <string name="settings_status_not_allowed">Not allowed</string>
     <string name="settings_setup_dex_mode">DeX mode</string>
@@ -224,13 +230,13 @@
     <!-- Help -->
     <string name="help_setup_heading">Set up</string>
     <string name="help_setup_1">1. Install Shizuku, or a Shizuku fork such as Shevery, and start it (Wireless debugging, then Start). It has to be started again after every reboot.</string>
-    <string name="help_setup_2">2. For a car, install AnyAuto with UnknownAuto: Android Auto only runs apps installed from Google Play. The desktop head unit doesn\'t check.</string>
+    <string name="help_setup_2">2. For a car, install AnyAutoDex with UnknownAuto: Android Auto only runs apps installed from Google Play. The desktop head unit doesn\'t check.</string>
     <string name="help_setup_3">3. Choose the apps for the car. Try shows an app at car size on this phone.</string>
-    <string name="help_setup_4">4. In the car, open AnyAuto and pick an app. AnyAuto\'s navigation bar runs down the left of the car screen: Back, Apps, Keyboard, Close and Hide. To have it on the right, in Settings → Advanced: Input &amp; car controls, choose Navigation bar side.</string>
+    <string name="help_setup_4">4. In the car, open AnyAutoDex and pick an app. AnyAutoDex\'s navigation bar runs down the left of the car screen: Back, Apps, Keyboard, Close and Hide. To have it on the right, in Settings → Control and input, choose Navigation bar side.</string>
     <string name="help_in_car_heading">While an app is on the car screen</string>
-    <string name="help_in_car_1">On many phones the car screen runs on its own and the phone is left alone: lock it or use it as usual. Where the car screen would sleep with the phone (Android 17 on a Pixel, for example), the phone stays awake with its screen off. The power button still puts it to sleep; the car screen then pauses until you tap it. When Android Auto stops showing AnyAuto, the phone goes back to how it was.</string>
+    <string name="help_in_car_1">On many phones the car screen runs on its own and the phone is left alone: lock it or use it as usual. Where the car screen would sleep with the phone (Android 17 on a Pixel, for example), the phone stays awake with its screen off. The power button still puts it to sleep; the car screen then pauses until you tap it. When Android Auto stops showing AnyAutoDex, the phone goes back to how it was.</string>
     <string name="help_in_car_2">To use the phone at the same time, in Settings, turn on Keep the phone\'s screen on.</string>
-    <string name="help_in_car_3">If your phone turns its screen straight back on, or goes to sleep, when AnyAuto turns it off, AnyAuto stops doing that so the screen doesn\'t flicker, and turns on Keep the phone\'s screen on for later drives.</string>
+    <string name="help_in_car_3">If your phone turns its screen straight back on, or goes to sleep, when AnyAutoDex turns it off, AnyAutoDex stops doing that so the screen doesn\'t flicker, and turns on Keep the phone\'s screen on for later drives.</string>
     <string name="help_in_car_4">Tap a text field and the keyboard opens on the car screen. The Keyboard button opens it for the selected text field, or closes it. To type on the phone instead, in Settings, choose Keyboard → On the phone; the phone\'s screen then stays on.</string>
     <string name="help_in_car_5">Back is the app\'s own Back. Apps goes to the apps grid. Close closes the app, like swiping it away in Recents. Hide gives the app the whole width; Android Auto\'s round bar button at the top of the car screen brings the bar back.</string>
     <string name="help_in_car_6">That bar button is Android Auto\'s own: it floats over the app until it hides, and a tap on the screen shows it again. Beside a media card (Android Auto\'s split screen) the app also fills the band under that button. To keep it out of the app\'s way, in Settings, turn off Full screen in the car.</string>
@@ -238,17 +244,17 @@
     <string name="help_portrait_android15">On Android 15 this is set app by app and counts from the app\'s next start: if an app that was already open still stands in a column, or stays stretched after you turn the setting off, tap Close on the car screen and open it again.</string>
     <string name="help_portrait_unavailable">Apps made only for portrait stand upright in a column in the middle of the car screen. Android 15 and newer can stretch them to fill it.</string>
     <string name="help_touch_heading">Cars without a touch screen</string>
-    <string name="help_touch_1">With a rotary knob or a touchpad, select Android Auto\'s pan button (✥) at the bottom right and press: a ring, AnyAuto\'s pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.</string>
+    <string name="help_touch_1">With a rotary knob or a touchpad, select Android Auto\'s pan button (✥) at the bottom right and press: a ring, AnyAutoDex\'s pointer, appears. Push the knob to move it; quick pushes go further. Press the knob to click where the ring is, and press the pan button again for the next click.</string>
     <string name="help_touch_2">Push past the top or bottom edge to scroll. Push the ring into the navigation bar and it lands on a button; up and down go from button to button. The car\'s Back button is the app\'s Back, and once you have used the pointer, Android Auto\'s buttons include Apps too.</string>
     <string name="help_touch_3">After 10 seconds without the knob, Android Auto hides its buttons and the ring goes away. The next press of the pan button then clicks nothing; press it again to bring the ring back.</string>
-    <string name="help_touch_4">No pan button? Some wireless adapters tell Android Auto that the car has a touch screen. In Settings → Advanced: Input &amp; car controls, turn on Pointer buttons (knob): Android Auto\'s buttons get Pointer (push the knob up to reach them), which turns them into Tap, Done and four arrows. Press an arrow to move the ring (quick presses go further), then Tap to click there. An arrow at the edge scrolls, and Done brings the usual buttons back. After 10 seconds without the knob, the focus goes back to Tap.</string>
+    <string name="help_touch_4">No pan button? Some wireless adapters tell Android Auto that the car has a touch screen. In Settings → Control and input, turn on Pointer buttons (knob): Android Auto\'s buttons get Pointer (push the knob up to reach them), which turns them into Tap, Done and four arrows. Press an arrow to move the ring (quick presses go further), then Tap to click there. An arrow at the edge scrolls, and Done brings the usual buttons back. After 10 seconds without the knob, the focus goes back to Tap.</string>
     <string name="help_updates_heading">Updates</string>
-    <string name="help_updates_1">When you open AnyAuto, it looks for a new version on GitHub. When one is ready, tap Update on the Home screen, then Install in UnknownAuto, so Android Auto keeps accepting AnyAuto. Nothing runs in the background. In Settings → Updates &amp; support, turn off Check for updates automatically.</string>
+    <string name="help_updates_1">When you open AnyAutoDex, it looks for a new version on GitHub. When one is ready, tap Update on the Home screen, then Install in UnknownAuto, so Android Auto keeps accepting AnyAutoDex. Nothing runs in the background. In Settings → Updates &amp; support, turn off Check for updates automatically.</string>
     <string name="help_limits_heading">Limits</string>
     <string name="help_limits_1">Apps that protect their windows (banking, DRM video, incognito tabs) show black.</string>
     <string name="help_limits_2">The Keyboard button needs Android 11 or newer.</string>
     <string name="help_limits_3">Apps on the car screen skip the phone\'s lock.</string>
-    <string name="help_limits_4">There is one car display, so Try is unavailable while AnyAuto is on the car screen.</string>
+    <string name="help_limits_4">There is one car display, so Try is unavailable while AnyAutoDex is on the car screen.</string>
 
     <!-- Car screen (Mirror / Compositor / AppsScreen) -->
     <string name="car_connecting">Connecting to Shizuku…</string>
@@ -260,14 +266,14 @@
     <string name="car_shell_not_running_body_fmt">Start it in %1$s on the phone.</string>
     <string name="car_shell_too_old">Shizuku is too old</string>
     <string name="car_shell_too_old_body">Update Shizuku on the phone.</string>
-    <string name="car_shell_not_allowed_fmt">AnyAuto isn\'t allowed in %1$s</string>
-    <string name="car_shell_not_allowed_body">Open AnyAuto on the phone and tap Allow.</string>
+    <string name="car_shell_not_allowed_fmt">AnyAutoDex isn\'t allowed in %1$s</string>
+    <string name="car_shell_not_allowed_body">Open AnyAutoDex on the phone and tap Allow.</string>
     <string name="car_dex_start_shizuku">Start Shizuku on the phone.</string>
-    <string name="car_dex_open_allow">Open AnyAuto on the phone and allow it in Shizuku.</string>
+    <string name="car_dex_open_allow">Open AnyAutoDex on the phone and allow it in Shizuku.</string>
     <string name="car_dex_retry_phone">Retry from the phone\'s settings.</string>
     <string name="car_dex_up_to_minute">This can take up to a minute.</string>
     <string name="car_dex_start_from_phone">Start DeX from the phone\'s settings.</string>
-    <string name="car_phone_screen_off">Your phone\'s screen is off on purpose while AnyAuto runs. It comes back when you leave AnyAuto.</string>
+    <string name="car_phone_screen_off">Your phone\'s screen is off on purpose while AnyAutoDex runs. It comes back when you leave AnyAutoDex.</string>
     <string name="car_pointer_pan">Move the ring, then press to click there. Push past an edge to scroll.</string>
     <string name="car_pointer_buttons">Use the arrows to move the ring, then Tap. An arrow at the edge scrolls.</string>
     <string name="car_keyboard_first_field">Tap a text field first</string>
@@ -284,9 +290,9 @@
     <string name="car_dex_video_unavailable_body">Start the DeX session again.</string>
     <string name="car_dex_video_stream_failed">DeX video stream failed</string>
     <string name="car_cant_start_dex_video">Can\'t start the DeX video</string>
-    <string name="car_apps_empty_body">No apps chosen yet.\nOpen AnyAuto on the phone and tick the apps for the car.</string>
+    <string name="car_apps_empty_body">No apps chosen yet.\nOpen AnyAutoDex on the phone and tick the apps for the car.</string>
     <string name="car_apps_open">Open</string>
-    <string name="notice_dex_running">AnyAuto: DeX running</string>
+    <string name="notice_dex_running">AnyAutoDex: DeX running</string>
     <string name="notice_dex_running_body">The DeX desktop is on the car screen</string>
 
     <!-- Picker (choose apps) -->
@@ -299,7 +305,7 @@
     <string name="picker_clear_search">Clear search</string>
 
     <!-- Preview (Try) -->
-    <string name="preview_on_car_screen">AnyAuto is on the car screen</string>
+    <string name="preview_on_car_screen">AnyAutoDex is on the car screen</string>
     <string name="preview_try_hint">Try works when it isn\'t.</string>
     <string name="preview_dex_video_failed">DeX video failed</string>
     <string name="preview_dex_starting">Starting DeX…</string>
@@ -327,5 +333,5 @@
     <string name="update_another_app">The download is another app</string>
     <string name="update_not_newer">The download is not newer</string>
     <string name="update_not_signed">The download is not signed</string>
-    <string name="update_other_key">The update is signed with another key than this copy of AnyAuto</string>
+    <string name="update_other_key">The update is signed with another key than this copy of AnyAutoDex</string>
 </resources>

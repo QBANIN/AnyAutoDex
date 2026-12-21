@@ -19,13 +19,11 @@ open it, and you can turn that off.
 
 ## What AnyAutoDex adds on top of AnyAuto
 
-| | AnyAuto (upstream) | AnyAutoDex (this fork) |
-|---|---|---|
-| Display mode | Phone apps on a car-sized virtual display | **Samsung DeX desktop** as an optional display mode, alongside the classic app mode |
-| Starting DeX | — (no DeX support) | **Without a computer:** the Shizuku service runs ScrcpyDex's WFD/Miracast loopback in-process (see [How it works](#how-it-works)) |
-| Input on DeX | — | In progress: touch, knob pointer and the navigation bar on the car screen ([#7](https://github.com/QBANIN/AnyAutoDex/pull/7)) |
-| Build & releases | Author-published APKs | CI-built, keystore-signed APKs from [GitHub Releases](https://github.com/QBANIN/AnyAutoDex/releases); build & verify on every push/PR |
-| Identity | `com.mag.anyauto` | `pl.qbanin.anyautodex` |
+- **Samsung DeX desktop** as an optional display mode, alongside the classic app mode.
+- **Starting DeX without a computer:** the Shizuku service runs ScrcpyDex's WFD/Miracast loopback in-process (see [How it works](#how-it-works)).
+- **Input on DeX:** touch, knob pointer and the navigation bar on the car screen ([#7](https://github.com/QBANIN/AnyAutoDex/pull/7)).
+- **CI-built, keystore-signed APKs** from [GitHub Releases](https://github.com/QBANIN/AnyAutoDex/releases); build & verify on every push/PR.
+- **Own identity:** `pl.qbanin.anyautodex` (upstream AnyAuto is `com.mag.anyauto`).
 
 Everything else — the virtual display, the navigation bar, the knob pointer, the options — comes
 from AnyAuto and is kept in sync with upstream.
