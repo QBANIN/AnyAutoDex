@@ -742,6 +742,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             actions.addView(primary);
         }
         Button switchMode = Ui.textButton(this, getString(R.string.home_switch_mode));
+        switchMode.setEnabled(!DexSession.get().busy());
         switchMode.setOnClickListener(v -> switchMode());
         actions.addView(switchMode);
         c.addView(actions);
