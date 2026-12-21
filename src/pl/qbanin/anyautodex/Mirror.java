@@ -1202,6 +1202,20 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     /**
+     * The display touch actually lands on, for scaling the car's content rect onto it.
+     * {@code inputSize()} resolves the DeX UI ("Desktop") display and already falls back
+     * to the WFD size itself; the local dexW/dexH stay only for a -1/error answer.
+     */
+    private int[] dexInputSize(IDisplayService s, int fallbackW, int fallbackH) {
+        try {
+            int[] sz = s.inputSize();
+            if (sz != null && sz.length >= 2 && sz[0] > 0 && sz[1] > 0) return sz;
+        } catch (RemoteException ignored) {
+        }
+        return new int[]{fallbackW, fallbackH};
+    }
+
+    /**
      * DeX mode: the car shows the DeX desktop, which lives on the display the activator made
      * (issue A). That display is not ours, so its video arrives the WFD way: the phone's own
      * Wi-Fi Display client encodes it and streams it over RTP to the loopback port we advertise;
@@ -1210,13 +1224,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      */
     private void syncDex(IDisplayService s) {
         int dw = Prefs.dexW(context), dh = Prefs.dexH(context); // the display the stream was made for
+        int[] input = dexInputSize(s, dw, dh); // touch lands on the DeX UI display, not the stream
         // the car shows DeX from here on: the phone preview gives its decoder the video socket
         // back (its onCarShowingChanged stops the preview stream), the retry below picks it up
         setCarShowing(this);
         if (dexActive) {
             if (dexAttachedW == dw && dexAttachedH == dh) {
                 compositor.nav(navBar, navSkip, navRight, true);
-                touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
+                touch.area(input[0], input[1], Prefs.dexDpi(context), null, content.width(), content.height());
                 setProblem(null);
                 return;
             }
@@ -1260,7 +1275,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             return;
         }
         compositor.nav(navBar, navSkip, navRight, true);
-        touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
+        touch.area(input[0], input[1], Prefs.dexDpi(context), null, content.width(), content.height());
         setProblem(null);
     }
 
