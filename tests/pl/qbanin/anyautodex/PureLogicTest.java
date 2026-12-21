@@ -24,7 +24,7 @@ public final class PureLogicTest {
         stretchRules();
         rtpPacket();
         groupTitles();
-        coverMap();
+        fitMap();
         dragStart();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -250,21 +250,28 @@ public final class PureLogicTest {
         check(value.length() <= maxChars,
                 name + " in " + path + " fits one line (" + value.length() + " <= " + maxChars + "): " + value);
     }
-    // ---- CoverMap ----
-    private static void coverMap() {
-        // Phone preview 2142x1080 showing a 1600x900 stream: fill crops
-        // ~62 view px top and bottom, so a title-bar tap must map below
-        // the old linear value (95 -> ~118, not 79).
-        float y = CoverMap.mapY(95, 2142, 1080, 1600, 900);
-        check(y > 110 && y < 125, "cover y undoes vertical crop (" + y + ")");
-        check(Math.abs(CoverMap.mapX(1000, 2142, 1080, 1600, 900) - 1000f / 2142f * 1600f) < 1,
-                "cover x is linear when width is the binding axis");
-        // Same aspect: identity.
-        check(CoverMap.mapY(500, 1600, 900, 1600, 900) == 500, "cover identity same aspect");
-        check(CoverMap.mapX(800, 1600, 900, 1600, 900) == 800, "cover identity x same aspect");
-        // Narrow view: horizontal crop instead.
-        float x = CoverMap.mapX(100, 900, 1080, 1600, 900);
-        check(x > 500 && x < 515, "cover x undoes horizontal crop (" + x + ")");
+    // ---- FitMap ----
+    private static void fitMap() {
+        // Real S23 case: 2142x1080 preview, 1280x800 stream, 1600x900 DeX
+        // logical display. The 16:9 desktop letterboxes 40 stream px top and
+        // bottom, so the old linear map landed taps ~39 display px high.
+        check(Math.abs(FitMap.mapX(82, 2142, 1080, 1280, 800, 1600, 900) - 61.2f) < 1,
+                "fit x: icon tap keeps x (" + FitMap.mapX(82, 2142, 1080, 1280, 800, 1600, 900) + ")");
+        check(Math.abs(FitMap.mapY(117, 2142, 1080, 1280, 800, 1600, 900) - 58.3f) < 1,
+                "fit y undoes letterbox (117 -> ~58, not 97.5): "
+                        + FitMap.mapY(117, 2142, 1080, 1280, 800, 1600, 900));
+        check(Math.abs(FitMap.mapY(895, 2142, 1080, 1280, 800, 1600, 900) - 778.7f) < 1,
+                "fit y: dialog OK tap maps to ~779, not 746: "
+                        + FitMap.mapY(895, 2142, 1080, 1280, 800, 1600, 900));
+        // Taps in the letterbox bars clamp to the edge.
+        check(FitMap.mapY(10, 2142, 1080, 1280, 800, 1600, 900) == 0, "fit y clamps letterbox bar");
+        // Stream matching the target aspect: identity when view == stream.
+        check(Math.abs(FitMap.mapY(500, 1600, 900, 1600, 900, 1600, 900) - 500f) < 1, "fit identity y same aspect");
+        check(Math.abs(FitMap.mapX(800, 1600, 900, 1600, 900, 1600, 900) - 800f) < 1, "fit identity x same aspect");
+        // Stream wider than the target: pillarbox instead, x undoes the offset.
+        check(Math.abs(FitMap.mapX(1000, 2000, 1000, 2000, 1000, 1600, 900) - 800f) < 1,
+                "fit x undoes pillarbox (" + FitMap.mapX(1000, 2000, 1000, 2000, 1000, 1600, 900) + ")");
+        check(FitMap.mapX(0, 0, 1080, 1280, 800, 1600, 900) == 0, "fit returns 0 on bad size");
     }
     private static void check(boolean cond, String name) {
         checks++;
