@@ -9,11 +9,6 @@ import android.content.AttributionSource;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.content.ContentValues;
-import android.database.Cursor;
-import android.net.Uri;
-import android.os.Environment;
-import android.provider.MediaStore;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -1150,8 +1145,9 @@ public final class DisplayService extends IDisplayService.Stub {
             }
             // Pia only accepts content:// URIs, and the shell source uid needs a grant
             // it can read: put the APK in Download and use its MediaStore entry.
-            File dest = new File(Environment.getExternalStorageDirectory(),
-                    "Download/anyautodex.apk");
+            // Literal path: Environment.getExternalStorageDirectory() throws
+            // "callingPackage does not match UID" in the Shizuku server context.
+            File dest = new File("/sdcard/Download/anyautodex.apk");
             java.lang.Process cp = Runtime.getRuntime().exec(
                     new String[]{"cp", path, dest.getAbsolutePath()});
             if (cp.waitFor() != 0) {
@@ -1203,33 +1199,36 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     private long queryMediaId(File dest) {
-        String[] proj = {MediaStore.Files.FileColumns._ID};
-        String sel = MediaStore.Files.FileColumns.DATA + "=? OR "
-                + MediaStore.Files.FileColumns.DISPLAY_NAME + "=?";
-        try (Cursor c = context.getContentResolver().query(
-                MediaStore.Files.getContentUri("external"), proj, sel,
-                new String[]{dest.getAbsolutePath(), dest.getName()}, null)) {
-            if (c != null && c.moveToFirst()) return c.getLong(0);
-        } catch (Throwable ignored) {
-            // no entry yet
+        // Through the shell: the Shizuku server context's calling package does not
+        // match uid 2000, so ContentResolver queries throw SecurityException there.
+        try {
+            java.lang.Process p = Runtime.getRuntime().exec(new String[]{
+                    "content", "query", "--uri", "content://media/external/file",
+                    "--projection", "_id:_display_name",
+                    "--where", "_display_name='" + dest.getName() + "'"});
+            String out = readAll(p.getInputStream());
+            p.waitFor();
+            int idx = out.indexOf("_id=");
+            if (idx >= 0) {
+                int end = out.indexOf(',', idx);
+                return Long.parseLong(out.substring(idx + 4, end < 0 ? out.length() : end).trim());
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "install: MediaStore query: " + describe(t));
         }
         return -1;
     }
 
     private void insertMediaId(File dest) {
         try {
-            ContentValues v = new ContentValues();
-            v.put(MediaStore.Files.FileColumns.DATA, dest.getAbsolutePath());
-            v.put(MediaStore.Files.FileColumns.DISPLAY_NAME, dest.getName());
-            v.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/vnd.android.package-archive");
-            v.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
-            Uri inserted = context.getContentResolver()
-                    .insert(MediaStore.Files.getContentUri("external"), v);
-            if (inserted != null) {
-                v.clear();
-                v.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
-                context.getContentResolver().update(inserted, v, null, null);
-            }
+            // Same calling-package mismatch as the query: insert through the shell.
+            java.lang.Process p = Runtime.getRuntime().exec(new String[]{
+                    "content", "insert", "--uri", "content://media/external/file",
+                    "--bind", "_data:" + dest.getAbsolutePath(),
+                    "--bind", "_display_name:" + dest.getName(),
+                    "--bind", "mime_type:application/vnd.android.package-archive"});
+            readAll(p.getInputStream());
+            p.waitFor();
         } catch (Throwable ignored) {
             // the poll after this retries the query anyway
         }
