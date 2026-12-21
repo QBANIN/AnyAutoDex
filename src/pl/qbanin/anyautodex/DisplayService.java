@@ -1137,8 +1137,15 @@ public final class DisplayService extends IDisplayService.Stub {
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             params.setInstallerPackageName("com.android.vending");
-            params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);
-            params.setOriginatingUid(2000); // shell: originatingPackageName becomes com.android.shell
+            // setPackageSource is API 33+; reflect like setRequireUserAction below, so
+            // older Android installs instead of failing with NoSuchMethodError
+            try {
+                params.getClass().getMethod("setPackageSource", int.class)
+                        .invoke(params, PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);
+            } catch (Throwable ignored) {
+                // no packageSource on this version; the install still happens
+            }
+            params.setOriginatingUid(Process.myUid()); // shell: originatingPackageName becomes com.android.shell
             // a session always installs fresh: an update of an already installed package
             // fails with INSTALL_FAILED_ALREADY_EXISTS, so uninstall first (this service
             // runs in the Shizuku server process, it survives the app being uninstalled)
