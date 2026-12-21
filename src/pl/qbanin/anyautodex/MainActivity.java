@@ -212,6 +212,25 @@ public final class MainActivity extends Activity implements Shell.Listener {
     private void refresh() {
         cards.removeAllViews();
         boolean onCar = Mirror.carShowing();
+        boolean checklistExpanded = false;
+        if (!onCar && !"skipped".equals(Prefs.onboardingState(this))) {
+            List<CheckItem> checklist = evaluateChecklist();
+            boolean allReady = true;
+            for (CheckItem item : checklist) {
+                if (item.state != ChecklistState.OK && item.state != ChecklistState.RESOLVED) {
+                    allReady = false;
+                    break;
+                }
+            }
+            if (allReady) {
+                if (!"done".equals(Prefs.onboardingState(this))) Prefs.setOnboardingDone(this);
+            } else {
+                checklistExpanded = true;
+                cards.addView(buildChecklist(checklist));
+            }
+        } else if (!onCar) {
+            cards.addView(skippedChecklistRow());
+        }
         if (onCar) {
             cards.addView(card(R.drawable.ic_car, "On the car screen",
                     Prefs.phoneGroup(this) == 0 || Prefs.keepPhoneOn(this)
@@ -221,7 +240,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         Shell.State st = Shell.state();
         // "Shizuku", or the fork the phone has instead ("Shevery")
         String shizuku = Shell.managerLabel();
-        switch (st) {
+        if (!checklistExpanded) switch (st) {
             case READY:
                 if (Shell.rootOnOldAndroid()) {
                     cards.addView(card(R.drawable.ic_shell, shizuku + " runs as root",
@@ -303,7 +322,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             cards.addView(c);
         }
         long version = versionCode();
-        if (!installedForCar(this) && !Prefs.installCardHidden(this, version)) {
+        if (!checklistExpanded && !installedForCar(this) && !Prefs.installCardHidden(this, version)) {
             View c = card(R.drawable.ic_car, "Not installed for the car", INSTALL_BODY,
                     Ui.filled(this, unknownAutoLabel(this)), v -> openUnknownAuto(this));
             Button hide = Ui.textButton(this, "Hide");
@@ -334,7 +353,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         }
         // DeX session strip (slim, not a card): only in DeX mode, and only when it can
         // be started or stopped here. STARTING/ERROR already have the attention card above.
-        if (Prefs.displayModeIsDex(this)) {
+        if (!checklistExpanded && Prefs.displayModeIsDex(this)) {
             int state = DexSession.get().state();
             if (state == DexSession.OFF || state == DexSession.ACTIVE) {
                 boolean off = state == DexSession.OFF;
@@ -383,6 +402,308 @@ public final class MainActivity extends Activity implements Shell.Listener {
             empty.setVisibility(none ? View.VISIBLE : View.GONE);
         }
         adapter.notifyDataSetChanged();
+    }
+
+    // ------------------------------------------------------------------ first-drive checklist
+
+    private enum ChecklistState { OK, ACTION, WAITING, LOADING, RESOLVED }
+
+    private static final class CheckItem {
+        final int icon;
+        final String title;
+        final String hint;
+        final ChecklistState state;
+        final String buttonLabel;
+        final View.OnClickListener action;
+        final String secondaryLabel;
+        final View.OnClickListener secondaryAction;
+
+        CheckItem(int icon, String title, String hint, ChecklistState state,
+                  String buttonLabel, View.OnClickListener action,
+                  String secondaryLabel, View.OnClickListener secondaryAction) {
+            this.icon = icon;
+            this.title = title;
+            this.hint = hint;
+            this.state = state;
+            this.buttonLabel = buttonLabel;
+            this.action = action;
+            this.secondaryLabel = secondaryLabel;
+            this.secondaryAction = secondaryAction;
+        }
+    }
+
+    private static CheckItem okItem(int icon, String title) {
+        return new CheckItem(icon, title, null, ChecklistState.OK, null, null, null, null);
+    }
+
+    private static CheckItem actionItem(int icon, String title, String hint,
+                                        String buttonLabel, View.OnClickListener action) {
+        return new CheckItem(icon, title, hint, ChecklistState.ACTION, buttonLabel, action, null, null);
+    }
+
+    private static CheckItem waitingItem(int icon, String title, String hint) {
+        return new CheckItem(icon, title, hint, ChecklistState.WAITING, null, null, null, null);
+    }
+
+    private static CheckItem loadingItem(int icon, String title, String hint) {
+        return new CheckItem(icon, title, hint, ChecklistState.LOADING, null, null, null, null);
+    }
+
+    private static CheckItem resolvedItem(int icon, String title, String hint,
+                                          String secondaryLabel, View.OnClickListener secondaryAction) {
+        return new CheckItem(icon, title, hint, ChecklistState.RESOLVED, null, null,
+                secondaryLabel, secondaryAction);
+    }
+
+    /** The checklist in repair order (spec §2.1); DeX only in DeX mode. */
+    private List<CheckItem> evaluateChecklist() {
+        List<CheckItem> items = new ArrayList<>();
+        Shell.State st = Shell.state();
+        String shizuku = Shell.managerLabel();
+
+        // 1. Shizuku is working. NO_PERMISSION counts: the manager is up, permission is point 2.
+        boolean shizukuOk = false;
+        CheckItem shizukuItem;
+        switch (st) {
+            case READY:
+                if (Shell.rootOnOldAndroid()) {
+                    shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
+                            "On Android 13 and older, Android won't give root the car display. In " + shizuku
+                                    + ", start it with Wireless debugging instead.",
+                            "Open " + shizuku, v -> openShizuku());
+                } else {
+                    shizukuItem = okItem(R.drawable.ic_shell, "Shizuku is working");
+                    shizukuOk = true;
+                }
+                break;
+            case NO_PERMISSION:
+                shizukuItem = okItem(R.drawable.ic_shell, "Shizuku is working");
+                shizukuOk = true;
+                break;
+            case CONNECTING:
+                shizukuItem = loadingItem(R.drawable.ic_shell, "Shizuku is working",
+                        "Connecting to " + shizuku + "…");
+                break;
+            case NO_SHIZUKU:
+                shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
+                        "AnyAuto needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.",
+                        "Get Shizuku", v -> openStore());
+                break;
+            case NOT_RUNNING:
+                shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
+                        "Start it in " + shizuku + ": Wireless debugging, then Start. It stops at every reboot.",
+                        "Open " + shizuku, v -> openShizuku());
+                break;
+            default: // OLD_SHIZUKU
+                shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
+                        "Update Shizuku to version 11 or newer.", "Update Shizuku", v -> openStore());
+                break;
+        }
+        items.add(shizukuItem);
+
+        // 2. AnyAuto has permission.
+        if (st == Shell.State.READY && shizukuOk) {
+            items.add(okItem(R.drawable.ic_shell, "AnyAuto has permission"));
+        } else if (st == Shell.State.NO_PERMISSION && shizukuOk) {
+            items.add(actionItem(R.drawable.ic_shell, "AnyAuto has permission",
+                    shizuku + " asks once. Choose Allow all the time.", "Allow",
+                    v -> Shell.requestPermission()));
+        } else {
+            items.add(waitingItem(R.drawable.ic_shell, "AnyAuto has permission",
+                    "First get Shizuku working."));
+        }
+
+        // 3. UnknownAuto is installed.
+        boolean unknownOk = isUnknownAutoInstalled(this);
+        if (unknownOk) {
+            items.add(okItem(R.drawable.ic_car, "UnknownAuto is installed"));
+        } else {
+            items.add(actionItem(R.drawable.ic_car, "UnknownAuto is installed",
+                    "Android Auto only runs apps installed from Google Play. UnknownAuto does that install.",
+                    unknownAutoLabel(this), v -> openUnknownAuto(this)));
+        }
+
+        // 4. AnyAuto is installed for the car.
+        if (installedForCar(this)) {
+            items.add(okItem(R.drawable.ic_car, "AnyAuto is installed for the car"));
+        } else if (!unknownOk) {
+            items.add(waitingItem(R.drawable.ic_car, "AnyAuto is installed for the car",
+                    "First install UnknownAuto."));
+        } else {
+            items.add(actionItem(R.drawable.ic_car, "AnyAuto is installed for the car",
+                    INSTALL_BODY, unknownAutoLabel(this), v -> openUnknownAuto(this)));
+        }
+
+        // 5. This phone supports DeX, in DeX mode only.
+        if (Prefs.displayModeIsDex(this)) {
+            DexSession dex = DexSession.get();
+            int dexState = dex.state();
+            if (dexState == DexSession.ACTIVE) {
+                items.add(okItem(R.drawable.ic_phone_alert, "This phone supports DeX"));
+            } else if (dexState == DexSession.STARTING) {
+                items.add(loadingItem(R.drawable.ic_phone_alert, "This phone supports DeX",
+                        DexSession.label(DexSession.STARTING, 0)));
+            } else if (dexState == DexSession.OFF) {
+                items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
+                        "Start DeX to check whether this phone supports it.", "Start DeX",
+                        v -> DexSession.get().start(this)));
+            } else { // ERROR
+                int reason = dex.errorReason();
+                if (reason == DexSession.ERR_DEX_UNSUPPORTED) {
+                    items.add(resolvedItem(R.drawable.ic_phone_alert, "This phone supports DeX",
+                            "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)",
+                            "Switch to apps", v -> {
+                                Prefs.setDisplayMode(this, "apps");
+                                refresh();
+                            }));
+                } else if (reason == DexSession.ERR_SHIZUKU_NOT_ALLOWED) {
+                    items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
+                            DexSession.label(DexSession.ERROR, reason), "Allow",
+                            v -> Shell.requestPermission()));
+                } else if (reason == DexSession.ERR_NO_SHIZUKU) {
+                    items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
+                            DexSession.label(DexSession.ERROR, reason), "Open " + shizuku,
+                            v -> openShizuku()));
+                } else {
+                    items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
+                            DexSession.label(DexSession.ERROR, reason), "Retry",
+                            v -> DexSession.get().start(this)));
+                }
+            }
+        }
+        return items;
+    }
+
+    /** One container on top of {@code cards} (spec §2): header with the count and Skip, then rows. */
+    private View buildChecklist(List<CheckItem> items) {
+        int done = 0;
+        for (CheckItem item : items) {
+            if (item.state == ChecklistState.OK || item.state == ChecklistState.RESOLVED) done++;
+        }
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(16), dp(16), dp(16), dp(16));
+        container.setBackground(Ui.round(Ui.card(this), dp(16)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(16), dp(12), dp(16), 0);
+        container.setLayoutParams(lp);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setContentDescription(
+                "First-drive checklist, " + done + " of " + items.size() + " ready");
+        LinearLayout headerText = new LinearLayout(this);
+        headerText.setOrientation(LinearLayout.VERTICAL);
+        TextView title = Ui.text(this, "Get ready", 16, true, Ui.text(this));
+        headerText.addView(title);
+        TextView subtitle = Ui.text(this,
+                done + " of " + items.size()
+                        + " ready. Do these in order — or skip and come back later.",
+                14, false, Ui.text2(this));
+        subtitle.setLineSpacing(0, 1.15f);
+        subtitle.setPadding(0, dp(4), 0, 0);
+        headerText.addView(subtitle);
+        header.addView(headerText, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button skip = Ui.textButton(this, "Skip for now");
+        skip.setContentDescription("Skip first-drive checklist");
+        skip.setOnClickListener(v -> {
+            Prefs.setOnboardingSkipped(this);
+            refresh();
+        });
+        header.addView(skip);
+        container.addView(header);
+
+        for (CheckItem item : items) container.addView(checklistRow(item));
+        return container;
+    }
+
+    /** A checklist row: icon + title/hint, a Done/Waiting status, and the fix button below. */
+    private View checklistRow(CheckItem item) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        row.setMinimumHeight(dp(48));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        int tint = item.state == ChecklistState.OK ? Ui.accent(this)
+                : item.state == ChecklistState.WAITING ? Ui.text2(this) : Ui.text(this);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, item.icon, tint));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        top.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        if (item.state == ChecklistState.LOADING) {
+            ProgressBar p = new ProgressBar(this);
+            p.setIndeterminate(true);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(20), dp(20));
+            plp.setMargins(dp(8), 0, 0, 0);
+            top.addView(p, plp);
+        }
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.setPadding(dp(12), 0, 0, 0);
+        text.addView(Ui.text(this, item.title, 14, true, Ui.text(this)));
+        if (item.hint != null && !item.hint.isEmpty()) {
+            TextView hint = Ui.text(this, item.hint, 14, false, Ui.text2(this));
+            hint.setMaxLines(2);
+            hint.setPadding(0, dp(2), 0, 0);
+            text.addView(hint);
+        }
+        top.addView(text, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (item.state == ChecklistState.OK || item.state == ChecklistState.WAITING) {
+            TextView status = Ui.text(this,
+                    item.state == ChecklistState.OK ? "Done" : "Waiting",
+                    14, false, Ui.text2(this));
+            status.setPadding(dp(12), 0, 0, 0);
+            top.addView(status);
+        }
+        row.addView(top);
+
+        if (item.buttonLabel != null || item.secondaryLabel != null) {
+            LinearLayout bottom = new LinearLayout(this);
+            bottom.setGravity(Gravity.END);
+            bottom.setPadding(0, dp(8), 0, 0);
+            if (item.buttonLabel != null) {
+                Button b = Ui.filled(this, item.buttonLabel);
+                b.setContentDescription("Fix: " + item.title);
+                b.setOnClickListener(item.action);
+                bottom.addView(b);
+            }
+            if (item.secondaryLabel != null) {
+                Button b = Ui.textButton(this, item.secondaryLabel);
+                b.setOnClickListener(item.secondaryAction);
+                bottom.addView(b);
+            }
+            row.addView(bottom);
+        }
+        return row;
+    }
+
+    /** The slim row for a skipped checklist: a way back in, nothing else. */
+    private View skippedChecklistRow() {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(16), dp(8), dp(16), 0);
+        r.setMinimumHeight(dp(40));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, R.drawable.ic_check, Ui.text2(this)));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        r.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = Ui.text(this, "First-drive checklist skipped", 14, false, Ui.text2(this));
+        t.setPadding(dp(12), 0, 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button b = Ui.textButton(this, "Show checklist again");
+        b.setOnClickListener(v -> {
+            Prefs.resetOnboarding(this);
+            refresh();
+        });
+        r.addView(b);
+        return r;
     }
 
     private View card(int icon, String title, String body) {

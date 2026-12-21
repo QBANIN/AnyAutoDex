@@ -90,6 +90,24 @@ public final class Prefs {
         p(c).edit().putLong("install_card_hidden", versionCode).apply();
     }
 
+    // the first-drive readiness checklist on Home: "pending" (default), "done" or "skipped"
+    static String onboardingState(Context c) {
+        String s = p(c).getString("onboarding_state", "pending");
+        return "done".equals(s) || "skipped".equals(s) ? s : "pending";
+    }
+
+    static void setOnboardingDone(Context c) {
+        p(c).edit().putString("onboarding_state", "done").apply();
+    }
+
+    static void setOnboardingSkipped(Context c) {
+        p(c).edit().putString("onboarding_state", "skipped").apply();
+    }
+
+    static void resetOnboarding(Context c) {
+        p(c).edit().putString("onboarding_state", "pending").apply();
+    }
+
     public static ComponentName last(Context c) {
         String f = p(c).getString(LAST, null);
         return f == null ? null : ComponentName.unflattenFromString(f);
