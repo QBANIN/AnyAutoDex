@@ -542,6 +542,11 @@ public final class SettingsActivity extends Activity {
         card.addView(optionRow("Help",
                 "Set-up, what happens in the car, and the limits.",
                 null, v -> startActivity(new Intent(this, HelpActivity.class))));
+        card.addView(optionRow("Show the first-drive checklist again",
+                "Reset the readiness checklist shown on Home.", null, v -> {
+                    Prefs.resetOnboarding(this);
+                    Toast.makeText(this, "Checklist will show on Home.", Toast.LENGTH_SHORT).show();
+                }));
         content.addView(card);
     }
 
