@@ -121,9 +121,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     if (svc == null) return true;
                     int[] ds = svc.inputSize(); // the DeX display's size (or -1 if none)
                     if (ds[0] <= 0 || ds[1] <= 0) return true;
-                    // The DeX video is stretched to fill the whole view (FILL mode: the content
-                    // fills the full width and height of the view, even if the aspect ratio differs),
-                    // so a tap is mapped linearly against the whole view.
+                    // The DeX video covers the whole view (fill, aspect kept), so
+                    // the scaled frame is cropped on one axis; undo scale + crop.
                     int vw = v.getWidth(), vh = v.getHeight();
                     if (vw <= 0 || vh <= 0) return true;
                     MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[e.getPointerCount()];
@@ -137,8 +136,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                         p.toolType = MotionEvent.TOOL_TYPE_FINGER;
                         props[i] = p;
                         MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
-                        c.x = e.getX(i) / vw * ds[0];
-                        c.y = e.getY(i) / vh * ds[1];
+                        c.x = CoverMap.mapX(e.getX(i), vw, vh, ds[0], ds[1]);
+                        c.y = CoverMap.mapY(e.getY(i), vw, vh, ds[0], ds[1]);
                         c.pressure = 1;
                         c.size = 1;
                         coords[i] = c;
