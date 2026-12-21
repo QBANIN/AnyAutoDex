@@ -29,6 +29,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.Toast;
 
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.function.IntConsumer;
 /**
  * Settings (spec: docs/ui-dex-mode.md): display mode (apps / Samsung DeX), the DeX session's
@@ -42,6 +44,8 @@ public final class SettingsActivity extends Activity {
     private LinearLayout content;
     // the DeX session card, built once and rebuilt in place on session changes only
     private LinearLayout sessionContainer;
+    // the "Diagnostics" card, built once and rebuilt in place on session changes only
+    private LinearLayout diagnosticsContainer;
     // the "Type into DeX" field, when the session card shows one
     private EditText typeEdit;
     private boolean restoringType;
@@ -111,6 +115,12 @@ public final class SettingsActivity extends Activity {
             content.addView(sessionContainer);
             refreshSessionInto(sessionContainer, draft);
         }
+        if (diagnosticsContainer == null) {
+            diagnosticsContainer = new LinearLayout(this);
+            diagnosticsContainer.setOrientation(LinearLayout.VERTICAL);
+        }
+        content.addView(diagnosticsContainer);
+        refreshDiagnosticsInto(diagnosticsContainer);
         refreshInCar();
         if (Prefs.displayModeIsDex(this)) refreshDex();
         refreshTrust();
@@ -131,6 +141,11 @@ public final class SettingsActivity extends Activity {
         TypeDraft draft = captureTypeDraft();
         sessionContainer.removeAllViews();
         refreshSessionInto(sessionContainer, draft);
+        // the persisted diagnostics change with the same transition
+        if (diagnosticsContainer != null && diagnosticsContainer.getParent() == content) {
+            diagnosticsContainer.removeAllViews();
+            refreshDiagnosticsInto(diagnosticsContainer);
+        }
         scroll.post(() -> scroll.scrollTo(0, sy));
     }
 
@@ -885,36 +900,100 @@ public final class SettingsActivity extends Activity {
         card.addView(row);
     }
 
-    /** One tap: the version, session and the settings, on the clipboard (spec item 5). */
-    private void copyReport() {
-        String version;
+    /** Diagnostics (PRIV-73): what support needs without logcat, from Prefs and the live state. */
+    private void refreshDiagnosticsInto(LinearLayout host) {
+        host.addView(header("Diagnostics", false));
+        LinearLayout card = card();
+        card.addView(optionRow("App version", null, appVersion(), null));
+        card.addView(optionRow("Android", null,
+                "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", null));
+        card.addView(optionRow("Device", null,
+                Build.MANUFACTURER + " " + Build.MODEL, null));
+        card.addView(optionRow("Mode", null,
+                Prefs.displayModeIsDex(this) ? "DeX" : "apps", null));
+        card.addView(optionRow("Shizuku", null,
+                Shell.state() == Shell.State.READY ? "Yes" : "No", null));
+        String lastError = Prefs.lastDexError(this);
+        boolean hasError = lastError != null && !lastError.isEmpty();
+        card.addView(optionRow("Last error", hasError ? lastError : null,
+                hasError ? formatWhen(Prefs.lastDexErrorAt(this)) : "None", null));
+        long lastSuccess = Prefs.lastDexSuccessAt(this);
+        card.addView(optionRow("Last successful session", null,
+                lastSuccess > 0 ? formatWhen(lastSuccess) : "Never", null));
+        card.addView(optionRow("Session counters", "Starts / successful / errors",
+                Prefs.dexStarts(this) + " / " + Prefs.dexSuccesses(this) + " / "
+                        + Prefs.dexErrors(this), null));
+        card.addView(optionRow("Share diagnostics", "Text only — no files, no personal data.",
+                null, v -> shareReport()));
+        host.addView(card);
+    }
+
+    private String appVersion() {
         try {
             android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            version = pi.versionName + " (code " + pi.versionCode + ")";
+            return pi.versionName + " (code " + pi.versionCode + ")";
         } catch (Exception e) {
-            version = "unknown";
+            return "unknown";
         }
+    }
+
+    private static String formatWhen(long when) {
+        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(new Date(when));
+    }
+
+    /** The version, session, settings and persisted diagnostics, as one shareable text. */
+    private String buildReport() {
         DexSession session = DexSession.get();
         StringBuilder sb = new StringBuilder("AnyAutoDex report\n");
-        sb.append("App: ").append(version).append('\n');
+        sb.append("App: ").append(appVersion()).append('\n');
         sb.append("Android: ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
-        sb.append("Shizuku: ").append(Shell.state()).append('\n');
-        sb.append("DeX session: ").append(DexSession.label(session.state(), session.errorReason()));
-        String detail = session.lastErrorDetail();
-        if (detail != null && !detail.isEmpty()) sb.append('\n').append("Last error: ").append(detail);
-        sb.append("\nMode: ").append(Prefs.displayModeIsDex(this) ? "DeX" : "apps").append('\n');
+        sb.append("Shizuku: ").append(Shell.state() == Shell.State.READY ? "yes" : "no").append('\n');
+        sb.append("DeX session: ").append(DexSession.label(session.state(), session.errorReason()))
+                .append('\n');
+        String recorded = Prefs.lastDexError(this);
+        if (recorded != null && !recorded.isEmpty()) {
+            sb.append("Last error: ").append(recorded);
+            if (Prefs.lastDexErrorAt(this) > 0) {
+                sb.append(" (").append(formatWhen(Prefs.lastDexErrorAt(this))).append(')');
+            }
+            sb.append('\n');
+        } else {
+            String detail = session.lastErrorDetail();
+            if (detail != null && !detail.isEmpty()) sb.append("Last error: ").append(detail).append('\n');
+        }
+        sb.append("Last successful session: ")
+                .append(Prefs.lastDexSuccessAt(this) > 0
+                        ? formatWhen(Prefs.lastDexSuccessAt(this)) : "never").append('\n');
+        sb.append("Session counters: ").append(Prefs.dexStarts(this)).append(" starts, ")
+                .append(Prefs.dexSuccesses(this)).append(" successful, ")
+                .append(Prefs.dexErrors(this)).append(" errors").append('\n');
+        sb.append("Mode: ").append(Prefs.displayModeIsDex(this) ? "DeX" : "apps").append('\n');
         sb.append("Resolution: ").append(Prefs.dexResolutionAuto(this)
                         ? "auto (" + Prefs.dexW(this) + " x " + Prefs.dexH(this) + ")"
                         : Prefs.dexW(this) + " x " + Prefs.dexH(this))
                 .append(", DPI ").append(Prefs.dexDpi(this)).append('\n');
         sb.append("Start DeX with Android Auto: ").append(Prefs.dexAutoStart(this) ? "on" : "off").append('\n');
         sb.append("Stop DeX on disconnect: ").append(Prefs.dexStopOnDisconnect(this) ? "on" : "off").append('\n');
+        return sb.toString();
+    }
+
+    /** One tap: the report, on the clipboard (spec item 5). */
+    private void copyReport() {
         android.content.ClipboardManager cm =
                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("AnyAutoDex report", sb));
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("AnyAutoDex report", buildReport()));
         Toast.makeText(this, "Report copied", Toast.LENGTH_SHORT).show();
+    }
+
+    /** One ACTION_SEND: the same report, as plain text, for any text app. */
+    private void shareReport() {
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TEXT, buildReport());
+        startActivity(Intent.createChooser(intent, "Share diagnostics"));
     }
 
     /**

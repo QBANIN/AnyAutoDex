@@ -380,4 +380,54 @@ public final class Prefs {
     public static void setDexResolutionAuto(Context c, boolean on) {
         p(c).edit().putBoolean("dex_resolution_auto", on).apply();
     }
+
+    // ---- DeX session diagnostics (PRIV-73): written on state transitions only, never per frame.
+    private static final String DEX_LAST_ERROR = "dex_last_error";
+    private static final String DEX_LAST_ERROR_AT = "dex_last_error_at";
+    private static final String DEX_LAST_SUCCESS_AT = "dex_last_success_at";
+    private static final String DEX_STARTS = "dex_starts";
+    private static final String DEX_SUCCESSES = "dex_successes";
+    private static final String DEX_ERRORS = "dex_errors";
+
+    /** The last DeX session error's text, or null if the session never failed. */
+    static String lastDexError(Context c) {
+        return p(c).getString(DEX_LAST_ERROR, null);
+    }
+
+    /** When the last DeX session error happened, 0 if never. */
+    static long lastDexErrorAt(Context c) {
+        return p(c).getLong(DEX_LAST_ERROR_AT, 0);
+    }
+
+    /** When the last DeX session reached ACTIVE, 0 if never. */
+    static long lastDexSuccessAt(Context c) {
+        return p(c).getLong(DEX_LAST_SUCCESS_AT, 0);
+    }
+
+    static int dexStarts(Context c) {
+        return p(c).getInt(DEX_STARTS, 0);
+    }
+
+    static int dexSuccesses(Context c) {
+        return p(c).getInt(DEX_SUCCESSES, 0);
+    }
+
+    static int dexErrors(Context c) {
+        return p(c).getInt(DEX_ERRORS, 0);
+    }
+
+    static void recordDexStart(Context c) {
+        p(c).edit().putInt(DEX_STARTS, dexStarts(c) + 1).apply();
+    }
+
+    static void recordDexSuccess(Context c) {
+        p(c).edit().putInt(DEX_SUCCESSES, dexSuccesses(c) + 1)
+                .putLong(DEX_LAST_SUCCESS_AT, System.currentTimeMillis()).apply();
+    }
+
+    static void recordDexError(Context c, String text) {
+        p(c).edit().putString(DEX_LAST_ERROR, text)
+                .putLong(DEX_LAST_ERROR_AT, System.currentTimeMillis())
+                .putInt(DEX_ERRORS, dexErrors(c) + 1).apply();
+    }
 }
