@@ -121,8 +121,10 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     if (svc == null) return true;
                     int[] ds = svc.inputSize(); // the DeX display's size (or -1 if none)
                     if (ds[0] <= 0 || ds[1] <= 0) return true;
-                    // The DeX video covers the whole view (fill, aspect kept), so
-                    // the scaled frame is cropped on one axis; undo scale + crop.
+                    // The stream fills the whole view (stretch), but inside the
+                    // stream the desktop letterboxes (fit): undo both stages.
+                    // Stream size is the same Prefs.dexW/H passed to DexStream.
+                    int streamW = Prefs.dexW(this), streamH = Prefs.dexH(this);
                     int vw = v.getWidth(), vh = v.getHeight();
                     if (vw <= 0 || vh <= 0) return true;
                     MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[e.getPointerCount()];
@@ -136,13 +138,13 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                         p.toolType = MotionEvent.TOOL_TYPE_FINGER;
                         props[i] = p;
                         MotionEvent.PointerCoords c = new MotionEvent.PointerCoords();
-                        c.x = CoverMap.mapX(e.getX(i), vw, vh, ds[0], ds[1]);
-                        c.y = CoverMap.mapY(e.getY(i), vw, vh, ds[0], ds[1]);
+                        c.x = FitMap.mapX(e.getX(i), vw, vh, streamW, streamH, ds[0], ds[1]);
+                        c.y = FitMap.mapY(e.getY(i), vw, vh, streamW, streamH, ds[0], ds[1]);
                         c.pressure = 1;
                         c.size = 1;
                         coords[i] = c;
                         if (e.getAction() == MotionEvent.ACTION_DOWN) {
-                            Log.i("AnyAuto", "dex touch: view=" + vw + "x" + vh + " video=" + ds[0] + "x" + ds[1]
+                            Log.i("AnyAuto", "dex touch: view=" + vw + "x" + vh + " stream=" + streamW + "x" + streamH + " target=" + ds[0] + "x" + ds[1]
                                     + " tap=(" + e.getX(i) + "," + e.getY(i) + ") -> mapped=(" + c.x + "," + c.y + ")"
                                     + " xPrec=" + e.getXPrecision() + " yPrec=" + e.getYPrecision()
                                     + " btn=" + e.getButtonState() + " flags=" + e.getFlags()
