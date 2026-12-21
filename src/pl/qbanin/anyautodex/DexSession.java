@@ -23,12 +23,16 @@ import java.util.concurrent.Executors;
  * and a stop from the settings can't race; a second start while STARTING is a no-op.
  */
 public final class DexSession {
-    public static final int OFF = 0, STARTING = 1, ACTIVE = 2, ERROR = 3;
+    // States and ERROR reasons: the values live in DexLabels (pure, tested); re-exported here
+    // so callers keep using DexSession.OFF etc.
+    public static final int OFF = DexLabels.OFF, STARTING = DexLabels.STARTING,
+            ACTIVE = DexLabels.ACTIVE, ERROR = DexLabels.ERROR;
+    public static final int ERR_NO_SHIZUKU = DexLabels.ERR_NO_SHIZUKU,
+            ERR_SHIZUKU_NOT_ALLOWED = DexLabels.ERR_SHIZUKU_NOT_ALLOWED,
+            ERR_DEX_UNSUPPORTED = DexLabels.ERR_DEX_UNSUPPORTED, ERR_TIMEOUT = DexLabels.ERR_TIMEOUT,
+            ERR_STREAM_FAILED = DexLabels.ERR_STREAM_FAILED,
+            ERR_WFD_PORT_BUSY = DexLabels.ERR_WFD_PORT_BUSY;
     private static final String TAG = "AnyAuto.dex";
-
-    // ERROR reasons
-    public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
-            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5, ERR_WFD_PORT_BUSY = 6;
 
     // The service side can take up to ~41 s to start (5 s port-free wait + 6 s RTSP loopback
     // + 15 s RTSP handshake + 15 s display wait). The app timeout must outlive that, or the app
@@ -107,48 +111,16 @@ public final class DexSession {
         return dexSupported() || Build.VERSION.SDK_INT >= 29;
     }
 
-    /** The session card's status text (spec §5). */
+    /** The session card's status text (spec §5). Pure mapping in {@link DexLabels}. */
     public static String label(int state, int reason) {
-        switch (state) {
-            case OFF:
-                return "DeX off";
-            case STARTING:
-                return "Starting DeX… may take ~30 s";
-            case ACTIVE:
-                return "DeX running";
-            default:
-                switch (reason) {
-                    case ERR_NO_SHIZUKU:
-                        return "Shizuku isn't running";
-                    case ERR_SHIZUKU_NOT_ALLOWED:
-                        return "Allow AnyAuto in Shizuku";
-                    case ERR_DEX_UNSUPPORTED:
-                        return "This phone has no Samsung DeX";
-                    case ERR_TIMEOUT:
-                        return "DeX didn't start (60 s)";
-                    case ERR_WFD_PORT_BUSY:
-                        return "WFD port busy";
-                    default:
-                        return "DeX video stream failed";
-                }
-        }
+        return DexLabels.label(state, reason);
     }
 
     /**
-     * The session card's fixing action, or null. DexUnsupported gets no button (spec §5 variant B):
-     * the hint text under the card says where the switch is.
+     * The session card's fixing action, or null. Pure mapping in {@link DexLabels}.
      */
     public static String actionLabel(int state, int reason) {
-        if (state != ERROR) return null;
-        switch (reason) {
-            case ERR_NO_SHIZUKU:
-            case ERR_SHIZUKU_NOT_ALLOWED:
-                return "Open Shizuku";
-            case ERR_DEX_UNSUPPORTED:
-                return null;
-            default:
-                return "Retry";
-        }
+        return DexLabels.actionLabel(state, reason);
     }
 
     /**
