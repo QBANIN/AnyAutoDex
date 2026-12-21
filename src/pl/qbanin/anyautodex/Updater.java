@@ -37,8 +37,11 @@ import java.net.URL;
  */
 final class Updater {
     private static final String TAG = "AnyAuto";
-    static final String RELEASES_API = "https://api.github.com/repos/GitMag/AnyAuto/releases/latest";
-    static final String RELEASES_PAGE = "https://github.com/GitMag/AnyAuto/releases/latest";
+    // This fork's releases, not upstream GitMag/AnyAuto: different package and signing key
+    // (CI: QBANIN_KEYSTORE_*, alias anyauto), and upstream's latest (0.17) is older than this
+    // build (0.28), so an upstream check never found a newer release and never passed verify().
+    static final String RELEASES_API = "https://api.github.com/repos/QBANIN/AnyAutoDex/releases/latest";
+    static final String RELEASES_PAGE = "https://github.com/QBANIN/AnyAutoDex/releases/latest";
     private static final long MIN_INTERVAL_MS = 60 * 60 * 1000L;
     private static final String DIR = "update";
 
@@ -81,6 +84,7 @@ final class Updater {
                 running = false;
             }
             Result result = r;
+            Prefs.setUpdateCheckError(c, r.error);
             new Handler(Looper.getMainLooper()).post(() -> done.done(result));
         }, "anyauto-update").start();
     }
