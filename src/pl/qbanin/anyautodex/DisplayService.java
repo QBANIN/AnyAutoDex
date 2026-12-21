@@ -9,6 +9,11 @@ import android.content.AttributionSource;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -44,6 +49,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -1115,13 +1122,17 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     /**
-     * Installs the APK at {@code path} through a {@link PackageInstaller} session created by
-     * this shell process (uid 2000) with {@code com.android.vending} as installer, then commits
-     * it: the system installer shows its dialog (Install / Play Protect) and does the rest, so
-     * dumpsys records {@code packageSource=3}, {@code originatingPackageName=com.android.shell}
-     * and {@code initiatingPackageName=com.google.android.packageinstaller} — the King Installer
-     * result a plain {@code pm install -i} cannot give. Replacing this app restarts its process;
-     * the caller gets the result here and through the log.
+     * Installs the APK at {@code path} the King Installer way: hands it to the system
+     * installer ({@code com.google.android.packageinstaller}) as a {@code VIEW} intent
+     * launched from this shell process, with {@code com.android.vending} as installer.
+     * The installer app then creates its own {@link PackageInstaller} session, so dumpsys
+     * records {@code packageSource=3}, {@code originatingPackageName=com.android.shell}
+     * (the launching uid) and {@code initiatingPackageName=com.google.android.packageinstaller}
+     * (the session owner) — a session created by this process directly would record
+     * {@code initiatingPackageName=com.android.shell} and {@code originatingPackageName=null},
+     * because {@code originatingUid == callingUid} is dropped by PackageInstallerService.
+     * The user taps Install in the installer dialog; this returns as soon as the dialog
+     * opens, so the app process is not killed by an uninstall first.
      */
     @Override
     public synchronized String installApk(String path) {
@@ -1130,82 +1141,106 @@ public final class DisplayService extends IDisplayService.Stub {
             lastError = "install: no file " + path;
             return lastError;
         }
-        PackageInstaller pi = null;
-        int sessionId = -1;
         try {
-            pi = context.getPackageManager().getPackageInstaller();
-            PackageInstaller.SessionParams params =
-                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-            params.setInstallerPackageName("com.android.vending");
-            // setPackageSource is API 33+; reflect like setRequireUserAction below, so
-            // older Android installs instead of failing with NoSuchMethodError
-            try {
-                params.getClass().getMethod("setPackageSource", int.class)
-                        .invoke(params, PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);
-            } catch (Throwable ignored) {
-                // no packageSource on this version; the install still happens
-            }
-            params.setOriginatingUid(Process.myUid()); // shell: originatingPackageName becomes com.android.shell
-            // a session always installs fresh: an update of an already installed package
-            // fails with INSTALL_FAILED_ALREADY_EXISTS, so uninstall first (this service
-            // runs in the Shizuku server process, it survives the app being uninstalled)
-            android.content.pm.PackageInfo piInfo = context.getPackageManager().getPackageArchiveInfo(path, 0);
+            android.content.pm.PackageInfo piInfo =
+                    context.getPackageManager().getPackageArchiveInfo(path, 0);
             if (piInfo == null || piInfo.packageName == null) {
                 lastError = "install: bad APK " + path;
                 return lastError;
             }
-            params.setAppPackageName(piInfo.packageName);
-            try {
-                context.getPackageManager().getPackageInfo(piInfo.packageName, 0);
-                java.lang.Process p = Runtime.getRuntime().exec(new String[]{"pm", "uninstall", piInfo.packageName});
-                if (p.waitFor() != 0) {
-                    lastError = "install: pm uninstall " + piInfo.packageName + " failed";
-                    return lastError;
-                }
-            } catch (PackageManager.NameNotFoundException ignored) {
-                // not installed yet; the session installs it fresh
+            // Pia only accepts content:// URIs, and the shell source uid needs a grant
+            // it can read: put the APK in Download and use its MediaStore entry.
+            File dest = new File(Environment.getExternalStorageDirectory(),
+                    "Download/anyautodex.apk");
+            java.lang.Process cp = Runtime.getRuntime().exec(
+                    new String[]{"cp", path, dest.getAbsolutePath()});
+            if (cp.waitFor() != 0) {
+                lastError = "install: cp to " + dest + " failed";
+                return lastError;
             }
-            // the user-action API is newer than the oldest supported Android: by reflection;
-            // installs without a confirmation dialog (USER_ACTION_NOT_REQUIRED)
-            try {
-                params.getClass().getMethod("setRequireUserAction", int.class).invoke(params, 2);
-            } catch (Throwable ignored) {
-                // no confirmation dialog on this version; the session still installs
+            long mediaId = mediaIdFor(dest);
+            if (mediaId < 0) {
+                lastError = "install: no MediaStore entry for " + dest;
+                return lastError;
             }
-            sessionId = pi.createSession(params);
-            try (PackageInstaller.Session session = pi.openSession(sessionId)) {
-                try (InputStream in = new FileInputStream(apk);
-                     OutputStream out = session.openWrite("base.apk", -1, -1)) {
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
-                    session.fsync(out);
-                }
-                // the sender is only the result callback; the dialog comes from the session.
-                // commit() wants a mutable PendingIntent (the system fills in the session id)
-                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                if (Build.VERSION.SDK_INT >= 34) {
-                    // Android 14+: an implicit Intent with FLAG_MUTABLE needs the opt-in
-                    flags |= PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ALLOW_UNSAFE_IMPLICIT_INTENT;
-                } else if (Build.VERSION.SDK_INT >= 31) {
-                    flags |= PendingIntent.FLAG_MUTABLE;
-                }
-                PendingIntent done = PendingIntent.getBroadcast(context, 0, new Intent(), flags);
-                session.commit(done.getIntentSender());
+            java.lang.Process start = Runtime.getRuntime().exec(new String[]{
+                    "am", "start", "--grant-read-uri-permission",
+                    "-a", "android.intent.action.VIEW",
+                    "-d", "content://media/external/file/" + mediaId,
+                    "-t", "application/vnd.android.package-archive",
+                    "--es", "android.intent.extra.INSTALLER_PACKAGE_NAME", "com.android.vending",
+                    "-n", "com.google.android.packageinstaller/com.android.packageinstaller.InstallStart"});
+            String out = readAll(start.getInputStream());
+            String err = readAll(start.getErrorStream());
+            if (start.waitFor() != 0 || out.contains("Error") || out.contains("Exception")
+                    || err.contains("Error") || err.contains("Exception")) {
+                lastError = "install: am start: " + (out + err).trim();
+                return lastError;
             }
-            return "ok";
+            Log.i(TAG, "install: installer dialog opened for " + piInfo.packageName);
+            return "ok: installer dialog opened, tap Install";
         } catch (Throwable t) {
-            if (pi != null && sessionId >= 0) {
-                try {
-                    pi.abandonSession(sessionId);
-                } catch (Throwable ignored) {
-                    // session already gone
-                }
-            }
             lastError = "install " + path + ": " + describe(t);
             Log.w(TAG, lastError, t);
             return lastError;
         }
+    }
+
+    private long mediaIdFor(File dest) {
+        // MediaScanner usually indexes Download at once; poll briefly, then insert.
+        for (int attempt = 0; attempt < 10; attempt++) {
+            long id = queryMediaId(dest);
+            if (id >= 0) return id;
+            if (attempt == 5) insertMediaId(dest);
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return queryMediaId(dest);
+    }
+
+    private long queryMediaId(File dest) {
+        String[] proj = {MediaStore.Files.FileColumns._ID};
+        String sel = MediaStore.Files.FileColumns.DATA + "=? OR "
+                + MediaStore.Files.FileColumns.DISPLAY_NAME + "=?";
+        try (Cursor c = context.getContentResolver().query(
+                MediaStore.Files.getContentUri("external"), proj, sel,
+                new String[]{dest.getAbsolutePath(), dest.getName()}, null)) {
+            if (c != null && c.moveToFirst()) return c.getLong(0);
+        } catch (Throwable ignored) {
+            // no entry yet
+        }
+        return -1;
+    }
+
+    private void insertMediaId(File dest) {
+        try {
+            ContentValues v = new ContentValues();
+            v.put(MediaStore.Files.FileColumns.DATA, dest.getAbsolutePath());
+            v.put(MediaStore.Files.FileColumns.DISPLAY_NAME, dest.getName());
+            v.put(MediaStore.Files.FileColumns.MIME_TYPE, "application/vnd.android.package-archive");
+            v.put(MediaStore.Files.FileColumns.IS_PENDING, 1);
+            Uri inserted = context.getContentResolver()
+                    .insert(MediaStore.Files.getContentUri("external"), v);
+            if (inserted != null) {
+                v.clear();
+                v.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
+                context.getContentResolver().update(inserted, v, null, null);
+            }
+        } catch (Throwable ignored) {
+            // the poll after this retries the query anyway
+        }
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) >= 0) sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+        return sb.toString();
     }
 
     @Override
