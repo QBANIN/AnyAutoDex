@@ -107,6 +107,26 @@
     <string name="settings_group_input">Sterowanie i wejście (4 opcje)</string>
     <string name="settings_group_diagnostics">Diagnostyka</string>
     <string name="settings_group_privacy">Prywatność i zaufanie</string>
+    <!-- Kategorie huba ustawień (PRIV-84): tytuły i żywe podpisy; bez nowych ustawień, tylko nawigacja. -->
+    <string name="settings_cat_mode_session">Tryb i sesja DeX</string>
+    <string name="settings_cat_dex">DeX</string>
+    <string name="settings_cat_input">Sterowanie i wejście</string>
+    <string name="settings_cat_in_car">W samochodzie</string>
+    <string name="settings_cat_updates">Aktualizacje i pomoc</string>
+    <string name="settings_cat_diagnostics">Diagnostyka</string>
+    <string name="settings_cat_privacy">Prywatność i zaufanie</string>
+    <string name="settings_cat_setup">Dokończ konfigurację</string>
+    <string name="settings_cat_mode_session_dex_fmt">Samsung DeX — %1$s</string>
+    <string name="settings_cat_dex_subtitle_fmt">Rozdzielczość: %1$s · DPI %2$d</string>
+    <string name="settings_cat_input_subtitle_fmt">Touchpad %1$s× · Pasek nawigacji: %2$s</string>
+    <string name="settings_cat_in_car_subtitle_fmt">Pełny ekran: %1$s · Klawiatura: %2$s</string>
+    <string name="settings_cat_updates_subtitle_fmt">Automatyczne sprawdzanie: %1$s · Pomoc i lista kontrolna</string>
+    <string name="settings_cat_diagnostics_subtitle_fmt">Ostatnia udana sesja: %1$s · %2$d/%3$d/%4$d</string>
+    <string name="settings_cat_privacy_subtitle">4 fakty o tym, co AnyAutoDex robi przez Shizuku</string>
+    <string name="settings_cat_setup_subtitle_fmt">%1$d z %2$d kroków gotowych</string>
+    <string name="settings_cat_session_hidden">Sesja DeX pojawi się tutaj, gdy włączony będzie tryb DeX albo działa sesja</string>
+    <string name="settings_dex_session_behaviour">Zachowanie sesji</string>
+    <string name="settings_dex_display_section">Wyświetlacz</string>
     <string name="home_switch_mode">Zmień tryb</string>
     <string name="home_dex_starting">Uruchamianie…</string>
     <string name="settings_mode_dex">Samsung DeX</string>

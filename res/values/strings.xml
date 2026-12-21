@@ -109,6 +109,26 @@
     <string name="settings_group_input">Control and input (4 options)</string>
     <string name="settings_group_diagnostics">Diagnostics</string>
     <string name="settings_group_privacy">Privacy and trust</string>
+    <!-- Settings hub categories (PRIV-84): titles and live subtitles; no new settings, just navigation. -->
+    <string name="settings_cat_mode_session">Mode &amp; DeX session</string>
+    <string name="settings_cat_dex">DeX</string>
+    <string name="settings_cat_input">Control &amp; input</string>
+    <string name="settings_cat_in_car">In the car</string>
+    <string name="settings_cat_updates">Updates &amp; support</string>
+    <string name="settings_cat_diagnostics">Diagnostics</string>
+    <string name="settings_cat_privacy">Privacy and trust</string>
+    <string name="settings_cat_setup">Finish setup</string>
+    <string name="settings_cat_mode_session_dex_fmt">Samsung DeX — %1$s</string>
+    <string name="settings_cat_dex_subtitle_fmt">Resolution: %1$s · DPI %2$d</string>
+    <string name="settings_cat_input_subtitle_fmt">Touchpad %1$s× · Nav bar: %2$s</string>
+    <string name="settings_cat_in_car_subtitle_fmt">Full screen: %1$s · Keyboard: %2$s</string>
+    <string name="settings_cat_updates_subtitle_fmt">Automatic checks: %1$s · Help and checklist</string>
+    <string name="settings_cat_diagnostics_subtitle_fmt">Last success: %1$s · %2$d/%3$d/%4$d</string>
+    <string name="settings_cat_privacy_subtitle">4 facts about what AnyAutoDex does via Shizuku</string>
+    <string name="settings_cat_setup_subtitle_fmt">%1$d of %2$d steps done</string>
+    <string name="settings_cat_session_hidden">DeX session appears here when DeX mode is on or a session is running</string>
+    <string name="settings_dex_session_behaviour">Session behaviour</string>
+    <string name="settings_dex_display_section">Display</string>
     <string name="home_switch_mode">Switch mode</string>
     <string name="home_dex_starting">Starting…</string>
     <string name="settings_mode_dex">Samsung DeX</string>
