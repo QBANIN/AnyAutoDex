@@ -1209,14 +1209,15 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * normal mode. Touch and keys reach the DeX display (DisplayService routes them there).
      */
     private void syncDex(IDisplayService s) {
-        int dw = Prefs.dexW(context), dh = Prefs.dexH(context); // the display the stream was made for
+        int dw = Prefs.dexW(context), dh = Prefs.dexH(context); // the display the stream was made for; decoder only, not the touch target
         // the car shows DeX from here on: the phone preview gives its decoder the video socket
         // back (its onCarShowingChanged stops the preview stream), the retry below picks it up
         setCarShowing(this);
         if (dexActive) {
             if (dexAttachedW == dw && dexAttachedH == dh) {
                 compositor.nav(navBar, navSkip, navRight, true);
-                touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
+                int[] touchSize = dexTouchSize(s, dw, dh);
+                touch.area(touchSize[0], touchSize[1], Prefs.dexDpi(context), null, content.width(), content.height());
                 setProblem(null);
                 return;
             }
@@ -1260,8 +1261,26 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             return;
         }
         compositor.nav(navBar, navSkip, navRight, true);
-        touch.area(dw, dh, Prefs.dexDpi(context), null, content.width(), content.height());
+        int[] touchSize = dexTouchSize(s, dw, dh);
+        touch.area(touchSize[0], touchSize[1], Prefs.dexDpi(context), null, content.width(), content.height());
         setProblem(null);
+    }
+
+    /**
+     * The size touch is scaled to in DeX mode: the display the input actually lands on
+     * ({@link DisplayService#inputSize()} — the DeX "Desktop" display), not the WFD size the
+     * video stream was made for. The compositor stretches that stream to fill {@code content},
+     * so touch must map {@code content} onto the input display the same way. Falls back to
+     * the WFD size when the service has no input display yet ({@code -1}) or cannot be asked.
+     */
+    private static int[] dexTouchSize(IDisplayService s, int fallbackW, int fallbackH) {
+        try {
+            int[] sz = s.inputSize();
+            if (sz != null && sz.length >= 2 && sz[0] > 0 && sz[1] > 0) return sz;
+        } catch (RemoteException ignored) {
+            // fall through to the WFD size
+        }
+        return new int[]{fallbackW, fallbackH};
     }
 
     /** Ends the DeX session; the virtual display wakes in {@link #sync()} through vdPaused. */
