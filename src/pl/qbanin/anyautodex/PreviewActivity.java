@@ -210,13 +210,13 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
 
             @Override
             public boolean onScroll(MotionEvent e1, MotionEvent e2, float dx, float dy) {
-                if (!scales.isInProgress()) mirror.scroll(dx, dy);
+                if (!scales.isInProgress()) mirror.scroll(dx, dy, e1.getX(), e1.getY());
                 return true;
             }
 
             @Override
             public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
-                if (!scales.isInProgress()) mirror.fling(vx, vy);
+                if (!scales.isInProgress()) mirror.fling(vx, vy, e1.getX(), e1.getY());
                 return true;
             }
         });

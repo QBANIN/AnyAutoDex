@@ -16,9 +16,14 @@ import android.view.MotionEvent;
  * <ul>
  * <li><b>tap</b>: down and up at the point, {@value #TAP_MS} ms apart;</li>
  * <li><b>scroll</b>: one finger put down at the centre of the visible area, first moved past the
- *     touch slop in the scroll direction (views subtract the slop, so no distance is lost), then
- *     by every distance; lifted {@value #DRAG_END_MS} ms after the last step, or at the edge of
- *     the display (the next step starts a new drag from the centre);</li>
+ * <li><b>scroll</b>: one finger put down at the centre of the visible area — or,
+ *     when a tap was recent, at that tap, so a tap on a DeX window's title bar
+ *     followed by a swipe grabs the bar; a drag started from an explicit press
+ *     point (the phone preview's {@code GestureDetector} {@code e1}) starts
+ *     there instead. First moved past the touch slop in the scroll direction
+ *     (views subtract the slop, so no distance is lost), then by every distance;
+ *     lifted {@value #DRAG_END_MS} ms after the last step, or at the edge of
+ *     the display (the next step starts a new drag from the same start point);</li>
  * <li><b>fling</b>: a few fast moves at the given velocity, then up, so the app's VelocityTracker
  *     sees the fling;</li>
  * <li><b>scale</b>: two fingers around the focus, their distance multiplied by each factor,
@@ -51,6 +56,7 @@ public final class Touch {
     private long downTime;
     private float x, y;     // finger (tap/drag) or pinch focus
     private float span;     // half the distance between the pinch fingers
+    private final DragStart dragStart = new DragStart(); // last tap, for a drag's start point
     private final Runnable end = this::endNow;
     private final MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties(),
             new MotionEvent.PointerProperties()};
@@ -72,6 +78,7 @@ public final class Touch {
     void area(int w, int hgt, int dpi, Rect visible, int srcW, int srcH) {
         h.post(() -> {
             endNow();
+            dragStart.clear();
             width = Math.max(1, w);
             height = Math.max(1, hgt);
             sx = srcW > 0 ? (float) width / srcW : 1f;
@@ -88,6 +95,7 @@ public final class Touch {
             endNow();
             x = clampX(px * sx);
             y = clampY(py * sy);
+            dragStart.record(x, y, SystemClock.uptimeMillis());
             begin(TAP);
             h.postDelayed(end, TAP_MS);
         });
@@ -105,8 +113,20 @@ public final class Touch {
     }
 
     public void scroll(float dx, float dy) {
+        scroll(dx, dy, false, 0, 0);
+    }
+
+    /** A scroll whose press point is known (the preview's {@code e1}); a new drag starts there. */
+    public void scroll(float dx, float dy, float ox, float oy) {
+        scroll(dx, dy, true, ox, oy);
+    }
+
+    private void scroll(float dx, float dy, boolean hasOrigin, float ox, float oy) {
         h.post(() -> {
-            if (mode != DRAG) startDrag(-dx * sx, -dy * sy);
+            if (mode != DRAG) {
+                if (hasOrigin) startDrag(-dx * sx, -dy * sy, ox, oy);
+                else startDrag(-dx * sx, -dy * sy);
+            }
             h.removeCallbacks(end);
             if (moveBy(-dx * sx, -dy * sy)) endNow();
             else h.postDelayed(end, DRAG_END_MS);
@@ -114,8 +134,20 @@ public final class Touch {
     }
 
     public void fling(float vx, float vy) {
+        fling(vx, vy, false, 0, 0);
+    }
+
+    /** A fling whose press point is known (the preview's {@code e1}); a new drag starts there. */
+    public void fling(float vx, float vy, float ox, float oy) {
+        fling(vx, vy, true, ox, oy);
+    }
+
+    private void fling(float vx, float vy, boolean hasOrigin, float ox, float oy) {
         h.post(() -> {
-            if (mode != DRAG) startDrag(vx * sx, vy * sy);
+            if (mode != DRAG) {
+                if (hasOrigin) startDrag(vx * sx, vy * sy, ox, oy);
+                else startDrag(vx * sx, vy * sy);
+            }
             h.removeCallbacks(end);
             flingStep(gen, vx * sx, vy * sy, 0);
         });
@@ -169,15 +201,35 @@ public final class Touch {
 
     /** Lifts any finger now (e.g. when the surface goes away). */
     public void cancel() {
-        h.post(this::endNow);
+        h.post(() -> {
+            endNow();
+            dragStart.clear();
+        });
     }
 
     // ------------------------------------------------------------------ handler thread only
 
     private void startDrag(float dirX, float dirY) {
         endNow();
-        x = cx;
-        y = cy;
+        if (dragStart.isRecent(SystemClock.uptimeMillis())) {
+            x = dragStart.x();
+            y = dragStart.y();
+        } else {
+            x = cx;
+            y = cy;
+        }
+        beginDrag(dirX, dirY);
+    }
+
+    /** A drag from an explicit press point, in input space (scaled and clamped like a tap). */
+    private void startDrag(float dirX, float dirY, float ox, float oy) {
+        endNow();
+        x = clampX(ox * sx);
+        y = clampY(oy * sy);
+        beginDrag(dirX, dirY);
+    }
+
+    private void beginDrag(float dirX, float dirY) {
         begin(DRAG);
         float len = (float) Math.hypot(dirX, dirY);
         if (len > 0) moveBy(dirX / len * slop, dirY / len * slop);

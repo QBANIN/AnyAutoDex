@@ -668,15 +668,38 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** A drag's distances; in pan mode, the knob's or touchpad's (they move the pointer). */
     public void scroll(float dx, float dy) {
+        scroll(dx, dy, false, 0, 0);
+    }
+
+    /** A scroll whose press point is known (the preview's {@code e1}); a new drag starts there. */
+    public void scroll(float dx, float dy, float ox, float oy) {
+        scroll(dx, dy, true, ox, oy);
+    }
+
+    private void scroll(float dx, float dy, boolean hasOrigin, float ox, float oy) {
         io.post(() -> {
             if (panning) movePointer(dx, dy);
+            else if (hasOrigin && content.contains((int) ox, (int) oy))
+                touch.scroll(dx, dy, ox - content.left, oy - content.top);
             else touch.scroll(dx, dy);
         });
     }
 
     public void fling(float vx, float vy) {
+        fling(vx, vy, false, 0, 0);
+    }
+
+    /** A fling whose press point is known (the preview's {@code e1}); a new drag starts there. */
+    public void fling(float vx, float vy, float ox, float oy) {
+        fling(vx, vy, true, ox, oy);
+    }
+
+    private void fling(float vx, float vy, boolean hasOrigin, float ox, float oy) {
         io.post(() -> {
-            if (!panning) touch.fling(vx, vy);
+            if (panning) return;
+            if (hasOrigin && content.contains((int) ox, (int) oy))
+                touch.fling(vx, vy, ox - content.left, oy - content.top);
+            else touch.fling(vx, vy);
         });
     }
 

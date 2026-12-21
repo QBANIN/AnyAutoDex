@@ -10,7 +10,7 @@ import java.util.Set;
 
 /**
  * Plain-JVM tests for the Android-free logic extracted into {@link Version}, {@link DexLabels},
- * {@link StretchRules} and {@link RtpPacket}. No JUnit: run by {@code tools/test.sh}
+ * {@link StretchRules}, {@link DragStart} and {@link RtpPacket}. No JUnit: run by {@code tools/test.sh}
  * ({@code ./build.sh test}), so a broken {@code compare("0.10", "0.9")} fails the build instead
  * of silently passing. Exits non-zero when any check fails.
  */
@@ -24,6 +24,7 @@ public final class PureLogicTest {
         stretchRules();
         rtpPacket();
         groupTitles();
+        dragStart();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -185,11 +186,41 @@ public final class PureLogicTest {
     }
 
 
+    // ---- DragStart ----
+    // A drag with no finger position of its own (the car's SurfaceCallback) starts
+    // at the last tap while it is recent, and at the centre otherwise.
+    private static void dragStart() {
+        DragStart d = new DragStart();
+        check(!d.isRecent(1_000), "no tap recorded is not recent");
+        d.record(100f, 200f, 1_000);
+        check(d.isRecent(1_000), "tap is recent at its own instant");
+        check(d.isRecent(1_000 + DragStart.TAP_WINDOW_MS), "tap is recent at the window edge");
+        check(!d.isRecent(1_000 + DragStart.TAP_WINDOW_MS + 1), "tap goes stale just past the window");
+        check(!d.isRecent(999), "a clock before the tap is not recent");
+        eq(100f, d.x(), "recorded tap x");
+        eq(200f, d.y(), "recorded tap y");
+        d.record(300f, 400f, 5_000);
+        check(d.isRecent(5_000), "a new tap replaces the old one");
+        eq(300f, d.x(), "replaced tap x");
+        eq(400f, d.y(), "replaced tap y");
+        d.clear();
+        check(!d.isRecent(5_000), "clear forgets the tap");
+    }
+
+    private static void eq(float expected, float actual, String name) {
+        checks++;
+        if (Float.compare(expected, actual) != 0) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+
     // ---- Settings group titles (PRIV-82) ----
     // The collapsible advanced headers sit next to a chevron with 8 dp of
     // padding, leaving ~248 dp at 14 sp on a 320 dp screen: a title that
     // outgrows that wraps to a second line. Keep every such title (and the
     // 17 sp group titles at 288 dp) on one line, in both locales.
+
     private static void groupTitles() {
         checkTitle("res/values/strings.xml", "settings_advanced_dex_display_fmt", 30, 4);
         checkTitle("res/values/strings.xml", "settings_group_input", 36, -1);
