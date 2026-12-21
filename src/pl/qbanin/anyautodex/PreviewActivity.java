@@ -10,6 +10,8 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -66,6 +68,11 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     private final Runnable carShowingListener = this::onCarShowingChanged;
     private FrameLayout area; // the black picture area, re-fitted when the car size changes
     private SharedPreferences.OnSharedPreferenceChangeListener carSizeListener;
+    // Preview-only DeX stats overlay (never on the car screen): FPS + last-frame latency.
+    private TextView dexStats;
+    private final Handler dexStatsHandler = new Handler(Looper.getMainLooper());
+    private final Runnable dexStatsTick = this::updateDexStats;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -170,6 +177,15 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         msg.setPadding(dp(24), 0, dp(24), 0);
         area.addView(msg, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        // DeX stats overlay: top-left of the picture area, only in DeX mode (see updateDexStats).
+        dexStats = Ui.text(this, "", 13, true, 0xCCFFFFFF);
+        dexStats.setVisibility(View.GONE);
+        dexStats.setPadding(dp(12), dp(12), dp(12), dp(12));
+        dexStats.setBackgroundColor(0x66000000);
+        FrameLayout.LayoutParams statsLp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        area.addView(dexStats, statsLp);
         showMessage(null, null);
 
         LinearLayout root = new LinearLayout(this);
@@ -356,6 +372,8 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
 
     @Override
     protected void onDestroy() {
+        dexStatsHandler.removeCallbacks(dexStatsTick);
+        if (dexStats != null) dexStats.setVisibility(View.GONE);
         if (dexStream != null) {
             // the session outlives the activity: hand the socket back, the drain keeps it alive
             DatagramSocket s = dexStream.stopKeepingSocket();
@@ -454,6 +472,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                             Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> runOnUiThread(
                                     () -> showMessage(ok ? null : "DeX video failed", ok ? null : detail)));
                     dexStream.start();
+                    startDexStats();
                     dexView.setVisibility(View.VISIBLE);
                     showMessage(null, null);
                 } else {
@@ -475,6 +494,30 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         }
     }
 
+
+    /** Starts the 500 ms stats poll; the tick hides itself when the stream goes away. */
+    private void startDexStats() {
+        if (!dexMode || dexStats == null) return;
+        dexStatsHandler.removeCallbacks(dexStatsTick);
+        dexStatsHandler.post(dexStatsTick);
+    }
+
+    private void updateDexStats() {
+        if (dexStats == null || !dexMode || dexStream == null) {
+            if (dexStats != null) dexStats.setVisibility(View.GONE);
+            return;
+        }
+        long ago = dexStream.lastFrameAgoMs();
+        String latency = ago < 0 ? "no frame yet"
+                : ago < 1000 ? ago + " ms since last frame"
+                : (ago / 1000) + " s since last frame";
+        // No frame for over a second (still desktop): the last published fps is stale.
+        long shownFps = ago < 0 || ago > 1000 ? 0 : dexStream.fps();
+        dexStats.setText("DeX preview: " + shownFps + " fps · " + latency
+                + " · " + dexStream.presentedFrames() + " frames");
+        dexStats.setVisibility(View.VISIBLE);
+        dexStatsHandler.postDelayed(dexStatsTick, 500);
+    }
     /** The empty states of a DeX-mode preview: what to start before getting in the car. */
     private void dexMessage(int state) {
         if (state == DexSession.STARTING)

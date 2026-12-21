@@ -101,6 +101,11 @@ public final class DexStream {
     private int framesWithCodec;
     private boolean codecProven;
     private static final int PROVEN_THRESHOLD = 60;
+    // Preview-only stats (not shown on the car): presented frames in the last 1 s window,
+    // published as fps() once a full window elapses. lastFrameMs doubles as the latency clock.
+    private volatile long fps;
+    private long fpsWindowStartMs;
+    private int fpsWindowFrames;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -120,6 +125,20 @@ public final class DexStream {
         this.listener = listener;
     }
 
+    /** Presented frames per second over the last 1 s window (0 until a window elapses). */
+    public long fps() {
+        return fps;
+    }
+
+    /** Milliseconds since the last presented frame, or -1 if none yet. */
+    public long lastFrameAgoMs() {
+        return lastFrameMs == 0 ? -1 : System.currentTimeMillis() - lastFrameMs;
+    }
+
+    public long presentedFrames() {
+        return framesPresented;
+    }
+
     /** Runs until {@link #release()} (the socket close ends the loop). */
     public void start() {
         running = true;
@@ -127,6 +146,9 @@ public final class DexStream {
         abNalLen = 0;
         abAfterStartCode = false;
         abSkipCount = 0;
+        fps = 0;
+        fpsWindowStartMs = 0;
+        fpsWindowFrames = 0;
         thread = new Thread(this::loop, "AnyDex-video");
         thread.setDaemon(true);
         thread.start();
@@ -248,6 +270,17 @@ public final class DexStream {
             if (framesPresented < 3) Log.i(TAG, "dex stream: presented frame " + framesPresented); // TEMP debug
             framesPresented++;
             lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock resets
+            // Preview-only FPS: count this frame in the 1 s window, publish on rollover.
+            if (fpsWindowStartMs == 0) {
+                fpsWindowStartMs = lastFrameMs;
+                fpsWindowFrames = 1; // count the first frame too, or fps reads one low
+            } else if (lastFrameMs - fpsWindowStartMs >= 1000) {
+                fps = (fpsWindowFrames + 1) * 1000L / (lastFrameMs - fpsWindowStartMs);
+                fpsWindowStartMs = lastFrameMs;
+                fpsWindowFrames = 0;
+            } else {
+                fpsWindowFrames++;
+            }
             framesWithCodec++;
             if (framesWithCodec >= PROVEN_THRESHOLD && !codecProven) {
                 codecProven = true;
