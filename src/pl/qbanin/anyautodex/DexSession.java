@@ -345,6 +345,7 @@ public final class DexSession {
 
     private void startNow(Context c) {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
+        lastErrorDetail = null; // a new attempt must not inherit the previous failure's detail
         Prefs.recordDexStart(c); // diagnostics: one attempt, whatever it ends as
         Shell.State st = Shell.state();
         if (st == Shell.State.NO_PERMISSION) {
@@ -562,8 +563,8 @@ public final class DexSession {
         Log.i(TAG, "dex session: state " + stateName(from) + " -> " + stateName(newState)
                 + " (reason=" + reason + ")");
         state = newState;
-        state = newState;
         errorReason = reason;
+        if (newState != STARTING) main.removeCallbacks(pollTask);
         if (newState == ACTIVE) lastErrorDetail = null; // a success makes the old failure stale
         // Diagnostics (PRIV-73): persist the transition, so the last error survives reopening
         // Settings; only here, on real transitions, never per frame.
