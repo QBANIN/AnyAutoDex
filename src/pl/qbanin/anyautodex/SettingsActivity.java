@@ -50,8 +50,8 @@ public final class SettingsActivity extends Activity {
     private EditText typeEdit;
     private boolean restoringType;
     private boolean dexDisplayExpanded;
-    private boolean inputAdvancedExpansionAnim;
-    private LinearLayout lastAdvancedCard;
+    private boolean dexDisplayExpansionAnim;
+    private boolean inputExpansionAnim;
     // Render order of the named groups on the single Settings screen (spec PRIV-80 §2).
     private static final int GROUP_MODE = 1, GROUP_SETUP = 2, GROUP_DEX = 3,
             GROUP_IN_CAR = 4, GROUP_INPUT = 5, GROUP_UPDATES = 6,
@@ -111,11 +111,8 @@ public final class SettingsActivity extends Activity {
         int sy = scroll.getScrollY();
         TypeDraft draft = captureTypeDraft();
         content.removeAllViews();
-        lastAdvancedCard = null;
         // GROUP_MODE (1): display mode + DeX session card.
         refreshMode();
-        // GROUP_SETUP (2): finish setup, only while something is missing.
-        refreshSetup();
         if (sessionVisible()) {
             if (sessionContainer == null) {
                 sessionContainer = new LinearLayout(this);
@@ -124,6 +121,8 @@ public final class SettingsActivity extends Activity {
             content.addView(sessionContainer);
             refreshSessionInto(sessionContainer, draft);
         }
+        // GROUP_SETUP (2): finish setup, only while something is missing.
+        refreshSetup();
         // GROUP_DEX (3): DeX-only switches + collapsible DeX display sub-group.
         if (Prefs.displayModeIsDex(this)) refreshDex();
         // GROUP_IN_CAR (4).
@@ -132,7 +131,7 @@ public final class SettingsActivity extends Activity {
         refreshInput();
         // GROUP_UPDATES (6).
         refreshUpdates();
-        // GROUP_DIAGNOSTICS (7): last, so it never pushes real settings down.
+        // GROUP_DIAGNOSTICS (7): before Privacy (8), so it never pushes real settings down.
         if (diagnosticsContainer == null) {
             diagnosticsContainer = new LinearLayout(this);
             diagnosticsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -141,13 +140,6 @@ public final class SettingsActivity extends Activity {
         refreshDiagnosticsInto(diagnosticsContainer);
         // GROUP_PRIVACY (8).
         refreshTrust();
-        if (inputAdvancedExpansionAnim && lastAdvancedCard != null && !Ui.reducedMotion(this)) {
-            lastAdvancedCard.setAlpha(0f);
-            lastAdvancedCard.setTranslationY(dp(8));
-            lastAdvancedCard.animate().alpha(1f).translationY(0f).setDuration(200)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        }
-        inputAdvancedExpansionAnim = false;
         // a state change shouldn't lose the scroll position (the rebuild during STARTING)
         scroll.post(() -> scroll.scrollTo(0, sy));
     }
@@ -289,7 +281,7 @@ public final class SettingsActivity extends Activity {
 
         String action = DexSession.actionLabel(this, state, reason);
         if (action != null) {
-            Button ab = Ui.textButton(this, action);
+            Button ab = Ui.outlined(this, action);
             ab.setOnClickListener(v -> onSessionAction(reason));
             row.addView(ab);
         }
@@ -406,7 +398,7 @@ public final class SettingsActivity extends Activity {
         content.addView(advancedHeader(getString(R.string.settings_advanced_dex_display_fmt, count),
                 dexDisplayExpanded, () -> {
                     dexDisplayExpanded = !dexDisplayExpanded;
-                    if (dexDisplayExpanded) inputAdvancedExpansionAnim = true;
+                    if (dexDisplayExpanded) dexDisplayExpansionAnim = true;
                     refresh();
                 }));
         if (dexDisplayExpanded) {
@@ -434,8 +426,9 @@ public final class SettingsActivity extends Activity {
             adv.addView(optionRow(getString(R.string.settings_dpi),
                     getString(R.string.settings_dpi_desc),
                     String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
-            lastAdvancedCard = adv;
             content.addView(adv);
+            animateExpansion(adv, dexDisplayExpansionAnim);
+            dexDisplayExpansionAnim = false;
         }
     }
 
@@ -443,7 +436,7 @@ public final class SettingsActivity extends Activity {
         content.addView(advancedHeader(getString(R.string.settings_group_input),
                 inputAdvancedExpanded, () -> {
                     inputAdvancedExpanded = !inputAdvancedExpanded;
-                    if (inputAdvancedExpanded) inputAdvancedExpansionAnim = true;
+                    if (inputAdvancedExpanded) inputExpansionAnim = true;
                     refresh();
                 }));
         if (!inputAdvancedExpanded) return;
@@ -464,8 +457,9 @@ public final class SettingsActivity extends Activity {
         card.addView(optionRow(getString(R.string.settings_touchpad_keyboard_phone),
                 getString(R.string.settings_touchpad_keyboard_phone_desc),
                 null, v -> { startActivity(new Intent(this, ControlModeActivity.class)); Ui.fade(this); }));
-        lastAdvancedCard = card;
         content.addView(card);
+        animateExpansion(card, inputExpansionAnim);
+        inputExpansionAnim = false;
     }
 
     /** A collapsible group header (48 dp, chevron + title with the option count). */
@@ -603,7 +597,16 @@ public final class SettingsActivity extends Activity {
 
     // ------------------------------------------------------------------ building blocks
 
-    /** A named group title on the single Settings screen: 16 sp medium, onSurface. */
+    /** Animate a just-expanded sub-group card in (200 ms, Decelerate); instant under reduced motion. */
+    private void animateExpansion(LinearLayout card, boolean expanding) {
+        if (!expanding || Ui.reducedMotion(this)) return;
+        card.setAlpha(0f);
+        card.setTranslationY(dp(8));
+        card.animate().alpha(1f).translationY(0f).setDuration(200)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+
+    /** A named group title on the single Settings screen: 17 sp medium (Ui.title), onSurface. */
     private TextView groupHeader(String label) {
         TextView h = Ui.title(this, label);
         h.setPadding(0, dp(24), 0, dp(8));
@@ -1082,7 +1085,7 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.settings_trust_4),
         };
         for (String l : lines) {
-            TextView t = Ui.text(this, "• " + l, 13, false, Ui.text2(this));
+            TextView t = Ui.caption(this, "• " + l);
             t.setPadding(0, dp(2), 0, dp(2));
             card.addView(t);
         }
