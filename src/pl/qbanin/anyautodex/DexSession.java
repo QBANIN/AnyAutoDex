@@ -177,6 +177,7 @@ public final class DexSession {
      * process, or restart the rest with this process's own video port. One attempt, like start().
      */
     public void ensureRunning(Context c) {
+        appCtx = c.getApplicationContext(); // so set() can record the diagnostics
         exec.execute(() -> {
             if (state == STARTING || stopping) return;
             // a fresh process is still binding the service: give it a moment
@@ -238,12 +239,12 @@ public final class DexSession {
 
     /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
     public void restart(Context c) {
+        appCtx = c.getApplicationContext(); // so set() can record the diagnostics
         exec.execute(() -> {
             stopService();
             startNow(c);
         });
     }
-
     /** Stops the session and reports OFF. Called when the mode goes back to apps. */
     public void stop() {
         stopping = true;
@@ -316,7 +317,8 @@ public final class DexSession {
 
     private void startNow(Context c) {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
-        lastErrorDetail = null;
+        lastErrorDetail = null; // a new attempt must not inherit the previous failure's detail
+        Prefs.recordDexStart(c); // diagnostics: one attempt, whatever it ends as
         Shell.State st = Shell.state();
         if (st == Shell.State.NO_PERMISSION) {
             set(ERROR, ERR_SHIZUKU_NOT_ALLOWED);
@@ -535,6 +537,20 @@ public final class DexSession {
         state = newState;
         errorReason = reason;
         if (newState != STARTING) main.removeCallbacks(pollTask);
+        if (newState == ACTIVE) lastErrorDetail = null; // a success makes the old failure stale
+        // Diagnostics (PRIV-73): persist the transition, so the last error survives reopening
+        // Settings; only here, on real transitions, never per frame.
+        if (appCtx != null) {
+            if (newState == ACTIVE) {
+                Prefs.recordDexSuccess(appCtx);
+            } else if (newState == ERROR) {
+                String text = label(newState, reason);
+                if (lastErrorDetail != null && !lastErrorDetail.isEmpty()) {
+                    text += ": " + lastErrorDetail;
+                }
+                Prefs.recordDexError(appCtx, text);
+            }
+        }
         if (appCtx != null) {
             if (newState == ACTIVE) DexNotice.showSession(appCtx);
             else DexNotice.cancelSession(appCtx);
