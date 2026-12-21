@@ -240,7 +240,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
 
         blocked = Mirror.carShowing();
         if (blocked) {
-            showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
+            showMessage(getString(R.string.preview_on_car_screen), getString(R.string.preview_try_hint));
             return;
         }
         ComponentName app = getIntent().getParcelableExtra(EXTRA_APP);
@@ -295,14 +295,14 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         rail.setBackground(bg);
         rail.setPadding(0, dp(12), 0, dp(12));
 
-        rail.addView(railButton(R.drawable.ic_close, "Close", v -> finish()));
+        rail.addView(railButton(R.drawable.ic_close, getString(R.string.common_close), v -> finish()));
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
-        direct = railButton(R.drawable.ic_touch, "Direct", v -> {
+        direct = railButton(R.drawable.ic_touch, getString(R.string.preview_rail_direct), v -> {
             directOn = !directOn;
             styleToggle(direct, directOn);
         });
         rail.addView(direct);
-        card = railButton(R.drawable.ic_card, "Card", v -> {
+        card = railButton(R.drawable.ic_card, getString(R.string.preview_rail_card), v -> {
             cardOn = !cardOn;
             styleToggle(card, cardOn);
             mirror.forceContent(cardOn ? cardRect(viewW, viewH) : null);
@@ -312,14 +312,14 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         rail.addView(card, cp);
         LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(dp(72), dp(64));
         kp.topMargin = dp(8);
-        rail.addView(railButton(R.drawable.ic_keyboard, "Keyboard", v -> mirror.toggleKeyboard(r -> {
-            String m = Mirror.keyboardMessage(r);
+        rail.addView(railButton(R.drawable.ic_keyboard, getString(R.string.common_keyboard), v -> mirror.toggleKeyboard(r -> {
+            String m = Mirror.keyboardMessage(this, r);
             if (m != null) Toast.makeText(this, m, Toast.LENGTH_SHORT).show();
         })), kp);
         rail.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
 
         // Back: filled accent, under the right thumb
-        LinearLayout back = (LinearLayout) railButton(R.drawable.ic_back, "Back", v -> mirror.back());
+        LinearLayout back = (LinearLayout) railButton(R.drawable.ic_back, getString(R.string.common_back), v -> mirror.back());
         back.setBackground(Ui.round(Ui.accent(this), dp(32)));
         ((ImageView) back.getChildAt(0)).setImageDrawable(Ui.icon(this, R.drawable.ic_back, Ui.onAccent(this)));
         ((TextView) back.getChildAt(1)).setTextColor(Ui.onAccent(this));
@@ -338,6 +338,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         t.setGravity(Gravity.CENTER);
         t.setPadding(0, dp(4), 0, 0);
         b.addView(t);
+        b.setContentDescription(label);
         b.setClickable(true);
         b.setOnClickListener(l);
         b.setLayoutParams(new LinearLayout.LayoutParams(dp(72), dp(64)));
@@ -470,7 +471,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                 if (sock != null) {
                     dexStream = new DexStream(sock, dexView.getHolder().getSurface(),
                             Prefs.dexW(this), Prefs.dexH(this), (ok, detail) -> runOnUiThread(
-                                    () -> showMessage(ok ? null : "DeX video failed", ok ? null : detail)));
+                                    () -> showMessage(ok ? null : getString(R.string.preview_dex_video_failed), ok ? null : detail)));
                     dexStream.start();
                     startDexStats();
                     dexView.setVisibility(View.VISIBLE);
@@ -521,11 +522,11 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     /** The empty states of a DeX-mode preview: what to start before getting in the car. */
     private void dexMessage(int state) {
         if (state == DexSession.STARTING)
-            showMessage("Starting DeX…", "This takes ~30 s on Samsung phones.");
+            showMessage(getString(R.string.preview_dex_starting), getString(R.string.preview_dex_starting_body));
         else if (state == DexSession.ERROR)
-            showMessage("DeX failed", "See the app's Settings for details.");
+            showMessage(getString(R.string.preview_dex_failed), getString(R.string.preview_dex_failed_body));
         else
-            showMessage("DeX is off", "Start it in Settings or the Quick Settings tile.");
+            showMessage(getString(R.string.preview_dex_off), getString(R.string.preview_dex_off_body));
     }
 
     /** Releases the decoder and gives the socket back to the session (the drain keeps it alive). */
@@ -541,7 +542,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         blocked = Mirror.carShowing();
         if (blocked) {
             stopDexPreview(); // the car's decoder wants the socket
-            showMessage("AnyAuto is on the car screen", "Try works when it isn't.");
+            showMessage(getString(R.string.preview_on_car_screen), getString(R.string.preview_try_hint));
         } else {
             assertInputDisplay();
             updateDexPreview();

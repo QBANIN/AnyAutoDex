@@ -66,11 +66,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout sec = new LinearLayout(this);
         sec.setOrientation(LinearLayout.HORIZONTAL);
         sec.setPadding(dp(16), dp(16), dp(16), dp(4));
-        section = Ui.text(this, "In the car", 14, true, Ui.accent(this));
+        section = Ui.text(this, getString(R.string.home_section_in_car), 14, true, Ui.accent(this));
         sec.addView(section, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         sectionCount = Ui.text(this, "", 14, false, Ui.text2(this));
         sec.addView(sectionCount);
-        Button preview = Ui.textButton(this, "Preview");
+        Button preview = Ui.textButton(this, getString(R.string.home_preview));
         preview.setOnClickListener(v -> startActivity(new Intent(this, PreviewActivity.class)));
         sec.addView(preview);
         header.addView(sec);
@@ -99,15 +99,15 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
-        Button settingsB = Ui.textButton(this, "Settings");
+        Button settingsB = Ui.textButton(this, getString(R.string.common_settings));
         settingsB.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         bottomBar.addView(settingsB, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
-        Button helpB = Ui.textButton(this, "Help");
+        Button helpB = Ui.textButton(this, getString(R.string.common_help));
         helpB.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class)));
         bottomBar.addView(helpB, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)));
-        Button choose = Ui.filled(this, "Choose apps");
+        Button choose = Ui.filled(this, getString(R.string.home_choose_apps));
         choose.setOnClickListener(v -> startActivity(new Intent(this, PickerActivity.class)));
         LinearLayout.LayoutParams chooseLp = new LinearLayout.LayoutParams(0, dp(48), 1);
         chooseLp.setMargins(dp(8), 0, 0, 0);
@@ -193,7 +193,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         // the settings moved to the Settings screen (docs/ui-dex-mode.md §2)
-        menu.add(0, MENU_SETTINGS, 0, "Settings");
+        menu.add(0, MENU_SETTINGS, 0, R.string.common_settings);
         return true;
     }
 
@@ -206,8 +206,6 @@ public final class MainActivity extends Activity implements Shell.Listener {
         return super.onOptionsItemSelected(item);
     }
 
-    private static final String INSTALL_BODY = "Android Auto only runs apps installed from Google Play. "
-            + "Reinstall AnyAuto with UnknownAuto before using it in a car. The desktop head unit works either way.";
 
     // ------------------------------------------------------------------ status cards
 
@@ -234,10 +232,10 @@ public final class MainActivity extends Activity implements Shell.Listener {
             cards.addView(skippedChecklistRow());
         }
         if (onCar) {
-            cards.addView(card(R.drawable.ic_car, "On the car screen",
+            cards.addView(card(R.drawable.ic_car, getString(R.string.home_on_car_screen),
                     Prefs.phoneGroup(this) == 0 || Prefs.keepPhoneOn(this)
-                            ? "The car is using the display. Try is unavailable meanwhile."
-                            : "The car is using the display. The phone stays awake with its screen off. Try is unavailable meanwhile."));
+                            ? getString(R.string.home_on_car_body_blocked)
+                            : getString(R.string.home_on_car_body_phone_awake)));
         }
         Shell.State st = Shell.state();
         // "Shizuku", or the fork the phone has instead ("Shevery")
@@ -245,80 +243,80 @@ public final class MainActivity extends Activity implements Shell.Listener {
         if (!checklistExpanded) switch (st) {
             case READY:
                 if (Shell.rootOnOldAndroid()) {
-                    cards.addView(card(R.drawable.ic_shell, shizuku + " runs as root",
-                            "On Android 13 and older, Android won't give root the car display. In " + shizuku + ", start it with Wireless debugging instead.",
-                            Ui.filled(this, "Open " + shizuku), v -> openShizuku()));
+                    cards.addView(card(R.drawable.ic_shell, getString(R.string.home_shizuku_running_fmt, shizuku),
+                            getString(R.string.home_root_old_android, shizuku),
+                            Ui.filled(this, getString(R.string.common_open, shizuku)), v -> openShizuku()));
                     break;
                 }
-                cards.addView(slim(Ui.icon(this, R.drawable.ic_check, Ui.accent(this)), null, shizuku + " is running"));
+                cards.addView(slim(Ui.icon(this, R.drawable.ic_check, Ui.accent(this)), null, getString(R.string.home_shizuku_running_fmt, shizuku)));
                 break;
             case CONNECTING:
                 ProgressBar p = new ProgressBar(this);
                 p.setIndeterminate(true);
-                cards.addView(slim(null, p, "Connecting to " + shizuku + "…"));
+                cards.addView(slim(null, p, getString(R.string.home_connecting_fmt, shizuku)));
                 break;
             case NO_SHIZUKU:
-                cards.addView(card(R.drawable.ic_shell, "Shizuku isn't installed",
-                        "AnyAuto needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.",
-                        Ui.filled(this, "Get Shizuku"), v -> openStore()));
+                cards.addView(card(R.drawable.ic_shell, getString(R.string.home_shizuku_not_installed),
+                        getString(R.string.home_shizuku_not_installed_body),
+                        Ui.filled(this, getString(R.string.common_get_shizuku)), v -> openStore()));
                 break;
             case NOT_RUNNING:
-                cards.addView(card(R.drawable.ic_shell, shizuku + " isn't running",
-                        "Start it in " + shizuku + ": Wireless debugging, then Start. It stops at every reboot.",
-                        Ui.filled(this, "Open " + shizuku), v -> openShizuku()));
+                cards.addView(card(R.drawable.ic_shell, getString(R.string.home_shizuku_not_running_fmt, shizuku),
+                        getString(R.string.home_shizuku_not_running_body_fmt, shizuku),
+                        Ui.filled(this, getString(R.string.common_open, shizuku)), v -> openShizuku()));
                 break;
             case OLD_SHIZUKU:
-                cards.addView(card(R.drawable.ic_shell, "Shizuku is too old",
-                        "Update Shizuku to version 11 or newer.",
-                        Ui.filled(this, "Update Shizuku"), v -> openStore()));
+                cards.addView(card(R.drawable.ic_shell, getString(R.string.home_shizuku_too_old),
+                        getString(R.string.home_shizuku_too_old_body),
+                        Ui.filled(this, getString(R.string.common_update_shizuku)), v -> openStore()));
                 break;
             case NO_PERMISSION:
-                cards.addView(card(R.drawable.ic_shell, "Allow AnyAuto in " + shizuku,
-                        shizuku + " asks once. Choose Allow all the time.",
-                        Ui.filled(this, "Allow"), v -> Shell.requestPermission()));
+                cards.addView(card(R.drawable.ic_shell, getString(R.string.home_allow_in_fmt, shizuku),
+                        getString(R.string.home_allow_body_fmt, shizuku),
+                        Ui.filled(this, getString(R.string.common_allow)), v -> Shell.requestPermission()));
                 break;
         }
 
         // DeX mode: the home card only while the session needs attention (spec §5)
         int dexReason = DexSession.get().attentionReason(this);
         if (dexReason != 0) {
-            String action = DexSession.actionLabel(DexSession.ERROR, dexReason);
+            String action = DexSession.actionLabel(this, DexSession.ERROR, dexReason);
             Button dbtn = null;
             View.OnClickListener dact = null;
-            if ("Open Shizuku".equals(action)) {
-                dbtn = Ui.filled(this, "Open " + shizuku);
+            if (getString(R.string.dex_action_open_shizuku).equals(action)) {
+                dbtn = Ui.filled(this, getString(R.string.common_open, shizuku));
                 dact = v -> openShizuku();
-            } else if ("Allow AnyAuto in Shizuku".equals(action)) {
-                dbtn = Ui.filled(this, "Allow");
+            } else if (getString(R.string.dex_not_allowed).equals(action)) {
+                dbtn = Ui.filled(this, getString(R.string.common_allow));
                 dact = v -> Shell.requestPermission();
-            } else if ("Retry".equals(action)) {
-                dbtn = Ui.filled(this, "Retry");
+            } else if (getString(R.string.dex_action_retry).equals(action)) {
+                dbtn = Ui.filled(this, getString(R.string.common_retry));
                 dact = v -> DexSession.get().start(this);
             }
             String body;
             if (dexReason == DexSession.ERR_DEX_UNSUPPORTED) {
                 // variant B (spec §5): no button, the hint says where the switch is
-                body = "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)";
+                body = getString(R.string.dex_enable_hint);
             } else if (DexSession.get().state() == DexSession.ERROR) {
                 body = "";
             } else {
-                body = "DeX mode is on; fix Shizuku to use it.";
+                body = getString(R.string.home_dex_on_fix_shizuku);
             }
-            cards.addView(card(R.drawable.ic_phone_alert, DexSession.label(DexSession.ERROR, dexReason),
+            cards.addView(card(R.drawable.ic_phone_alert, DexSession.label(this, DexSession.ERROR, dexReason),
                     body, dbtn, dact));
         }
         String update = Updater.readyVersion(this);
         if (update != null) {
             boolean ua = isUnknownAutoInstalled(this);
-            View c = card(R.drawable.ic_check, "AnyAutoDex " + update + " is ready",
-                    ua ? "Tap Update, then Install in UnknownAuto. UnknownAuto keeps AnyAuto installed the way Android Auto accepts."
-                            : "Updates install with UnknownAuto, so Android Auto keeps accepting AnyAuto. Get UnknownAuto first.",
-                    Ui.filled(this, ua ? "Update" : "Get UnknownAuto"),
+            View c = card(R.drawable.ic_check, getString(R.string.home_update_ready_fmt, update),
+                    ua ? getString(R.string.home_update_ready_ua)
+                            : getString(R.string.home_update_ready_no_ua),
+                    Ui.filled(this, ua ? getString(R.string.common_update) : getString(R.string.home_unknownauto_get)),
                     v -> {
                         if (ua) Updater.install(this);
                         else openUnknownAuto(this);
                     });
-            Button news = Ui.textButton(this, "What's new");
+            Button news = Ui.textButton(this, getString(R.string.home_whats_new));
             news.setOnClickListener(v -> Updater.openReleasePage(this));
             ((LinearLayout) c.findViewWithTag("buttons")).addView(news, 0);
             cards.addView(c);
@@ -332,14 +330,14 @@ public final class MainActivity extends Activity implements Shell.Listener {
                     .format(new Date(Prefs.lastUpdateCheck(this)));
             cards.addView(slim(Ui.icon(this, R.drawable.ic_check, Ui.text2(this)), null,
                     err != null && !err.isEmpty()
-                            ? "Updates last checked " + when + " — couldn't check: " + err
-                            : "Updates last checked " + when + " — up to date"));
+                            ? getString(R.string.home_update_checked_error_fmt, when, err)
+                            : getString(R.string.home_update_checked_ok_fmt, when)));
         }
         long version = versionCode();
         if (!checklistExpanded && !installedForCar(this) && !Prefs.installCardHidden(this, version)) {
-            View c = card(R.drawable.ic_car, "Not installed for the car", INSTALL_BODY,
+            View c = card(R.drawable.ic_car, getString(R.string.home_not_installed_for_car), getString(R.string.home_install_body),
                     Ui.filled(this, unknownAutoLabel(this)), v -> openUnknownAuto(this));
-            Button hide = Ui.textButton(this, "Hide");
+            Button hide = Ui.textButton(this, getString(R.string.common_hide));
             hide.setOnClickListener(v -> {
                 Prefs.hideInstallCard(this, version);
                 refresh();
@@ -353,13 +351,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
         int group = Prefs.phoneGroup(this);
         if (!onCar && group != 0 && !Prefs.keepPhoneOn(this) && !Prefs.darkNoteHidden(this)) {
             View c = card(R.drawable.ic_phone_sleep,
-                    group == 1 ? "The phone's screen goes dark in the car" : "The phone's screen may go dark in the car",
-                    (group == 1 ? "On this phone, the car screen only runs while the phone is awake. So while"
-                            : "On some phones, the car screen only runs while the phone is awake. On those, while")
-                            + " the car shows AnyAuto, the phone stays awake with its screen off. That's on purpose, "
-                            + "not a crash: the screen comes back when you leave AnyAuto in the car. "
-                            + "To keep it on, turn on Keep the phone's screen on in Settings.",
-                    Ui.textButton(this, "Got it"), v -> {
+                    group == 1 ? getString(R.string.home_dark_title_certain) : getString(R.string.home_dark_title_maybe),
+                    (group == 1 ? getString(R.string.home_dark_body_certain_prefix)
+                            : getString(R.string.home_dark_body_maybe_prefix))
+                            + " " + getString(R.string.home_dark_body_common),
+                    Ui.textButton(this, getString(R.string.home_got_it)), v -> {
                         Prefs.hideDarkNote(this);
                         refresh();
                     });
@@ -383,10 +379,10 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 strip.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
                 TextView t = Ui.text(this,
-                        DexSession.label(state, DexSession.get().errorReason()), 14, false, Ui.text2(this));
+                        DexSession.label(this, state, DexSession.get().errorReason()), 14, false, Ui.text2(this));
                 t.setPadding(dp(12), 0, 0, 0);
                 strip.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                Button b = Ui.textButton(this, off ? "Start DeX" : "Stop DeX");
+                Button b = Ui.textButton(this, off ? getString(R.string.common_start_dex) : getString(R.string.common_stop_dex));
                 b.setOnClickListener(v -> {
                     if (off) DexSession.get().start(this);
                     else DexSession.get().stop();
@@ -398,7 +394,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         boolean none = chosen.isEmpty();
         section.setVisibility(none ? View.GONE : View.VISIBLE);
         sectionCount.setVisibility(none ? View.GONE : View.VISIBLE);
-        sectionCount.setText(chosen.size() == 1 ? "1 app" : chosen.size() + " apps");
+        sectionCount.setText(getResources().getQuantityString(R.plurals.home_section_count, chosen.size(), chosen.size()));
         if (none && empty.getVisibility() != View.VISIBLE) {
             empty.setVisibility(View.VISIBLE);
             // The notice cards above can push the empty state below the
@@ -481,71 +477,70 @@ public final class MainActivity extends Activity implements Shell.Listener {
         switch (st) {
             case READY:
                 if (Shell.rootOnOldAndroid()) {
-                    shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
-                            "On Android 13 and older, Android won't give root the car display. In " + shizuku
-                                    + ", start it with Wireless debugging instead.",
-                            "Open " + shizuku, v -> openShizuku());
+                    shizukuItem = actionItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working),
+                            getString(R.string.home_root_old_android, shizuku),
+                            getString(R.string.common_open, shizuku), v -> openShizuku());
                 } else {
-                    shizukuItem = okItem(R.drawable.ic_shell, "Shizuku is working");
+                    shizukuItem = okItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working));
                     shizukuOk = true;
                 }
                 break;
             case NO_PERMISSION:
-                shizukuItem = okItem(R.drawable.ic_shell, "Shizuku is working");
+                shizukuItem = okItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working));
                 shizukuOk = true;
                 break;
             case CONNECTING:
-                shizukuItem = loadingItem(R.drawable.ic_shell, "Shizuku is working",
-                        "Connecting to " + shizuku + "…");
+                shizukuItem = loadingItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working),
+                        getString(R.string.home_connecting_fmt, shizuku));
                 break;
             case NO_SHIZUKU:
-                shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
-                        "AnyAuto needs Shizuku or a Shizuku fork. It gives the app the rights adb has, without root.",
-                        "Get Shizuku", v -> openStore());
+                shizukuItem = actionItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working),
+                        getString(R.string.home_shizuku_not_installed_body),
+                        getString(R.string.common_get_shizuku), v -> openStore());
                 break;
             case NOT_RUNNING:
-                shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
-                        "Start it in " + shizuku + ": Wireless debugging, then Start. It stops at every reboot.",
-                        "Open " + shizuku, v -> openShizuku());
+                shizukuItem = actionItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working),
+                        getString(R.string.home_shizuku_not_running_body_fmt, shizuku),
+                        getString(R.string.common_open, shizuku), v -> openShizuku());
                 break;
             default: // OLD_SHIZUKU
-                shizukuItem = actionItem(R.drawable.ic_shell, "Shizuku is working",
-                        "Update Shizuku to version 11 or newer.", "Update Shizuku", v -> openStore());
+                shizukuItem = actionItem(R.drawable.ic_shell, getString(R.string.home_checklist_shizuku_working),
+                        getString(R.string.home_shizuku_too_old_body), getString(R.string.common_update_shizuku), v -> openStore());
                 break;
         }
         items.add(shizukuItem);
 
         // 2. AnyAuto has permission.
         if (st == Shell.State.READY && shizukuOk) {
-            items.add(okItem(R.drawable.ic_shell, "AnyAuto has permission"));
+            items.add(okItem(R.drawable.ic_shell, getString(R.string.home_checklist_permission)));
         } else if (st == Shell.State.NO_PERMISSION && shizukuOk) {
-            items.add(actionItem(R.drawable.ic_shell, "AnyAuto has permission",
-                    shizuku + " asks once. Choose Allow all the time.", "Allow",
+            items.add(actionItem(R.drawable.ic_shell, getString(R.string.home_checklist_permission),
+                    getString(R.string.home_allow_body_fmt, shizuku), getString(R.string.common_allow),
                     v -> Shell.requestPermission()));
         } else {
-            items.add(waitingItem(R.drawable.ic_shell, "AnyAuto has permission",
-                    "First get Shizuku working."));
+            items.add(waitingItem(R.drawable.ic_shell, getString(R.string.home_checklist_permission),
+                    getString(R.string.home_checklist_first_shizuku)));
         }
 
         // 3. UnknownAuto is installed.
         boolean unknownOk = isUnknownAutoInstalled(this);
         if (unknownOk) {
-            items.add(okItem(R.drawable.ic_car, "UnknownAuto is installed"));
+            items.add(okItem(R.drawable.ic_car, getString(R.string.home_checklist_unknownauto)));
         } else {
-            items.add(actionItem(R.drawable.ic_car, "UnknownAuto is installed",
-                    "Android Auto only runs apps installed from Google Play. UnknownAuto does that install.",
+            items.add(actionItem(R.drawable.ic_car, getString(R.string.home_checklist_unknownauto),
+                    getString(R.string.home_checklist_unknownauto_body),
                     unknownAutoLabel(this), v -> openUnknownAuto(this)));
         }
 
         // 4. AnyAuto is installed for the car.
         if (installedForCar(this)) {
-            items.add(okItem(R.drawable.ic_car, "AnyAuto is installed for the car"));
+            items.add(okItem(R.drawable.ic_car, getString(R.string.home_checklist_installed_for_car)));
         } else if (!unknownOk) {
-            items.add(waitingItem(R.drawable.ic_car, "AnyAuto is installed for the car",
-                    "First install UnknownAuto."));
+            items.add(waitingItem(R.drawable.ic_car, getString(R.string.home_checklist_installed_for_car),
+                    getString(R.string.home_checklist_first_unknownauto)));
         } else {
-            items.add(actionItem(R.drawable.ic_car, "AnyAuto is installed for the car",
-                    INSTALL_BODY, unknownAutoLabel(this), v -> openUnknownAuto(this)));
+            items.add(actionItem(R.drawable.ic_car, getString(R.string.home_checklist_installed_for_car),
+                    getString(R.string.home_install_body), unknownAutoLabel(this), v -> openUnknownAuto(this)));
         }
 
         // 5. This phone supports DeX, in DeX mode only.
@@ -553,35 +548,35 @@ public final class MainActivity extends Activity implements Shell.Listener {
             DexSession dex = DexSession.get();
             int dexState = dex.state();
             if (dexState == DexSession.ACTIVE) {
-                items.add(okItem(R.drawable.ic_phone_alert, "This phone supports DeX"));
+                items.add(okItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported)));
             } else if (dexState == DexSession.STARTING) {
-                items.add(loadingItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                        DexSession.label(DexSession.STARTING, 0)));
+                items.add(loadingItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported),
+                        DexSession.label(this, DexSession.STARTING, 0)));
             } else if (dexState == DexSession.OFF) {
-                items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                        "Start DeX to check whether this phone supports it.", "Start DeX",
+                items.add(actionItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported),
+                        getString(R.string.home_checklist_dex_start_check), getString(R.string.common_start_dex),
                         v -> DexSession.get().start(this)));
             } else { // ERROR
                 int reason = dex.errorReason();
                 if (reason == DexSession.ERR_DEX_UNSUPPORTED) {
-                    items.add(resolvedItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                            "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX)",
-                            "Switch to apps", v -> {
+                    items.add(resolvedItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported),
+                            getString(R.string.dex_enable_hint),
+                            getString(R.string.home_checklist_switch_to_apps), v -> {
                                 Prefs.setDisplayMode(this, "apps");
                                 refresh();
                             }));
                 } else if (reason == DexSession.ERR_SHIZUKU_NOT_ALLOWED) {
-                    items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                            DexSession.label(DexSession.ERROR, reason), "Allow",
+                    items.add(actionItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported),
+                            DexSession.label(this, DexSession.ERROR, reason), getString(R.string.common_allow),
                             v -> Shell.requestPermission()));
                 } else if (reason == DexSession.ERR_NO_SHIZUKU) {
-                    items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                            DexSession.label(DexSession.ERROR, reason),
-                                    Shell.manager() == null ? "Get Shizuku" : "Open " + shizuku,
+                    items.add(actionItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported),
+                            DexSession.label(this, DexSession.ERROR, reason),
+                                    Shell.manager() == null ? getString(R.string.common_get_shizuku) : getString(R.string.common_open, shizuku),
                             v -> openShizuku()));
                 } else {
-                    items.add(actionItem(R.drawable.ic_phone_alert, "This phone supports DeX",
-                            DexSession.label(DexSession.ERROR, reason), "Retry",
+                    items.add(actionItem(R.drawable.ic_phone_alert, getString(R.string.home_checklist_dex_supported),
+                            DexSession.label(this, DexSession.ERROR, reason), getString(R.string.common_retry),
                             v -> DexSession.get().start(this)));
                 }
             }
@@ -608,22 +603,21 @@ public final class MainActivity extends Activity implements Shell.Listener {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setContentDescription(
-                "First-drive checklist, " + done + " of " + items.size() + " ready");
+                getString(R.string.home_checklist_content_desc_fmt, done, items.size()));
         LinearLayout headerText = new LinearLayout(this);
         headerText.setOrientation(LinearLayout.VERTICAL);
-        TextView title = Ui.text(this, "Get ready", 16, true, Ui.text(this));
+        TextView title = Ui.text(this, getString(R.string.home_get_ready), 16, true, Ui.text(this));
         headerText.addView(title);
         TextView subtitle = Ui.text(this,
-                done + " of " + items.size()
-                        + " ready. Do these in order — or skip and come back later.",
+                getString(R.string.home_checklist_subtitle_fmt, done, items.size()),
                 14, false, Ui.text2(this));
         subtitle.setLineSpacing(0, 1.15f);
         subtitle.setPadding(0, dp(4), 0, 0);
         headerText.addView(subtitle);
         header.addView(headerText, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button skip = Ui.textButton(this, "Skip for now");
-        skip.setContentDescription("Skip first-drive checklist");
+        Button skip = Ui.textButton(this, getString(R.string.home_skip_for_now));
+        skip.setContentDescription(getString(R.string.home_skip_checklist_desc));
         skip.setOnClickListener(v -> {
             Prefs.setOnboardingSkipped(this);
             refresh();
@@ -672,7 +666,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (item.state == ChecklistState.OK || item.state == ChecklistState.WAITING) {
             TextView status = Ui.text(this,
-                    item.state == ChecklistState.OK ? "Done" : "Waiting",
+                    item.state == ChecklistState.OK ? getString(R.string.common_done) : getString(R.string.common_waiting),
                     14, false, Ui.text2(this));
             status.setPadding(dp(12), 0, 0, 0);
             top.addView(status);
@@ -685,7 +679,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             bottom.setPadding(0, dp(8), 0, 0);
             if (item.buttonLabel != null) {
                 Button b = Ui.filled(this, item.buttonLabel);
-                b.setContentDescription("Fix: " + item.title);
+                b.setContentDescription(getString(R.string.home_fix_fmt, item.title));
                 b.setOnClickListener(item.action);
                 bottom.addView(b);
             }
@@ -709,11 +703,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
         iv.setImageDrawable(Ui.icon(this, R.drawable.ic_check, Ui.text2(this)));
         iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         r.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        TextView t = Ui.text(this, "First-drive checklist skipped", 14, false, Ui.text2(this));
+        TextView t = Ui.text(this, getString(R.string.home_checklist_skipped), 14, false, Ui.text2(this));
         t.setPadding(dp(12), 0, 0, 0);
         r.addView(t, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button b = Ui.textButton(this, "Show checklist again");
+        Button b = Ui.textButton(this, getString(R.string.home_show_checklist_again));
         b.setOnClickListener(v -> {
             Prefs.resetOnboarding(this);
             refresh();
@@ -792,11 +786,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
         ImageView iv = new ImageView(this);
         iv.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
         e.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        TextView t = Ui.text(this, "No apps in the car yet", 18, true, Ui.text(this));
+        TextView t = Ui.text(this, getString(R.string.home_no_apps_yet), 18, true, Ui.text(this));
         t.setPadding(0, dp(16), 0, dp(8));
         t.setGravity(Gravity.CENTER);
         e.addView(t);
-        TextView b = Ui.text(this, "Choose the phone apps to show on the car screen.", 14, false, Ui.text2(this));
+        TextView b = Ui.text(this, getString(R.string.home_no_apps_body), 14, false, Ui.text2(this));
         b.setGravity(Gravity.CENTER);
         e.addView(b);
         return e;
@@ -829,7 +823,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
     }
 
     static String unknownAutoLabel(Context c) {
-        return c.getPackageManager().getLaunchIntentForPackage(UNKNOWNAUTO) != null ? "Open UnknownAuto" : "Get UnknownAuto";
+        return c.getPackageManager().getLaunchIntentForPackage(UNKNOWNAUTO) != null ? c.getString(R.string.home_unknownauto_open) : c.getString(R.string.home_unknownauto_get);
     }
 
     static void openUnknownAuto(Context c) {
@@ -896,7 +890,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 r.label.setPadding(dp(16), 0, dp(8), 0);
                 row.addView(r.label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 // the whole row is the target; the button only names it
-                r.tryIt = Ui.textButton(MainActivity.this, "Try");
+                r.tryIt = Ui.textButton(MainActivity.this, getString(R.string.common_try));
                 r.tryIt.setClickable(false);
                 r.tryIt.setFocusable(false);
                 row.addView(r.tryIt);

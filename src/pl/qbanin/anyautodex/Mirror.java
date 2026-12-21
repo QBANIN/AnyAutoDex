@@ -347,7 +347,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     knobFound = true;
                 }
                 showPointer(true);
-                tellPointer("Move the ring, then press to click there. Push past an edge to scroll.");
+                tellPointer(context.getString(R.string.car_pointer_pan));
             } else {
                 if (!panTouched && !panIdle) io.postDelayed(pointerClick, PAN_CLICK_MS);
                 else Log.d(TAG, "pan mode ended without a click (" + (panIdle ? "idle" : "touch") + ")");
@@ -375,7 +375,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 lastDir = -1;
                 wake();
                 showPointer(true);
-                tellPointer("Use the arrows to move the ring, then Tap. An arrow at the edge scrolls.");
+                tellPointer(context.getString(R.string.car_pointer_buttons));
             } else if (!panning) {
                 showPointer(false);
             }
@@ -615,7 +615,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 }
                 break;
             case Compositor.NAV_KEYBOARD:
-                if (!dexActive) toggleKeyboard(r -> say(keyboardMessage(r), false));
+                if (!dexActive) toggleKeyboard(r -> say(keyboardMessage(context, r), false));
                 break;
             case Compositor.NAV_CLOSE:
                 if (dexActive) {
@@ -647,7 +647,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Log.i(TAG, "close " + (was == null ? "-" : was.flattenToShortString()) + ": " + r[0]);
             if (r[0] == null) return; // no service: nothing is shown anyway
             if (!"ok".equals(r[0]) && !"none".equals(r[0])) {
-                say("Can't close the app: " + (r[0].startsWith("close: ") ? r[0].substring(7) : r[0]), false);
+                say(context.getString(R.string.car_cant_close_fmt, r[0].startsWith("close: ") ? r[0].substring(7) : r[0]), false);
                 return;
             }
             app = null;
@@ -720,18 +720,18 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     /** A short message for the keyboard button's answer, or null when the screen says enough. */
-    public static String keyboardMessage(String r) {
+    public static String keyboardMessage(Context context, String r) {
         if (r == null) return null;
         switch (r) {
             case "shown":
             case "hidden":
                 return null;
             case "no field":
-                return "Tap a text field first";
+                return context.getString(R.string.car_keyboard_first_field);
             case "old android":
-                return "The keyboard button needs Android 11 or newer";
+                return context.getString(R.string.car_keyboard_needs_android11);
             default:
-                return "Keyboard: " + (r.startsWith("error: ") ? r.substring(7) : r);
+                return context.getString(R.string.car_keyboard_fmt, r.startsWith("error: ") ? r.substring(7) : r);
         }
     }
 
@@ -1089,7 +1089,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (s == null) {
             pushedTo = null;
             displayId = -1;
-            setProblem(shellProblem(Shell.state()));
+            setProblem(shellProblem(context, Shell.state()));
             return;
         }
         if (s != pushedTo) {
@@ -1121,7 +1121,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 // DeX mode but the session isn't active yet (or failed): say why, instead of
                 // showing the launcher with no explanation
                 DexSession ds = DexSession.get();
-                setProblem(dexProblem(ds.state(), ds.errorReason()));
+                setProblem(dexProblem(context, ds.state(), ds.errorReason()));
                 return;
             }
             if (dexActive) stopDex(s); // the DeX session ended: the virtual display takes back the screen
@@ -1150,9 +1150,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 vdPaused = false;
                 if (displayId < 0) {
                     setProblem(Shell.rootOnOldAndroid()
-                            ? new Problem("Shizuku runs as root",
-                                    "On Android 13 and older, start Shizuku with Wireless debugging instead.")
-                            : new Problem("Can't make the car display", s.lastError()));
+                            ? new Problem(context.getString(R.string.car_shizuku_root),
+                                    context.getString(R.string.car_shizuku_root_body))
+                            : new Problem(context.getString(R.string.car_cant_make_display), s.lastError()));
                     return;
                 }
                 pushedKeyboard = null; // a new display, or a new size: say it again
@@ -1185,7 +1185,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             if (app != null && !app.equals(launched)) {
                 String r = s.launch(app);
                 if (!"ok".equals(r)) {
-                    setProblem(new Problem("Can't open " + label(app), r + ". Try again from Apps."));
+                    setProblem(new Problem(context.getString(R.string.car_cant_open_fmt, label(app)), r + context.getString(R.string.car_try_again_apps)));
                     return;
                 }
                 launched = app;
@@ -1197,7 +1197,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         } catch (DeadObjectException e) {
             lost(s);
         } catch (RemoteException e) {
-            setProblem(new Problem("Can't reach the display service", String.valueOf(e)));
+            setProblem(new Problem(context.getString(R.string.car_cant_reach_service), String.valueOf(e)));
         }
     }
 
@@ -1229,7 +1229,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         DatagramSocket sock = DexSession.get().takeVideoSocket();
         if (sock == null) {
             // the session is active, but there is no stream to decode (taken already, or it died)
-            setProblem(new Problem("DeX video unavailable", "Start the DeX session again."));
+            setProblem(new Problem(context.getString(R.string.car_dex_video_unavailable), context.getString(R.string.car_dex_video_unavailable_body)));
             // the phone preview may hold the socket briefly: retry a couple of times before
             // keeping the problem card for the whole drive (review M1)
             if (dexRetries < 2) {
@@ -1246,7 +1246,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             }
             dexSurface = compositor.attachInput(dw, dh);
             dexStream = new DexStream(sock, dexSurface, dw, dh, (ok, detail) -> io.post(() -> setProblem(
-                    ok ? null : new Problem("DeX video stream failed", detail))));
+                    ok ? null : new Problem(context.getString(R.string.car_dex_video_stream_failed), detail))));
             dexStream.start();
             dexActive = true;
             dexAttachedW = dw;
@@ -1257,7 +1257,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Log.e(TAG, "dex mode: " + e, e);
             sock.close();
             stopDex(null);
-            setProblem(new Problem("Can't start the DeX video", String.valueOf(e)));
+            setProblem(new Problem(context.getString(R.string.car_cant_start_dex_video), String.valueOf(e)));
             return;
         }
         compositor.nav(navBar, navSkip, navRight, true);
@@ -1314,7 +1314,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (s.phoneGroup() != 1 || Prefs.keepPhoneOn(context) || !Prefs.keyboardOnCar(context)) return;
         darkTold = true;
         Prefs.addDarkTold(context);
-        say("Your phone's screen is off on purpose while AnyAuto runs. It comes back when you leave AnyAuto.", true);
+        say(context.getString(R.string.car_phone_screen_off), true);
     }
 
     private String label(ComponentName c) {
@@ -1357,7 +1357,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         dexAttachedH = 0;
         vdPaused = false;
         Shell.lost(s);
-        setProblem(shellProblem(Shell.state()));
+        setProblem(shellProblem(context, Shell.state()));
     }
 
     private void drop(Surface s) {
@@ -1378,55 +1378,55 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             // the car shows the text in its own message box; the phone preview has only this
             compositor.overlay(Compositor.PROBLEM, p.title, car ? null : p.text);
         } else if (pushedTo == null && Shell.state() == Shell.State.CONNECTING) {
-            compositor.overlay(Compositor.CONNECTING, "Connecting to Shizuku…", null);
+            compositor.overlay(Compositor.CONNECTING, context.getString(R.string.car_connecting), null);
         } else if (app == null && DexSession.get().state() != DexSession.ACTIVE) {
             // while the DeX session is active the display hosts the desktop itself (the
             // launcher, on the AOSP fallback), not one chosen app
-            compositor.overlay(Compositor.IDLE, "No app open", car ? "Choose Apps to open one" : null);
+            compositor.overlay(Compositor.IDLE, context.getString(R.string.car_no_app_open), car ? context.getString(R.string.car_choose_apps_hint) : null);
         } else {
             compositor.overlay(Compositor.NONE, null, null);
         }
     }
 
     /** The car's and the phone's wording for a Shizuku state (no problem while connecting). */
-    static Problem shellProblem(Shell.State st) {
+    static Problem shellProblem(Context context, Shell.State st) {
         switch (st) {
             case NO_SHIZUKU:
-                return new Problem("Shizuku isn't installed", "Install Shizuku on the phone, then start it.");
+                return new Problem(context.getString(R.string.car_shell_not_installed), context.getString(R.string.car_shell_not_installed_body));
             case NOT_RUNNING: {
                 String name = Shell.managerLabel();
-                return new Problem(name + " isn't running", "Start it in " + name + " on the phone.");
+                return new Problem(context.getString(R.string.car_shell_not_running_fmt, name), context.getString(R.string.car_shell_not_running_body_fmt, name));
             }
             case OLD_SHIZUKU:
-                return new Problem("Shizuku is too old", "Update Shizuku on the phone.");
+                return new Problem(context.getString(R.string.car_shell_too_old), context.getString(R.string.car_shell_too_old_body));
             case NO_PERMISSION:
-                return new Problem("AnyAuto isn't allowed in " + Shell.managerLabel(), "Open AnyAuto on the phone and tap Allow.");
+                return new Problem(context.getString(R.string.car_shell_not_allowed_fmt, Shell.managerLabel()), context.getString(R.string.car_shell_not_allowed_body));
             default:
                 return null;
         }
     }
     /** DeX mode but the session isn't active: the state's label as title, one sentence with the fix. */
-    private static Problem dexProblem(int state, int reason) {
-        String title = DexSession.label(state, reason);
+    private static Problem dexProblem(Context context, int state, int reason) {
+        String title = DexSession.label(context, state, reason);
         String text;
         if (state == DexSession.ERROR) {
             switch (reason) {
                 case DexSession.ERR_DEX_UNSUPPORTED:
-                    text = "Enable DeX in phone Settings (General management → Advanced features → Samsung DeX).";
+                    text = context.getString(R.string.dex_enable_hint);
                     break;
                 case DexSession.ERR_NO_SHIZUKU:
-                    text = "Start Shizuku on the phone.";
+                    text = context.getString(R.string.car_dex_start_shizuku);
                     break;
                 case DexSession.ERR_SHIZUKU_NOT_ALLOWED:
-                    text = "Open AnyAuto on the phone and allow it in Shizuku.";
+                    text = context.getString(R.string.car_dex_open_allow);
                     break;
                 default:
-                    text = "Retry from the phone's settings.";
+                    text = context.getString(R.string.car_dex_retry_phone);
             }
         } else if (state == DexSession.STARTING) {
-            text = "This can take up to a minute.";
+            text = context.getString(R.string.car_dex_up_to_minute);
         } else {
-            text = "Start DeX from the phone's settings.";
+            text = context.getString(R.string.car_dex_start_from_phone);
         }
         return new Problem(title, text);
     }

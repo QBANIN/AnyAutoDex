@@ -37,15 +37,15 @@ public final class DexTileService extends TileService {
         switch (state) {
             case DexSession.ACTIVE:
                 tile.setState(Tile.STATE_ACTIVE);
-                tile.setContentDescription("DeX running");
+                tile.setContentDescription(getString(R.string.tile_dex_running));
                 break;
             case DexSession.STARTING:
                 tile.setState(Tile.STATE_ACTIVE);
-                tile.setContentDescription("Starting DeX");
+                tile.setContentDescription(getString(R.string.tile_dex_starting));
                 break;
             default:
                 tile.setState(Tile.STATE_INACTIVE);
-                tile.setContentDescription("DeX off");
+                tile.setContentDescription(getString(R.string.tile_dex_off));
         }
         tile.updateTile();
     }

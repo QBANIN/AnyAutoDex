@@ -112,16 +112,47 @@ public final class DexSession {
         return dexSupported() || Build.VERSION.SDK_INT >= 29;
     }
 
-    /** The session card's status text (spec §5). Pure mapping in {@link DexLabels}. */
-    public static String label(int state, int reason) {
-        return DexLabels.label(state, reason);
+    /** The session card's status text (spec §5). */
+    public static String label(android.content.Context c, int state, int reason) {
+        switch (state) {
+            case OFF:
+                return c.getString(R.string.dex_off);
+            case STARTING:
+                return c.getString(R.string.dex_starting);
+            case ACTIVE:
+                return c.getString(R.string.dex_running);
+            default:
+                switch (reason) {
+                    case ERR_NO_SHIZUKU:
+                        return c.getString(R.string.dex_no_shizuku);
+                    case ERR_SHIZUKU_NOT_ALLOWED:
+                        return c.getString(R.string.dex_not_allowed);
+                    case ERR_DEX_UNSUPPORTED:
+                        return c.getString(R.string.dex_unsupported);
+                    case ERR_TIMEOUT:
+                        return c.getString(R.string.dex_timeout);
+                    case ERR_WFD_PORT_BUSY:
+                        return c.getString(R.string.dex_wfd_busy);
+                    default:
+                        return c.getString(R.string.dex_stream_failed);
+                }
+        }
     }
 
     /**
      * The session card's fixing action, or null. Pure mapping in {@link DexLabels}.
      */
-    public static String actionLabel(int state, int reason) {
-        return DexLabels.actionLabel(state, reason);
+    public static String actionLabel(android.content.Context c, int state, int reason) {
+        if (state != ERROR) return null;
+        switch (reason) {
+            case ERR_NO_SHIZUKU:
+            case ERR_SHIZUKU_NOT_ALLOWED:
+                return c.getString(R.string.dex_action_open_shizuku);
+            case ERR_DEX_UNSUPPORTED:
+                return null;
+            default:
+                return c.getString(R.string.dex_action_retry);
+        }
     }
 
     /**
@@ -559,7 +590,7 @@ public final class DexSession {
             if (newState == ACTIVE) {
                 Prefs.recordDexSuccess(appCtx);
             } else if (newState == ERROR) {
-                String text = label(newState, reason);
+                String text = label(appCtx, newState, reason);
                 if (lastErrorDetail != null && !lastErrorDetail.isEmpty()) {
                     text += ": " + lastErrorDetail;
                 }
