@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
@@ -1129,24 +1130,33 @@ public final class DisplayService extends IDisplayService.Stub {
             lastError = "install: no file " + path;
             return lastError;
         }
+        PackageInstaller pi = null;
+        int sessionId = -1;
         try {
-            PackageInstaller pi = context.getPackageManager().getPackageInstaller();
+            pi = context.getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams params =
                     new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             params.setInstallerPackageName("com.android.vending");
+            params.setPackageSource(PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);
+            params.setOriginatingUid(2000); // shell: originatingPackageName becomes com.android.shell
             // a session always installs fresh: an update of an already installed package
             // fails with INSTALL_FAILED_ALREADY_EXISTS, so uninstall first (this service
             // runs in the Shizuku server process, it survives the app being uninstalled)
             android.content.pm.PackageInfo piInfo = context.getPackageManager().getPackageArchiveInfo(path, 0);
-            if (piInfo != null && piInfo.packageName != null) {
-                params.setAppPackageName(piInfo.packageName);
-                try {
-                    context.getPackageManager().getPackageInfo(piInfo.packageName, 0);
-                    java.lang.Process p = Runtime.getRuntime().exec(new String[]{"pm", "uninstall", piInfo.packageName});
-                    p.waitFor();
-                } catch (Throwable ignored) {
-                    // not installed yet (or uninstall failed); the session will report it
+            if (piInfo == null || piInfo.packageName == null) {
+                lastError = "install: bad APK " + path;
+                return lastError;
+            }
+            params.setAppPackageName(piInfo.packageName);
+            try {
+                context.getPackageManager().getPackageInfo(piInfo.packageName, 0);
+                java.lang.Process p = Runtime.getRuntime().exec(new String[]{"pm", "uninstall", piInfo.packageName});
+                if (p.waitFor() != 0) {
+                    lastError = "install: pm uninstall " + piInfo.packageName + " failed";
+                    return lastError;
                 }
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // not installed yet; the session installs it fresh
             }
             // the user-action API is newer than the oldest supported Android: by reflection;
             // installs without a confirmation dialog (USER_ACTION_NOT_REQUIRED)
@@ -1155,7 +1165,7 @@ public final class DisplayService extends IDisplayService.Stub {
             } catch (Throwable ignored) {
                 // no confirmation dialog on this version; the session still installs
             }
-            int sessionId = pi.createSession(params);
+            sessionId = pi.createSession(params);
             try (PackageInstaller.Session session = pi.openSession(sessionId)) {
                 try (InputStream in = new FileInputStream(apk);
                      OutputStream out = session.openWrite("base.apk", -1, -1)) {
@@ -1178,6 +1188,13 @@ public final class DisplayService extends IDisplayService.Stub {
             }
             return "ok";
         } catch (Throwable t) {
+            if (pi != null && sessionId >= 0) {
+                try {
+                    pi.abandonSession(sessionId);
+                } catch (Throwable ignored) {
+                    // session already gone
+                }
+            }
             lastError = "install " + path + ": " + describe(t);
             Log.w(TAG, lastError, t);
             return lastError;
