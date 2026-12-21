@@ -10,6 +10,7 @@ import android.os.RemoteException;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -476,6 +477,10 @@ public final class SettingsActivity extends Activity {
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         row.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
         TextView t = Ui.text(this, title, 14, true, Ui.text(this));
+        // One line on narrow screens: a long Polish title must ellipsize,
+        // not wrap to a second line under the chevron.
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
         t.setPadding(dp(12), 0, 0, 0);
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -609,6 +614,10 @@ public final class SettingsActivity extends Activity {
     /** A named group title on the single Settings screen: 17 sp medium (Ui.title), onSurface. */
     private TextView groupHeader(String label) {
         TextView h = Ui.title(this, label);
+        // One line on narrow screens: current titles fit at 288 dp, so this
+        // only keeps a future (or large-font) title from wrapping, not cutting.
+        h.setSingleLine(true);
+        h.setEllipsize(TextUtils.TruncateAt.END);
         h.setPadding(0, dp(24), 0, dp(8));
         return h;
     }
@@ -1085,7 +1094,9 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.settings_trust_4),
         };
         for (String l : lines) {
-            TextView t = Ui.caption(this, "• " + l);
+            // 13 sp, not Ui.caption's 12: these four points are the only
+            // privacy facts, and must stay readable in dark mode (PRIV-82).
+            TextView t = Ui.text(this, "• " + l, 13, false, Ui.onSurfaceVariant(this));
             t.setPadding(0, dp(2), 0, dp(2));
             card.addView(t);
         }

@@ -120,7 +120,7 @@
     <string name="settings_dex_autostart_desc">Automatycznie uruchamia pulpit DeX, gdy Android Auto się połączy.</string>
     <string name="settings_dex_stop_on_disconnect">Zatrzymaj DeX, gdy Android Auto się zakończy</string>
     <string name="settings_dex_stop_desc">Zatrzymuje pulpit DeX, gdy Android Auto się rozłączy, zamiast go zostawiać uruchomionym.</string>
-    <string name="settings_advanced_dex_display_fmt">Zaawansowane — wyświetlacz DeX (%1$d opcji)</string>
+    <string name="settings_advanced_dex_display_fmt">Zaawansowane — DeX (%1$d opcji)</string>
     <string name="settings_advanced_input">Zaawansowane — wejście i sterowanie samochodem (4 opcje)</string>
     <string name="settings_resolution">Rozdzielczość</string>
     <string name="settings_resolution_desc">Rozmiar pulpitu DeX. Automatycznie dopasowuje się do ekranu samochodu; stały rozmiar może wymagać ponownego uruchomienia DeX.</string>

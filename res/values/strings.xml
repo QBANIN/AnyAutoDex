@@ -122,7 +122,7 @@
     <string name="settings_dex_autostart_desc">Starts the DeX desktop automatically when Android Auto connects.</string>
     <string name="settings_dex_stop_on_disconnect">Stop DeX when Android Auto ends</string>
     <string name="settings_dex_stop_desc">Stops the DeX desktop when Android Auto disconnects, instead of leaving it running.</string>
-    <string name="settings_advanced_dex_display_fmt">Advanced — DeX display (%1$d options)</string>
+    <string name="settings_advanced_dex_display_fmt">Advanced — DeX (%1$d options)</string>
     <string name="settings_advanced_input">Advanced — Input &amp; car controls (4 options)</string>
     <string name="settings_resolution">Resolution</string>
     <string name="settings_resolution_desc">Size of the DeX desktop. Auto fits the car screen; a fixed size may need a DeX restart.</string>
