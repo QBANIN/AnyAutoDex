@@ -18,7 +18,8 @@ fi
 PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/DexLabels.java \
       src/pl/qbanin/anyautodex/StretchRules.java \
-      src/pl/qbanin/anyautodex/RtpPacket.java"
+      src/pl/qbanin/anyautodex/RtpPacket.java \
+      src/pl/qbanin/anyautodex/DragStart.java"
 rm -rf build/test-classes
 mkdir -p build/test-classes
 "$JAVAC" --release 17 -nowarn -encoding UTF-8 -d build/test-classes $PURE \
