@@ -380,4 +380,122 @@ public final class Prefs {
     public static void setDexResolutionAuto(Context c, boolean on) {
         p(c).edit().putBoolean("dex_resolution_auto", on).apply();
     }
+
+    // ---- DeX session diagnostics (PRIV-73): written on state transitions only, never per frame.
+    private static final String DEX_LAST_ERROR = "dex_last_error";
+    private static final String DEX_LAST_ERROR_AT = "dex_last_error_at";
+    private static final String DEX_LAST_SUCCESS_AT = "dex_last_success_at";
+    private static final String DEX_STARTS = "dex_starts";
+    private static final String DEX_SUCCESSES = "dex_successes";
+    private static final String DEX_ERRORS = "dex_errors";
+
+    /** The last DeX session error's text, or null if the session never failed. */
+    static String lastDexError(Context c) {
+        return p(c).getString(DEX_LAST_ERROR, null);
+    }
+
+    /** When the last DeX session error happened, 0 if never. */
+    static long lastDexErrorAt(Context c) {
+        return p(c).getLong(DEX_LAST_ERROR_AT, 0);
+    }
+
+    /** When the last DeX session reached ACTIVE, 0 if never. */
+    static long lastDexSuccessAt(Context c) {
+        return p(c).getLong(DEX_LAST_SUCCESS_AT, 0);
+    }
+
+    static int dexStarts(Context c) {
+        return p(c).getInt(DEX_STARTS, 0);
+    }
+
+    static int dexSuccesses(Context c) {
+        return p(c).getInt(DEX_SUCCESSES, 0);
+    }
+
+    static int dexErrors(Context c) {
+        return p(c).getInt(DEX_ERRORS, 0);
+    }
+
+    static void recordDexStart(Context c) {
+        p(c).edit().putInt(DEX_STARTS, dexStarts(c) + 1).apply();
+    }
+
+    static void recordDexSuccess(Context c) {
+        p(c).edit().putInt(DEX_SUCCESSES, dexSuccesses(c) + 1)
+                .putLong(DEX_LAST_SUCCESS_AT, System.currentTimeMillis()).apply();
+    }
+
+    static void recordDexError(Context c, String text) {
+        p(c).edit().putString(DEX_LAST_ERROR, text)
+                .putLong(DEX_LAST_ERROR_AT, System.currentTimeMillis())
+                .putInt(DEX_ERRORS, dexErrors(c) + 1).apply();
+    }
+
+    /** Debug dump of the raw DeX datagrams (default off): no dexdump_*.bin file is written. */
+    public static boolean dexDumpEnabled(Context c) {
+        return p(c).getBoolean("dex_dump", false);
+    }
+
+    public static void setDexDumpEnabled(Context c, boolean on) {
+        p(c).edit().putBoolean("dex_dump", on).apply();
+    }
+
+    // Quality profile: resolution + auto-resolution only (DPI stays a separate setting).
+    // Performance is the long-standing default (1280 x 800), so a profile pref stored
+    // before this existed derives back to it and the default behaviour does not change.
+    public static final String QUALITY_AUTO = "auto";
+    public static final String QUALITY_PERFORMANCE = "performance";
+    public static final String QUALITY_QUALITY = "quality";
+    public static final String QUALITY_CUSTOM = "custom";
+
+    /** The fixed size a profile sets, or null for Auto (car screen) and Custom. */
+    static int[] dexQualitySize(String profile) {
+        if (QUALITY_PERFORMANCE.equals(profile)) return new int[]{1280, 800};
+        if (QUALITY_QUALITY.equals(profile)) return new int[]{1920, 1080};
+        return null;
+    }
+
+    public static String dexQualityProfile(Context c) {
+        String stored = p(c).getString("dex_quality_profile", null);
+        if (QUALITY_AUTO.equals(stored) || QUALITY_PERFORMANCE.equals(stored)
+                || QUALITY_QUALITY.equals(stored) || QUALITY_CUSTOM.equals(stored)) return stored;
+        return deriveDexQualityProfile(c);
+    }
+
+    private static String deriveDexQualityProfile(Context c) {
+        if (dexResolutionAuto(c)) return QUALITY_AUTO;
+        if (dexCustom(c)) return QUALITY_CUSTOM;
+        int w = dexW(c), h = dexH(c);
+        for (String profile : new String[]{QUALITY_PERFORMANCE, QUALITY_QUALITY}) {
+            int[] size = dexQualitySize(profile);
+            if (size != null && size[0] == w && size[1] == h) return profile;
+        }
+        return QUALITY_CUSTOM;
+    }
+
+    /** Applies a profile (Auto / Performance / Quality); the caller restarts a live session. */
+    public static void setDexQualityProfile(Context c, String profile) {
+        if (!QUALITY_AUTO.equals(profile) && !QUALITY_PERFORMANCE.equals(profile)
+                && !QUALITY_QUALITY.equals(profile)) return;
+        int[] size = dexQualitySize(profile);
+        // One edit, one apply: the profile and the size it implies land together, so a
+        // process killed mid-write can't leave Quality pointing at 1280 x 800.
+        SharedPreferences.Editor e = p(c).edit();
+        e.putString("dex_quality_profile", profile);
+        if (size == null) { // Auto: sized to the car screen at DeX start
+            e.putBoolean("dex_resolution_auto", true);
+            e.putBoolean("dex_custom", false);
+        } else {
+            e.putBoolean("dex_resolution_auto", false);
+            e.putBoolean("dex_custom", false);
+            e.putInt(DEX_W, size[0]);
+            e.putInt(DEX_H, size[1]);
+        }
+        e.apply();
+    }
+
+    /** Stores the profile implied by the current resolution settings (after a manual pick). */
+    static void noteDexResolution(Context c) {
+        p(c).edit().putString("dex_quality_profile", deriveDexQualityProfile(c)).apply();
+    }
 }

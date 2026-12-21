@@ -23,12 +23,16 @@ import java.util.concurrent.Executors;
  * and a stop from the settings can't race; a second start while STARTING is a no-op.
  */
 public final class DexSession {
-    public static final int OFF = 0, STARTING = 1, ACTIVE = 2, ERROR = 3;
+    // States and ERROR reasons: the values live in DexLabels (pure, tested); re-exported here
+    // so callers keep using DexSession.OFF etc.
+    public static final int OFF = DexLabels.OFF, STARTING = DexLabels.STARTING,
+            ACTIVE = DexLabels.ACTIVE, ERROR = DexLabels.ERROR;
+    public static final int ERR_NO_SHIZUKU = DexLabels.ERR_NO_SHIZUKU,
+            ERR_SHIZUKU_NOT_ALLOWED = DexLabels.ERR_SHIZUKU_NOT_ALLOWED,
+            ERR_DEX_UNSUPPORTED = DexLabels.ERR_DEX_UNSUPPORTED, ERR_TIMEOUT = DexLabels.ERR_TIMEOUT,
+            ERR_STREAM_FAILED = DexLabels.ERR_STREAM_FAILED,
+            ERR_WFD_PORT_BUSY = DexLabels.ERR_WFD_PORT_BUSY;
     private static final String TAG = "AnyAuto.dex";
-
-    // ERROR reasons
-    public static final int ERR_NO_SHIZUKU = 1, ERR_SHIZUKU_NOT_ALLOWED = 2, ERR_DEX_UNSUPPORTED = 3,
-            ERR_TIMEOUT = 4, ERR_STREAM_FAILED = 5, ERR_WFD_PORT_BUSY = 6;
 
     // The service side can take up to ~41 s to start (5 s port-free wait + 6 s RTSP loopback
     // + 15 s RTSP handshake + 15 s display wait). The app timeout must outlive that, or the app
@@ -65,8 +69,9 @@ public final class DexSession {
     // the app's context, for the Shizuku auto-retry and the session notification
     private Context appCtx;
 
-    // TEMP debug: dump the raw datagrams (4-byte BE length + full bytes) so the proprietary
-    // WFD framing can be studied offline; bounded by packet count and total bytes
+    // Debug dump (Prefs.dexDumpEnabled, default off): raw datagrams (4-byte BE length + full
+    // bytes) so the proprietary WFD framing can be studied offline; bounded by packet count
+    // and total bytes, counters reset when the file closes
     private java.io.RandomAccessFile dumpFile;
     private long dumpBytesWritten;
     private int dumpPkts;
@@ -135,8 +140,7 @@ public final class DexSession {
     }
 
     /**
-     * The session card's fixing action, or null. DexUnsupported gets no button (spec §5 variant B):
-     * the hint text under the card says where the switch is.
+     * The session card's fixing action, or null. Pure mapping in {@link DexLabels}.
      */
     public static String actionLabel(android.content.Context c, int state, int reason) {
         if (state != ERROR) return null;
@@ -205,6 +209,7 @@ public final class DexSession {
      * process, or restart the rest with this process's own video port. One attempt, like start().
      */
     public void ensureRunning(Context c) {
+        appCtx = c.getApplicationContext(); // so set() can record the diagnostics
         exec.execute(() -> {
             if (state == STARTING || stopping) return;
             // a fresh process is still binding the service: give it a moment
@@ -266,12 +271,12 @@ public final class DexSession {
 
     /** Restarts the session so new resolution/dpi take effect (the service reads them at start). */
     public void restart(Context c) {
+        appCtx = c.getApplicationContext(); // so set() can record the diagnostics
         exec.execute(() -> {
             stopService();
             startNow(c);
         });
     }
-
     /** Stops the session and reports OFF. Called when the mode goes back to apps. */
     public void stop() {
         stopping = true;
@@ -301,6 +306,7 @@ public final class DexSession {
         }
         runningW = 0;
         runningH = 0;
+        closeDump(); // next session gets a fresh file and a fresh 4096-packet / 8 MB budget
     }
 
     /**
@@ -344,7 +350,8 @@ public final class DexSession {
 
     private void startNow(Context c) {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
-        lastErrorDetail = null;
+        lastErrorDetail = null; // a new attempt must not inherit the previous failure's detail
+        Prefs.recordDexStart(c); // diagnostics: one attempt, whatever it ends as
         Shell.State st = Shell.state();
         if (st == Shell.State.NO_PERMISSION) {
             set(ERROR, ERR_SHIZUKU_NOT_ALLOWED);
@@ -470,16 +477,20 @@ public final class DexSession {
     }
 
     /**
-     * TEMP debug: append one raw datagram (4-byte BE length + bytes) to the dump file. Called
+     * Append one raw datagram (4-byte BE length + bytes) to the dump file. Called
      * from the drain loop and from DexStream; the first datagram creates the file in the app's
      * external files dir so the user can share it. Bounded by packet count and total bytes.
+     * Off by default (Prefs.dexDumpEnabled): with no flag the hot path does one pref read.
      */
     public synchronized void dumpDatagram(byte[] d, int off, int len) {
-        if (d == null || len <= 0) return;
+        if (d == null || len <= 0 || appCtx == null) return;
+        if (!Prefs.dexDumpEnabled(appCtx)) {
+            if (dumpFile != null) closeDump(); // turned off mid-session: close and reset
+            return;
+        }
         if (dumpPkts >= DUMP_MAX_PKTS || dumpBytesWritten + 4L + len > DUMP_MAX_BYTES) return;
         try {
             if (dumpFile == null) {
-                if (appCtx == null) return;
                 java.io.File dir = appCtx.getExternalFilesDir(null);
                 if (dir == null) return;
                 java.io.File f = new java.io.File(dir, "dexdump_" + (System.currentTimeMillis() / 1000) + ".bin");
@@ -498,12 +509,21 @@ public final class DexSession {
             }
         } catch (Exception e) {
             Log.w(TAG, "dex dump failed: " + e);
+            closeDump();
+        }
+    }
+
+    /** Closes the dump file (if any) and resets its counters, so the next file gets a full budget. */
+    public synchronized void closeDump() {
+        if (dumpFile != null) {
             try {
-                if (dumpFile != null) dumpFile.close();
+                dumpFile.close();
             } catch (Exception ignored) {
             }
             dumpFile = null;
         }
+        dumpBytesWritten = 0;
+        dumpPkts = 0;
     }
 
     /**
@@ -563,6 +583,20 @@ public final class DexSession {
         state = newState;
         errorReason = reason;
         if (newState != STARTING) main.removeCallbacks(pollTask);
+        if (newState == ACTIVE) lastErrorDetail = null; // a success makes the old failure stale
+        // Diagnostics (PRIV-73): persist the transition, so the last error survives reopening
+        // Settings; only here, on real transitions, never per frame.
+        if (appCtx != null) {
+            if (newState == ACTIVE) {
+                Prefs.recordDexSuccess(appCtx);
+            } else if (newState == ERROR) {
+                String text = label(appCtx, newState, reason);
+                if (lastErrorDetail != null && !lastErrorDetail.isEmpty()) {
+                    text += ": " + lastErrorDetail;
+                }
+                Prefs.recordDexError(appCtx, text);
+            }
+        }
         if (appCtx != null) {
             if (newState == ACTIVE) DexNotice.showSession(appCtx);
             else DexNotice.cancelSession(appCtx);

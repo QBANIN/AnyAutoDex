@@ -5,6 +5,7 @@
 #                        (ANDROID_SERIAL picks the device when several are attached)
 #   ./build.sh verify    build, then print the manifest and signing details
 #   ./build.sh clean     remove build/ (libs/ stays)
+#   ./build.sh test      plain-JVM tests of the Android-free logic (tools/test.sh, no SDK)
 #
 # A plain adb install is enough for the phone side (the preview) and for the DHU. A real car only
 # shows AnyAuto when it is installed as if from Google Play: install anyautodex.apk with UnknownAuto.
@@ -14,6 +15,7 @@
 # zip + zipalign + apksigner -> manifest / dex checks.
 set -e
 cd "$(dirname "$0")"
+if [ "$1" = "test" ]; then sh tools/test.sh; exit 0; fi
 export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk}
 export PATH=$JAVA_HOME/bin:$PATH
 SDK=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
@@ -23,8 +25,8 @@ JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
 
 APP_ID=pl.qbanin.anyautodex
 TARGET_SDK=35
-VERSION_CODE=28
-VERSION_NAME=0.28
+VERSION_CODE=29
+VERSION_NAME=0.29
 APK=anyautodex.apk
 
 if [ "$1" = "clean" ]; then rm -rf build $APK; echo "removed build/"; exit 0; fi

@@ -3,12 +3,15 @@ package pl.qbanin.anyautodex;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.app.PendingIntent;
 import android.app.UiAutomation;
 import android.content.AttributionSource;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.hardware.display.DisplayManager;
 import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
@@ -39,6 +42,9 @@ import android.view.accessibility.AccessibilityWindowInfo;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -1106,6 +1112,100 @@ public final class DisplayService extends IDisplayService.Stub {
     @Override
     public String lastError() {
         return lastError;
+    }
+
+    /**
+     * Installs the APK at {@code path} through a {@link PackageInstaller} session created by
+     * this shell process (uid 2000) with {@code com.android.vending} as installer, then commits
+     * it: the system installer shows its dialog (Install / Play Protect) and does the rest, so
+     * dumpsys records {@code packageSource=3}, {@code originatingPackageName=com.android.shell}
+     * and {@code initiatingPackageName=com.google.android.packageinstaller} — the King Installer
+     * result a plain {@code pm install -i} cannot give. Replacing this app restarts its process;
+     * the caller gets the result here and through the log.
+     */
+    @Override
+    public synchronized String installApk(String path) {
+        File apk = new File(path);
+        if (!apk.isFile()) {
+            lastError = "install: no file " + path;
+            return lastError;
+        }
+        PackageInstaller pi = null;
+        int sessionId = -1;
+        try {
+            pi = context.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params =
+                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setInstallerPackageName("com.android.vending");
+            // setPackageSource is API 33+; reflect like setRequireUserAction below, so
+            // older Android installs instead of failing with NoSuchMethodError
+            try {
+                params.getClass().getMethod("setPackageSource", int.class)
+                        .invoke(params, PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE);
+            } catch (Throwable ignored) {
+                // no packageSource on this version; the install still happens
+            }
+            params.setOriginatingUid(Process.myUid()); // shell: originatingPackageName becomes com.android.shell
+            // a session always installs fresh: an update of an already installed package
+            // fails with INSTALL_FAILED_ALREADY_EXISTS, so uninstall first (this service
+            // runs in the Shizuku server process, it survives the app being uninstalled)
+            android.content.pm.PackageInfo piInfo = context.getPackageManager().getPackageArchiveInfo(path, 0);
+            if (piInfo == null || piInfo.packageName == null) {
+                lastError = "install: bad APK " + path;
+                return lastError;
+            }
+            params.setAppPackageName(piInfo.packageName);
+            try {
+                context.getPackageManager().getPackageInfo(piInfo.packageName, 0);
+                java.lang.Process p = Runtime.getRuntime().exec(new String[]{"pm", "uninstall", piInfo.packageName});
+                if (p.waitFor() != 0) {
+                    lastError = "install: pm uninstall " + piInfo.packageName + " failed";
+                    return lastError;
+                }
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // not installed yet; the session installs it fresh
+            }
+            // the user-action API is newer than the oldest supported Android: by reflection;
+            // installs without a confirmation dialog (USER_ACTION_NOT_REQUIRED)
+            try {
+                params.getClass().getMethod("setRequireUserAction", int.class).invoke(params, 2);
+            } catch (Throwable ignored) {
+                // no confirmation dialog on this version; the session still installs
+            }
+            sessionId = pi.createSession(params);
+            try (PackageInstaller.Session session = pi.openSession(sessionId)) {
+                try (InputStream in = new FileInputStream(apk);
+                     OutputStream out = session.openWrite("base.apk", -1, -1)) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                    session.fsync(out);
+                }
+                // the sender is only the result callback; the dialog comes from the session.
+                // commit() wants a mutable PendingIntent (the system fills in the session id)
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= 34) {
+                    // Android 14+: an implicit Intent with FLAG_MUTABLE needs the opt-in
+                    flags |= PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_ALLOW_UNSAFE_IMPLICIT_INTENT;
+                } else if (Build.VERSION.SDK_INT >= 31) {
+                    flags |= PendingIntent.FLAG_MUTABLE;
+                }
+                PendingIntent done = PendingIntent.getBroadcast(context, 0, new Intent(), flags);
+                session.commit(done.getIntentSender());
+            }
+            return "ok";
+        } catch (Throwable t) {
+            if (pi != null && sessionId >= 0) {
+                try {
+                    pi.abandonSession(sessionId);
+                } catch (Throwable ignored) {
+                    // session already gone
+                }
+            }
+            lastError = "install " + path + ": " + describe(t);
+            Log.w(TAG, lastError, t);
+            return lastError;
+        }
     }
 
     @Override

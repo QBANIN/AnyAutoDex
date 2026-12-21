@@ -126,6 +126,14 @@
     <string name="settings_custom_width_desc">Exact DeX desktop width in pixels. Only for the Custom resolution.</string>
     <string name="settings_custom_height">Custom height</string>
     <string name="settings_custom_height_desc">Exact DeX desktop height in pixels. Only for the Custom resolution.</string>
+    <string name="settings_quality_profile">Quality profile</string>
+    <string name="settings_quality_profile_desc">Auto fits the car screen; Performance is the safe 1280 × 800; Quality is 1920 × 1080 and may heat the phone and drain the battery more. Changing the profile restarts DeX.</string>
+    <string name="settings_debug_dump">DeX debug dump</string>
+    <string name="settings_debug_dump_desc">Writes raw DeX video datagrams to a dexdump_*.bin file (max 4096 packets / 8 MB). Off by default; no restart needed.</string>
+    <string name="settings_share_diagnostics">Share diagnostics</string>
+    <string name="settings_report_last_success">Last successful session: </string>
+    <string name="settings_report_never">never</string>
+    <string name="settings_report_counters_fmt">Session counters: %1$d starts, %2$d successful, %3$d errors</string>
     <string name="settings_dpi">DPI</string>
     <string name="settings_dpi_desc">Density of the DeX desktop. Higher = smaller, sharper text; lower = larger touch targets. A change restarts DeX.</string>
     <string name="settings_touchpad_sensitivity">Touchpad sensitivity</string>

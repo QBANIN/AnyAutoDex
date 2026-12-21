@@ -1,0 +1,213 @@
+package pl.qbanin.anyautodex;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Plain-JVM tests for the Android-free logic extracted into {@link Version}, {@link DexLabels},
+ * {@link StretchRules} and {@link RtpPacket}. No JUnit: run by {@code tools/test.sh}
+ * ({@code ./build.sh test}), so a broken {@code compare("0.10", "0.9")} fails the build instead
+ * of silently passing. Exits non-zero when any check fails.
+ */
+public final class PureLogicTest {
+    private static int checks;
+    private static int failures;
+
+    public static void main(String[] args) {
+        version();
+        dexLabels();
+        stretchRules();
+        rtpPacket();
+        if (failures > 0) {
+            System.out.println(failures + " of " + checks + " checks FAILED");
+            System.exit(1);
+        }
+        System.out.println("All " + checks + " checks passed");
+    }
+
+    // ---- Version ----
+
+    private static void version() {
+        // The sanity check from the issue: numeric, not lexicographic.
+        check(Version.compare("0.10", "0.9") > 0, "compare 0.10 > 0.9");
+        check(Version.compare("0.9", "0.10") < 0, "compare 0.9 < 0.10");
+        eq(0, Version.compare("0.28", "0.28"), "compare equal");
+        check(Version.compare("1.0", "0.99") > 0, "compare 1.0 > 0.99");
+        check(Version.compare("1.0.1", "1.0") > 0, "compare extra segment > missing");
+        eq(0, Version.compare("1.0", "1.0.0"), "compare missing segment is 0");
+        check(Version.compare("0.10", "0.10.1") < 0, "compare 0.10 < 0.10.1");
+        eq(10, Version.num("10"), "num plain");
+        eq(10, Version.num("10-beta"), "num leading digits only");
+        eq(12, Version.num("12x34"), "num stops at first non-digit");
+        eq(12, Version.num("0012"), "num leading zeros");
+        eq(0, Version.num("x"), "num no digits");
+        eq(0, Version.num(""), "num empty");
+    }
+
+    // ---- DexLabels ----
+
+    private static void dexLabels() {
+        eq("DeX off", DexLabels.label(DexLabels.OFF, 0), "label OFF");
+        eq("DeX off", DexLabels.label(DexLabels.OFF, DexLabels.ERR_TIMEOUT), "label OFF ignores reason");
+        eq("Starting DeX… may take ~30 s", DexLabels.label(DexLabels.STARTING, 0), "label STARTING");
+        eq("DeX running", DexLabels.label(DexLabels.ACTIVE, 0), "label ACTIVE");
+        eq("Shizuku isn't running", DexLabels.label(DexLabels.ERROR, DexLabels.ERR_NO_SHIZUKU), "label no Shizuku");
+        eq("Allow AnyAuto in Shizuku", DexLabels.label(DexLabels.ERROR, DexLabels.ERR_SHIZUKU_NOT_ALLOWED), "label no permission");
+        eq("This phone has no Samsung DeX", DexLabels.label(DexLabels.ERROR, DexLabels.ERR_DEX_UNSUPPORTED), "label unsupported");
+        eq("DeX didn't start (60 s)", DexLabels.label(DexLabels.ERROR, DexLabels.ERR_TIMEOUT), "label timeout");
+        eq("WFD port busy", DexLabels.label(DexLabels.ERROR, DexLabels.ERR_WFD_PORT_BUSY), "label port busy");
+        eq("DeX video stream failed", DexLabels.label(DexLabels.ERROR, DexLabels.ERR_STREAM_FAILED), "label stream failed");
+        eq("DeX video stream failed", DexLabels.label(DexLabels.ERROR, 99), "label unknown reason");
+        eq("DeX didn't start (60 s)", DexLabels.label(99, DexLabels.ERR_TIMEOUT), "label unknown state uses reason");
+
+        eq(null, DexLabels.actionLabel(DexLabels.OFF, DexLabels.ERR_NO_SHIZUKU), "action OFF");
+        eq(null, DexLabels.actionLabel(DexLabels.STARTING, 0), "action STARTING");
+        eq(null, DexLabels.actionLabel(DexLabels.ACTIVE, 0), "action ACTIVE");
+        eq("Open Shizuku", DexLabels.actionLabel(DexLabels.ERROR, DexLabels.ERR_NO_SHIZUKU), "action no Shizuku");
+        eq("Open Shizuku", DexLabels.actionLabel(DexLabels.ERROR, DexLabels.ERR_SHIZUKU_NOT_ALLOWED), "action no permission");
+        eq(null, DexLabels.actionLabel(DexLabels.ERROR, DexLabels.ERR_DEX_UNSUPPORTED), "action unsupported has no button");
+        eq("Retry", DexLabels.actionLabel(DexLabels.ERROR, DexLabels.ERR_TIMEOUT), "action timeout");
+        eq("Retry", DexLabels.actionLabel(DexLabels.ERROR, DexLabels.ERR_STREAM_FAILED), "action stream failed");
+        eq("Retry", DexLabels.actionLabel(DexLabels.ERROR, DexLabels.ERR_WFD_PORT_BUSY), "action port busy");
+        eq("Retry", DexLabels.actionLabel(DexLabels.ERROR, 99), "action unknown reason");
+    }
+
+    // ---- StretchRules ----
+
+    private static void stretchRules() {
+        check(!StretchRules.byApp(34), "byApp Android 14");
+        check(StretchRules.byApp(35), "byApp Android 15");
+        check(!StretchRules.byApp(36), "byApp Android 16");
+        check(!StretchRules.available(34), "available Android 14");
+        check(StretchRules.available(35), "available Android 15");
+        check(StretchRules.available(36), "available Android 16");
+
+        Set<String> stretched = new HashSet<>(Arrays.asList("a", "b", "c"));
+        Set<String> want = new HashSet<>(Arrays.asList("b"));
+        eq(new HashSet<>(Arrays.asList("a", "c")), StretchRules.pendingRemoval(stretched, want),
+                "pendingRemoval drops wanted");
+        eq(new HashSet<>(Arrays.asList("a", "b", "c")), stretched, "pendingRemoval keeps input");
+        eq(new HashSet<>(Arrays.asList("a", "b", "c")),
+                StretchRules.pendingRemoval(stretched, new HashSet<>()), "pendingRemoval empty want");
+        eq(new HashSet<>(), StretchRules.pendingRemoval(stretched, stretched), "pendingRemoval all wanted");
+        eq(new HashSet<>(), StretchRules.pendingRemoval(new HashSet<>(), want), "pendingRemoval none stretched");
+    }
+
+    // ---- RtpPacket ----
+
+    private static void rtpPacket() {
+        // payloadOffset
+        eq(-1, RtpPacket.payloadOffset(datagram(0x80, 11), 0, 11), "payloadOffset too short");
+        eq(12, RtpPacket.payloadOffset(datagram(0x80, 12), 0, 12), "payloadOffset no CSRC");
+        eq(20, RtpPacket.payloadOffset(datagram(0x82, 20), 0, 20), "payloadOffset 2 CSRC");
+        byte[] shifted = new byte[30];
+        Arrays.fill(shifted, (byte) 0x80);
+        shifted[5] = (byte) 0x81; // one CSRC, datagram starts at offset 5
+        eq(5 + 12 + 4, RtpPacket.payloadOffset(shifted, 5, 25), "payloadOffset respects off");
+
+        // padding: P=0 must ignore the last byte (the SSRC's 0xEF regression)
+        byte[] noPad = datagram(0x80, 20);
+        noPad[19] = (byte) 0xEF;
+        eq(0, RtpPacket.padding(noPad, 0, 20), "padding P=0 ignores last byte");
+        byte[] padded = datagram((byte) (0x80 | 0x20), 20);
+        padded[19] = 3;
+        eq(3, RtpPacket.padding(padded, 0, 20), "padding P set reads last byte");
+        eq(0, RtpPacket.padding(datagram(0x80, 0), 0, 0), "padding empty");
+
+        // payloadLength
+        eq(8, RtpPacket.payloadLength(datagram(0x80, 20), 0, 20), "payloadLength plain");
+        eq(8, RtpPacket.payloadLength(datagram(0x81, 24), 0, 24), "payloadLength with CSRC");
+        byte[] padded23 = datagram((byte) (0x80 | 0x20), 23);
+        padded23[22] = 3;
+        eq(8, RtpPacket.payloadLength(padded23, 0, 23), "payloadLength subtracts padding");
+        eq(0, RtpPacket.payloadLength(datagram(0x80, 11), 0, 11), "payloadLength too short");
+
+        // isTsPayload
+        byte[] ts = tsChunk(0x1011, 0x10);
+        eq(true, RtpPacket.isTsPayload(ts, 0, RtpPacket.TS_CHUNK), "isTsPayload sync chunk");
+        eq(false, RtpPacket.isTsPayload(ts, 0, RtpPacket.TS_CHUNK - 1), "isTsPayload partial chunk");
+        byte[] notTs = tsChunk(0x1011, 0x10);
+        notTs[0] = 0x48;
+        eq(false, RtpPacket.isTsPayload(notTs, 0, RtpPacket.TS_CHUNK), "isTsPayload no sync");
+
+        // tsPid
+        eq(RtpPacket.VIDEO_PID, RtpPacket.tsPid(tsChunk(0x1011, 0x10), 0), "tsPid video");
+        eq(0x1100, RtpPacket.tsPid(tsChunk(0x1100, 0x10), 0), "tsPid C0 metadata");
+        eq(RtpPacket.VIDEO_PID, RtpPacket.tsPid(tsChunk(0x1011, 0x10, true), 0),
+                "tsPid masks payload-unit-start bit");
+        eq(-1, RtpPacket.tsPid(notTs, 0), "tsPid no sync");
+
+        // tsPayloadOffset
+        eq(4, RtpPacket.tsPayloadOffset(tsChunk(0x1011, 0x10), 0), "tsPayloadOffset AFC=1");
+        eq(-1, RtpPacket.tsPayloadOffset(tsChunk(0x1011, 0x00), 0), "tsPayloadOffset AFC=0");
+        eq(-1, RtpPacket.tsPayloadOffset(tsChunk(0x1011, 0x20), 0), "tsPayloadOffset AFC=2");
+        eq(15, RtpPacket.tsPayloadOffset(tsChunk(0x1011, 0x30, 10), 0), "tsPayloadOffset AFC=3");
+        eq(RtpPacket.TS_CHUNK, RtpPacket.tsPayloadOffset(tsChunk(0x1011, 0x30, 183), 0),
+                "tsPayloadOffset AFC=3 leaves empty payload");
+        eq(-1, RtpPacket.tsPayloadOffset(tsChunk(0x1011, 0x30, 184), 0),
+                "tsPayloadOffset AFC=3 eats the chunk");
+        eq(-1, RtpPacket.tsPayloadOffset(notTs, 0), "tsPayloadOffset no sync");
+    }
+
+    /** A zero-filled datagram of the given length with the given first byte. */
+    private static byte[] datagram(int firstByte, int len) {
+        byte[] d = new byte[len];
+        if (len > 0) d[0] = (byte) firstByte;
+        return d;
+    }
+
+    /** A 188-byte TS chunk with sync byte, PID and adaptation-field control byte. */
+    private static byte[] tsChunk(int pid, int byte3) {
+        return tsChunk(pid, byte3, 0);
+    }
+
+    private static byte[] tsChunk(int pid, int byte3, int adaptationLength) {
+        byte[] c = new byte[RtpPacket.TS_CHUNK];
+        c[0] = 0x47;
+        c[1] = (byte) (pid >> 8);
+        c[2] = (byte) pid;
+        c[3] = (byte) byte3;
+        c[4] = (byte) adaptationLength;
+        return c;
+    }
+
+    /** Same as {@link #tsChunk(int, int)} but with the payload-unit-start bit set in byte 1. */
+    private static byte[] tsChunk(int pid, int byte3, boolean payloadUnitStart) {
+        byte[] c = tsChunk(pid, byte3);
+        if (payloadUnitStart) c[1] |= 0x40;
+        return c;
+    }
+
+    private static void check(boolean cond, String name) {
+        checks++;
+        if (!cond) {
+            failures++;
+            System.out.println("FAIL: " + name);
+        }
+    }
+
+    private static void eq(Object expected, Object actual, String name) {
+        checks++;
+        if (expected == null ? actual != null : !expected.equals(actual)) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+
+    private static void eq(int expected, int actual, String name) {
+        checks++;
+        if (expected != actual) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+
+    private static void eq(boolean expected, boolean actual, String name) {
+        checks++;
+        if (expected != actual) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+}

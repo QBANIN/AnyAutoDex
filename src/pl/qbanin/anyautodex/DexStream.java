@@ -68,11 +68,7 @@ public final class DexStream {
     private byte[] fu;
     private int fuLen;
     // Samsung chunked stream: the Annex-B scanner state (a NAL can span datagrams)
-    private static final int TS_CHUNK = 188;
-    // The video PID (Samsung WFD): only this PID carries the H.264 stream. Other PIDs
-    // (e.g., 0x1100 "C0" units) are metadata that must be discarded — feeding them to the
-    // codec desyncs CABAC and corrupts the picture.
-    private static final int VIDEO_PID = 0x1011;
+    // TS chunk size / video PID live in RtpPacket (pure, tested).
     private int abZeros; // trailing zero bytes held back until the next byte decides (0-3)
     private byte[] abNal = new byte[4096];
     private int abNalLen;
@@ -105,6 +101,11 @@ public final class DexStream {
     private int framesWithCodec;
     private boolean codecProven;
     private static final int PROVEN_THRESHOLD = 60;
+    // Preview-only stats (not shown on the car): presented frames in the last 1 s window,
+    // published as fps() once a full window elapses. lastFrameMs doubles as the latency clock.
+    private volatile long fps;
+    private long fpsWindowStartMs;
+    private int fpsWindowFrames;
 
     /** Codec state changes; off the stream thread. */
     interface CodecState {
@@ -124,6 +125,20 @@ public final class DexStream {
         this.listener = listener;
     }
 
+    /** Presented frames per second over the last 1 s window (0 until a window elapses). */
+    public long fps() {
+        return fps;
+    }
+
+    /** Milliseconds since the last presented frame, or -1 if none yet. */
+    public long lastFrameAgoMs() {
+        return lastFrameMs == 0 ? -1 : System.currentTimeMillis() - lastFrameMs;
+    }
+
+    public long presentedFrames() {
+        return framesPresented;
+    }
+
     /** Runs until {@link #release()} (the socket close ends the loop). */
     public void start() {
         running = true;
@@ -131,6 +146,9 @@ public final class DexStream {
         abNalLen = 0;
         abAfterStartCode = false;
         abSkipCount = 0;
+        fps = 0;
+        fpsWindowStartMs = 0;
+        fpsWindowFrames = 0;
         thread = new Thread(this::loop, "AnyDex-video");
         thread.setDaemon(true);
         thread.start();
@@ -252,6 +270,17 @@ public final class DexStream {
             if (framesPresented < 3) Log.i(TAG, "dex stream: presented frame " + framesPresented); // TEMP debug
             framesPresented++;
             lastFrameMs = System.currentTimeMillis(); // the watchdog's silence clock resets
+            // Preview-only FPS: count this frame in the 1 s window, publish on rollover.
+            if (fpsWindowStartMs == 0) {
+                fpsWindowStartMs = lastFrameMs;
+                fpsWindowFrames = 1; // count the first frame too, or fps reads one low
+            } else if (lastFrameMs - fpsWindowStartMs >= 1000) {
+                fps = (fpsWindowFrames + 1) * 1000L / (lastFrameMs - fpsWindowStartMs);
+                fpsWindowStartMs = lastFrameMs;
+                fpsWindowFrames = 0;
+            } else {
+                fpsWindowFrames++;
+            }
             framesWithCodec++;
             if (framesWithCodec >= PROVEN_THRESHOLD && !codecProven) {
                 codecProven = true;
@@ -342,20 +371,13 @@ public final class DexStream {
 
     /** One RTP datagram: header, then the payload's NAL unit(s). */
     private void parse(byte[] d, int off, int len) {
-        if (len < 12) return;
-        int cc = d[off] & 0x0F;
-        // RTP: the padding count is the LAST byte of the packet, and only means
-        // something when the P bit (0x20 of byte 0) is set. The stream uses P=0.
-        // (d[off+11] is the SSRC's last byte — 0xEF for the activator's 0xDEADBEEF
-        // — using it chopped 239 bytes off every NAL's tail and dropped small
-        // packets such as the PPS entirely.)
-        int pad = (d[off] & 0x20) != 0 ? (d[off + len - 1] & 0xFF) : 0;
-        int at = off + 12 + 4 * cc;
-        int n = len - (at - off) - pad;
+        int at = RtpPacket.payloadOffset(d, off, len);
+        if (at < 0) return;
+        int n = RtpPacket.payloadLength(d, off, len);
         if (n <= 0) return;
         // Samsung's source does not use RFC 6184 (FU-A / STAP-A): the payload is N x 188-byte
         // chunks whose 184 data bytes continue the Annex-B stream across chunks.
-        if (n >= TS_CHUNK && (d[at] & 0xFF) == 0x47) {
+        if (RtpPacket.isTsPayload(d, at, n)) {
             parseTsChunks(d, at, n);
             return;
         }
@@ -405,29 +427,21 @@ public final class DexStream {
      * transient pink macroblock rectangles, worst in the last slice rows (the taskbar).
      */
     private void parseTsChunks(byte[] d, int at, int n) {
-        for (int c = 0; c + TS_CHUNK <= n; c += TS_CHUNK) {
-            if ((d[at + c] & 0xFF) != 0x47) continue; // not a valid TS packet
-            int pid = ((d[at + c + 1] & 0x1F) << 8) | (d[at + c + 2] & 0xFF);
-            if (pid != VIDEO_PID) continue; // discard non-video PIDs (e.g., C0 metadata units)
-            int afc = ((d[at + c + 3] & 0xFF) >> 4) & 0x03;
-            int payloadOff = 4;
-            if (afc == 3) {
-                payloadOff = 5 + (d[at + c + 4] & 0xFF); // length byte + adaptation field
-                if (payloadOff > TS_CHUNK) continue; // malformed: no payload left
-            } else if (afc != 1) {
-                continue; // AFC=2: adaptation only; AFC=0: reserved, no payload
-            }
+        for (int c = 0; c + RtpPacket.TS_CHUNK <= n; c += RtpPacket.TS_CHUNK) {
+            int payloadOff = RtpPacket.tsPayloadOffset(d, at + c);
+            if (payloadOff < 0) continue; // no payload: bad sync, AFC=2/0, or adaptation eats it
+            if (RtpPacket.tsPid(d, at + c) != RtpPacket.VIDEO_PID) continue; // C0 metadata units
             // TEMP debug (v0.25, Manager item 2): count the trailing 0x93 bytes of the
             // payload. The chunk tail is padded with 0x93 when the Annex-B stream does
             // not fill it; counting them reveals how much a "trim trailing 0x93" would
             // cut (and whether a real data byte that happens to be 0x93 would be cut
             // off, corrupting the frame tail).
-            int bodyEnd = at + c + TS_CHUNK;
+            int bodyEnd = at + c + RtpPacket.TS_CHUNK;
             int e = bodyEnd;
             while (e > at + c + payloadOff && (d[e - 1] & 0xFF) == 0x93) e--;
             tail0x93Count += (bodyEnd - e);
             videoChunkCount++;
-            feedAnnexB(d, at + c + payloadOff, TS_CHUNK - payloadOff);
+            feedAnnexB(d, at + c + payloadOff, RtpPacket.TS_CHUNK - payloadOff);
         }
     }
 

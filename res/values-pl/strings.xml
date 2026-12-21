@@ -124,6 +124,14 @@
     <string name="settings_custom_width_desc">Dokładna szerokość pulpitu DeX w pikselach. Tylko dla własnej rozdzielczości.</string>
     <string name="settings_custom_height">Własna wysokość</string>
     <string name="settings_custom_height_desc">Dokładna wysokość pulpitu DeX w pikselach. Tylko dla własnej rozdzielczości.</string>
+    <string name="settings_quality_profile">Profil jakości</string>
+    <string name="settings_quality_profile_desc">Automatyczny dopasowuje się do ekranu samochodu; wydajność to bezpieczne 1280 × 800; jakość to 1920 × 1080 i może bardziej nagrzewać telefon oraz szybciej rozładowywać baterię. Zmiana profilu uruchamia ponownie DeX.</string>
+    <string name="settings_debug_dump">Zrzut debugowy DeX</string>
+    <string name="settings_debug_dump_desc">Zapisuje surowe datagramy wideo DeX do pliku dexdump_*.bin (maks. 4096 pakietów / 8 MB). Domyślnie wyłączone; nie wymaga ponownego uruchomienia.</string>
+    <string name="settings_share_diagnostics">Udostępnij diagnostykę</string>
+    <string name="settings_report_last_success">Ostatnia udana sesja: </string>
+    <string name="settings_report_never">nigdy</string>
+    <string name="settings_report_counters_fmt">Liczniki sesji: starty %1$d, udane %2$d, błędy %3$d</string>
     <string name="settings_dpi">DPI</string>
     <string name="settings_dpi_desc">Gęstość pulpitu DeX. Wyższa = mniejszy, ostrzejszy tekst; niższa = większe cele dotykowe. Zmiana uruchamia ponownie DeX.</string>
     <string name="settings_touchpad_sensitivity">Czułość touchpada</string>

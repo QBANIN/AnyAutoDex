@@ -121,4 +121,10 @@ interface IDisplayService {
     // stream in "dex" mode) and says it here: -1 = let the service decide (by the
     // session's state), 0 = the service's own virtual display, regardless of it.
     oneway void inputDisplay(int displayId) = 26;
+
+    // Installs an APK (a new build of this app) through a PackageInstaller session created by
+    // this shell process, with the installer named as Google Play, so dumpsys records
+    // packageSource=3 like King Installer. Returns "ok" once the session is committed (the
+    // system installer dialog does the rest), or the error.
+    String installApk(in String path) = 27;
 }

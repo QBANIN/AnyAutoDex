@@ -220,22 +220,9 @@ final class Updater {
         }
     }
 
-    /** Dotted version names, numerically: 0.10 > 0.9. */
+    /** Dotted version names, numerically: 0.10 > 0.9. Pure logic in {@link Version}. */
     static int compare(String a, String b) {
-        String[] x = a.split("\\."), y = b.split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int p = i < x.length ? num(x[i]) : 0, q = i < y.length ? num(y[i]) : 0;
-            if (p != q) return Integer.compare(p, q);
-        }
-        return 0;
-    }
-
-    private static int num(String s) {
-        try {
-            return Integer.parseInt(s.replaceAll("[^0-9].*$", ""));
-        } catch (NumberFormatException e) {
-            return 0;
-        }
+        return Version.compare(a, b);
     }
 
     static String installedName(Context c) {

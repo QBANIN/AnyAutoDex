@@ -29,6 +29,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.Toast;
 
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.function.IntConsumer;
 /**
  * Settings (spec: docs/ui-dex-mode.md): display mode (apps / Samsung DeX), the DeX session's
@@ -42,6 +44,8 @@ public final class SettingsActivity extends Activity {
     private LinearLayout content;
     // the DeX session card, built once and rebuilt in place on session changes only
     private LinearLayout sessionContainer;
+    // the "Diagnostics" card, built once and rebuilt in place on session changes only
+    private LinearLayout diagnosticsContainer;
     // the "Type into DeX" field, when the session card shows one
     private EditText typeEdit;
     private boolean restoringType;
@@ -111,6 +115,12 @@ public final class SettingsActivity extends Activity {
             content.addView(sessionContainer);
             refreshSessionInto(sessionContainer, draft);
         }
+        if (diagnosticsContainer == null) {
+            diagnosticsContainer = new LinearLayout(this);
+            diagnosticsContainer.setOrientation(LinearLayout.VERTICAL);
+        }
+        content.addView(diagnosticsContainer);
+        refreshDiagnosticsInto(diagnosticsContainer);
         refreshInCar();
         if (Prefs.displayModeIsDex(this)) refreshDex();
         refreshTrust();
@@ -131,6 +141,11 @@ public final class SettingsActivity extends Activity {
         TypeDraft draft = captureTypeDraft();
         sessionContainer.removeAllViews();
         refreshSessionInto(sessionContainer, draft);
+        // the persisted diagnostics change with the same transition
+        if (diagnosticsContainer != null && diagnosticsContainer.getParent() == content) {
+            diagnosticsContainer.removeAllViews();
+            refreshDiagnosticsInto(diagnosticsContainer);
+        }
         scroll.post(() -> scroll.scrollTo(0, sy));
     }
 
@@ -364,7 +379,7 @@ public final class SettingsActivity extends Activity {
                 (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
         content.addView(card);
         // Advanced: DeX display — collapsed by default, expanded state only in memory
-        int count = 2 + (Prefs.dexCustom(this) ? 2 : 0);
+        int count = 4 + (Prefs.dexCustom(this) ? 2 : 0);
         content.addView(advancedHeader(getString(R.string.settings_advanced_dex_display_fmt, count),
                 dexDisplayExpanded, () -> {
                     dexDisplayExpanded = !dexDisplayExpanded;
@@ -385,6 +400,13 @@ public final class SettingsActivity extends Activity {
                         getString(R.string.settings_custom_height_desc),
                         String.valueOf(h), v -> chooseCustomDim(false)));
             }
+            adv.addView(optionRow(getString(R.string.settings_quality_profile),
+                    getString(R.string.settings_quality_profile_desc),
+                    dexQualityLabel(Prefs.dexQualityProfile(this)), v -> chooseQualityProfile()));
+            adv.addView(switchRow(getString(R.string.settings_debug_dump),
+                    getString(R.string.settings_debug_dump_desc),
+                    Prefs.dexDumpEnabled(this),
+                    (sw, on) -> Prefs.setDexDumpEnabled(this, on)));
             adv.addView(optionRow(getString(R.string.settings_dpi),
                     getString(R.string.settings_dpi_desc),
                     String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
@@ -734,6 +756,40 @@ public final class SettingsActivity extends Activity {
         if (i != null) startActivity(i);
     }
 
+    private static String dexQualityLabel(String profile) {
+        if (Prefs.QUALITY_AUTO.equals(profile)) return "Auto (car screen)";
+        if (Prefs.QUALITY_PERFORMANCE.equals(profile)) return "Performance (1280 × 800)";
+        if (Prefs.QUALITY_QUALITY.equals(profile)) return "Quality (1920 × 1080)";
+        return "Custom";
+    }
+
+    private void chooseQualityProfile() {
+        String[] profiles = {Prefs.QUALITY_AUTO, Prefs.QUALITY_PERFORMANCE, Prefs.QUALITY_QUALITY};
+        String[] items = {
+                "Auto (car screen)",
+                "Performance (1280 × 800)",
+                "Quality (1920 × 1080) — may heat the phone and drain the battery"};
+        String current = Prefs.dexQualityProfile(this);
+        // A Custom resolution is not a profile: preselect Performance, the safe default.
+        if (!current.equals(Prefs.QUALITY_AUTO) && !current.equals(Prefs.QUALITY_PERFORMANCE)
+                && !current.equals(Prefs.QUALITY_QUALITY)) current = Prefs.QUALITY_PERFORMANCE;
+        choose("Quality profile", dexQualityLabel(current), items, which -> {
+            String profile = profiles[which];
+            if (profile.equals(Prefs.dexQualityProfile(this))) {
+                refresh();
+                return;
+            }
+            Prefs.setDexQualityProfile(this, profile);
+            if (DexSession.get().state() == DexSession.ACTIVE) {
+                Toast.makeText(this, "DeX will restart", Toast.LENGTH_SHORT).show();
+                DexSession.get().restart(this);
+            } else {
+                Toast.makeText(this, "Quality profile changed — applies on the next DeX start",
+                        Toast.LENGTH_SHORT).show();
+            }
+            refresh();
+        });
+    }
     private void chooseResolution() {
         int w = Prefs.dexW(this), h = Prefs.dexH(this);
         // fixed presets, no manual entry needed: w < 0 = Auto (car screen), w == 0 = Custom
@@ -758,6 +814,7 @@ public final class SettingsActivity extends Activity {
                         boolean wasAuto = Prefs.dexResolutionAuto(this);
                         Prefs.setDexResolutionAuto(this, true);
                         Prefs.setDexCustom(this, false);
+                        Prefs.noteDexResolution(this);
                         if (!wasAuto && DexSession.get().state() == DexSession.ACTIVE) {
                             Toast.makeText(this, getString(R.string.settings_dex_will_restart), Toast.LENGTH_SHORT).show();
                             DexSession.get().restart(this);
@@ -767,6 +824,7 @@ public final class SettingsActivity extends Activity {
                         // Custom: keep the current values, show the two rows below
                         Prefs.setDexResolutionAuto(this, false);
                         Prefs.setDexCustom(this, true);
+                        Prefs.noteDexResolution(this);
                         refresh();
                     } else {
                         Prefs.setDexResolutionAuto(this, false);
@@ -818,6 +876,7 @@ public final class SettingsActivity extends Activity {
 
     private void applyDexSize(int w, int h) {
         Prefs.setDexSize(this, w, h);
+        Prefs.noteDexResolution(this);
         if (DexSession.get().state() == DexSession.ACTIVE) {
             Toast.makeText(this, getString(R.string.settings_dex_will_restart), Toast.LENGTH_SHORT).show();
             DexSession.get().restart(this);
@@ -888,36 +947,97 @@ public final class SettingsActivity extends Activity {
         card.addView(row);
     }
 
-    /** One tap: the version, session and the settings, on the clipboard (spec item 5). */
-    private void copyReport() {
-        String version;
+    /** Diagnostics (PRIV-73): what support needs without logcat, from Prefs and the live state. */
+    private void refreshDiagnosticsInto(LinearLayout host) {
+        host.addView(header("Diagnostics", false));
+        LinearLayout card = card();
+        card.addView(optionRow("App version", null, appVersion(), null));
+        card.addView(optionRow("Android", null,
+                "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")", null));
+        card.addView(optionRow("Device", null,
+                Build.MANUFACTURER + " " + Build.MODEL, null));
+        card.addView(optionRow("Mode", null,
+                Prefs.displayModeIsDex(this) ? "DeX" : "apps", null));
+        card.addView(optionRow("Shizuku", null,
+                Shell.state() == Shell.State.READY ? "Yes" : "No", null));
+        String lastError = Prefs.lastDexError(this);
+        boolean hasError = lastError != null && !lastError.isEmpty();
+        card.addView(optionRow("Last error", hasError ? lastError : null,
+                hasError ? formatWhen(Prefs.lastDexErrorAt(this)) : "None", null));
+        long lastSuccess = Prefs.lastDexSuccessAt(this);
+        card.addView(optionRow("Last successful session", null,
+                lastSuccess > 0 ? formatWhen(lastSuccess) : "Never", null));
+        card.addView(optionRow("Session counters", "Starts / successful / errors",
+                Prefs.dexStarts(this) + " / " + Prefs.dexSuccesses(this) + " / "
+                        + Prefs.dexErrors(this), null));
+        card.addView(optionRow("Share diagnostics", "Text only — no files, no personal data.",
+                null, v -> shareReport()));
+        host.addView(card);
+    }
+
+    private String appVersion() {
         try {
             android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            version = getString(R.string.settings_report_version_fmt, pi.versionName, pi.versionCode);
+            return getString(R.string.settings_report_version_fmt, pi.versionName, pi.versionCode);
         } catch (Exception e) {
-            version = getString(R.string.settings_report_unknown);
+            return getString(R.string.settings_report_unknown);
         }
+    }
+
+    private static String formatWhen(long when) {
+        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(new Date(when));
+    }
+
+    /** The version, session, settings and persisted diagnostics, as one shareable text. */
+    private String buildReport() {
         DexSession session = DexSession.get();
         StringBuilder sb = new StringBuilder(getString(R.string.settings_report_title) + "\n");
-        sb.append(getString(R.string.settings_report_app)).append(version).append('\n');
+        sb.append(getString(R.string.settings_report_app)).append(appVersion()).append('\n');
         sb.append(getString(R.string.settings_report_android)).append(Build.VERSION.RELEASE)
                 .append(getString(R.string.settings_report_api_fmt, Build.VERSION.SDK_INT)).append("\n");
         sb.append(getString(R.string.settings_report_device)).append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
         sb.append(getString(R.string.settings_report_shizuku)).append(Shell.state()).append('\n');
         sb.append(getString(R.string.settings_report_dex_session)).append(DexSession.label(this, session.state(), session.errorReason()));
-        String detail = session.lastErrorDetail();
-        if (detail != null && !detail.isEmpty()) sb.append('\n').append(getString(R.string.settings_report_last_error)).append(detail);
-        sb.append("\n" + getString(R.string.settings_report_mode)).append(Prefs.displayModeIsDex(this) ? getString(R.string.settings_report_mode_dex) : getString(R.string.settings_report_mode_apps)).append('\n');
+        String recorded = Prefs.lastDexError(this);
+        if (recorded != null && !recorded.isEmpty()) {
+            sb.append('\n').append(getString(R.string.settings_report_last_error)).append(recorded);
+            if (Prefs.lastDexErrorAt(this) > 0) {
+                sb.append(" (").append(formatWhen(Prefs.lastDexErrorAt(this))).append(')');
+            }
+            sb.append('\n');
+        } else {
+            String detail = session.lastErrorDetail();
+            if (detail != null && !detail.isEmpty()) sb.append('\n').append(getString(R.string.settings_report_last_error)).append(detail);
+        }
+        sb.append(getString(R.string.settings_report_last_success))
+                .append(Prefs.lastDexSuccessAt(this) > 0
+                        ? formatWhen(Prefs.lastDexSuccessAt(this)) : getString(R.string.settings_report_never)).append('\n');
+        sb.append(getString(R.string.settings_report_counters_fmt, Prefs.dexStarts(this), Prefs.dexSuccesses(this), Prefs.dexErrors(this))).append('\n');
+        sb.append(getString(R.string.settings_report_mode)).append(Prefs.displayModeIsDex(this) ? getString(R.string.settings_report_mode_dex) : getString(R.string.settings_report_mode_apps)).append('\n');
         sb.append(getString(R.string.settings_report_resolution)).append(Prefs.dexResolutionAuto(this)
                         ? getString(R.string.settings_report_auto_fmt, Prefs.dexW(this), Prefs.dexH(this))
                         : getString(R.string.settings_report_dimensions_fmt, Prefs.dexW(this), Prefs.dexH(this)))
                 .append(getString(R.string.settings_report_dpi_fmt, Prefs.dexDpi(this))).append('\n');
         sb.append(getString(R.string.settings_report_autostart_fmt, Prefs.dexAutoStart(this) ? getString(R.string.settings_report_on) : getString(R.string.settings_report_off))).append('\n');
         sb.append(getString(R.string.settings_report_stop_on_disconnect_fmt, Prefs.dexStopOnDisconnect(this) ? getString(R.string.settings_report_on) : getString(R.string.settings_report_off))).append('\n');
+        return sb.toString();
+    }
+
+    /** One tap: the report, on the clipboard (spec item 5). */
+    private void copyReport() {
         android.content.ClipboardManager cm =
                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.settings_report_title), sb));
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(getString(R.string.settings_report_title), buildReport()));
         Toast.makeText(this, getString(R.string.settings_report_copied), Toast.LENGTH_SHORT).show();
+    }
+
+    /** One ACTION_SEND: the same report, as plain text, for any text app. */
+    private void shareReport() {
+        Intent intent = new Intent(Intent.ACTION_SEND);
+        intent.setType("text/plain");
+        intent.putExtra(Intent.EXTRA_TEXT, buildReport());
+        startActivity(Intent.createChooser(intent, getString(R.string.settings_share_diagnostics)));
     }
 
     /**
