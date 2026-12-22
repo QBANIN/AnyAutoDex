@@ -156,7 +156,8 @@ final class MirrorSync {
             if (host.dexAttachedW == dw && host.dexAttachedH == dh) {
                 host.compositor.nav(host.navBar, host.navSkip, host.navRight, true);
                 int[] touchSize = MirrorGeometry.dexTouchSize(s, dw, dh);
-                host.touch.areaFit(touchSize[0], touchSize[1], dw, dh, Prefs.dexDpi(host.context), host.content.width(), host.content.height());
+                int[] streamSize = MirrorGeometry.dexStreamSize(s, dw, dh);
+                host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1], Prefs.dexDpi(host.context), host.content.width(), host.content.height());
                 setProblem(null);
                 return;
             }
@@ -201,7 +202,8 @@ final class MirrorSync {
         }
         host.compositor.nav(host.navBar, host.navSkip, host.navRight, true);
         int[] touchSize = MirrorGeometry.dexTouchSize(s, dw, dh);
-        host.touch.areaFit(touchSize[0], touchSize[1], dw, dh, Prefs.dexDpi(host.context), host.content.width(), host.content.height());
+        int[] streamSize = MirrorGeometry.dexStreamSize(s, dw, dh);
+        host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1], Prefs.dexDpi(host.context), host.content.width(), host.content.height());
         setProblem(null);
     }
 

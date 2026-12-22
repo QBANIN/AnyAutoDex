@@ -194,9 +194,21 @@ public final class Dex {
      *  The DeX desktop UI is rendered there, so touch must be scaled to this space, not to the
      *  configurable WFD size (dexW/dexH), which can differ from the desktop's app space. */
     public synchronized int[] uiDisplaySize() {
-        if (uiDisplayId < 0) return new int[]{-1, -1};
+        return displaySize(uiDisplayId);
+    }
+
+    /** The WFD (stream) display's logical size (width, height) in pixels, or {-1, -1} when
+     *  unknown. The stream is a fit of the DeX desktop into this display, so touch must undo
+     *  the fit against this size, not against the configured dexW/dexH the display may
+     *  never actually take (One UI 7 has no setDisplaySize: it stays 1920x1080). */
+    public synchronized int[] streamDisplaySize() {
+        return displaySize(displayId);
+    }
+
+    private synchronized int[] displaySize(int id) {
+        if (id < 0) return new int[]{-1, -1};
         try {
-            Object info = dmg.getClass().getMethod("getDisplayInfo", int.class).invoke(dmg, uiDisplayId);
+            Object info = dmg.getClass().getMethod("getDisplayInfo", int.class).invoke(dmg, id);
             if (info == null) return new int[]{-1, -1};
             Class<?> cls = info.getClass();
             int w = displayField(cls, info, "logicalWidth", "mLogicalWidth", "width");

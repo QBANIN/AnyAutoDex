@@ -299,6 +299,21 @@ public final class PureLogicTest {
         check(id[0] == 1f && id[1] == 0f && id[2] == 1f && id[3] == 0f, "affine identity when all sizes match");
         float[] bad = FitMap.affine(0, 853, 1774, 853, 1920, 1080);
         check(bad[0] == 1f && bad[1] == 0f && bad[2] == 1f && bad[3] == 0f, "affine identity on bad size");
+        // PRIV-95: stream at the Desktop's actual size (1920x1080 WFD on One UI 7, where
+        // setDisplaySize is absent) is a pure stretch of car content (1774x853) onto the
+        // 1920x1080 target: no fit offset, centre maps to centre.
+        float[] real = FitMap.affine(1774, 853, 1920, 1080, 1920, 1080);
+        check(Math.abs(real[0] - 1920f / 1774f) < 0.001f && Math.abs(real[2] - 1080f / 853f) < 0.001f
+                && real[1] == 0f && real[3] == 0f,
+                "affine pure stretch when stream == target (1920x1080): " + java.util.Arrays.toString(real));
+        check(Math.abs(887f * real[0] + real[1] - 960f) < 2 && Math.abs(426.5f * real[2] + real[3] - 540f) < 2,
+                "affine pure stretch maps content centre to Desktop centre");
+        // The old Prefs-sized stream (1280x800) letterboxes the 1920x1080 target: 40 stream px
+        // top/bottom, so the affine carries oy = -60 (offset / fit scale), ox = 0.
+        float[] letterboxed = FitMap.affine(1280, 800, 1280, 800, 1920, 1080);
+        check(Math.abs(letterboxed[0] - 1.5f) < 0.001f && Math.abs(letterboxed[2] - 1.5f) < 0.001f
+                && letterboxed[1] == 0f && Math.abs(letterboxed[3] + 60f) < 0.001f,
+                "affine undoes 1280x800 letterbox of 1920x1080: " + java.util.Arrays.toString(letterboxed));
     }
 
     // ---- FloatingDexLogic ----

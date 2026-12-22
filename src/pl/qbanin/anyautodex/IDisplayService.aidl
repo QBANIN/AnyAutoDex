@@ -116,6 +116,11 @@ interface IDisplayService {
     // is no display.
     int[] inputSize() = 24;
 
+    // The logical size of the WFD display the DeX stream is a fit of (the stream's actual
+    // size, which can differ from the configured dexW/dexH), or -1, -1 when no DeX session
+    // is active. Touch undoes the fit against this size.
+    int[] streamSize() = 28;
+
     // Which display the next touch/key events belong to. The UI side knows what it is
     // showing (the virtual display's own content in "Apps" mode, the DeX desktop's
     // stream in "dex" mode) and says it here: -1 = let the service decide (by the

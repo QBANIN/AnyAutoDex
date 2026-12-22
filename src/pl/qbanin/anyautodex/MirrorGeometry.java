@@ -24,6 +24,18 @@ final class MirrorGeometry {
         return new int[]{fallbackW, fallbackH};
     }
 
+    /** The actual stream size for the fit touch undoes (the WFD display's logical size),
+     *  falling back to dexW/dexH when the service has no answer yet. */
+    static int[] dexStreamSize(IDisplayService s, int fallbackW, int fallbackH) {
+        try {
+            int[] sz = s.streamSize();
+            if (sz != null && sz.length >= 2 && sz[0] > 0 && sz[1] > 0) return sz;
+        } catch (RemoteException ignored) {
+            // fall through to the WFD size
+        }
+        return new int[]{fallbackW, fallbackH};
+    }
+
     /**
      * Full screen in a card (Android Auto's split screen, the app beside a media card): the card's
      * stable area leaves out the band at the top where Android Auto's button floats, which showed
