@@ -69,7 +69,7 @@ public final class DexStream {
     private int fuLen;
     // Samsung chunked stream: the Annex-B scanner (a NAL can span datagrams) lives in
     // AnnexBScanner; TS chunk size / video PID live in RtpPacket (pure, tested).
-    private final AnnexBScanner annexB = new AnnexBScanner(this::emit);
+    private final AnnexBScanner annexB = new AnnexBScanner((nal, len) -> emit(nal, len, false));
     private int framesPresented; // TEMP debug: first frames into the surface
     // MediaCodec (C2) paces its output on the input presentation times. Feeding every buffer
     // time 0 makes it process the first batch, then stall waiting for later times that never
@@ -382,7 +382,7 @@ public final class DexStream {
                 growFu(n - 2);
                 System.arraycopy(d, at + 2, fu, fuLen, n - 2);
                 fuLen += n - 2;
-                emit(fu, fuLen);
+                emit(fu, fuLen, true);
                 fu = null;
             } else if (fu != null) { // middle
                 growFu(n - 2);
@@ -445,18 +445,21 @@ public final class DexStream {
     private void emitRange(byte[] d, int off, int len) {
         byte[] nal = new byte[len];
         System.arraycopy(d, off, nal, 0, len);
-        emit(nal, len);
+        emit(nal, len, true);
     }
 
     /** A complete NAL unit; the first parameter set picks the codec. */
     /** A complete NAL unit. Parameter sets are cached; the codec is created — or retried after a
      *  failure — on the next SPS (with its VPS, for HEVC); the phone re-sends them before keyframes,
      *  so a stream that started mid-way recovers. */
-    private void emit(byte[] nal, int len) {
+    private void emit(byte[] nal, int len, boolean owned) {
         if (len == 0) return;
         int type = nal[0] & 0x1F;
         if (type == 0) return; // Samsung's 12-byte marker NAL, not video
-        byte[] n = Arrays.copyOf(nal, len);
+        // An owned array (emitRange's fresh allocation, or the FU-A buffer the caller drops)
+        // needs no second copy when it is already exactly sized; a reused buffer always
+        // copies, including when full (len == nal.length), or the next NAL overwrites it.
+        byte[] n = owned && len == nal.length ? nal : Arrays.copyOf(nal, len);
         if (type == 32) {
             vps = n;
             hevc = true;
