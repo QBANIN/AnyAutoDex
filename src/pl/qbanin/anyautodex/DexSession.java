@@ -263,8 +263,10 @@ public final class DexSession {
         carSurfaceChanged = false;
         int[] car = Prefs.carSize(c);
         if (car == null || !isCarFitSize(car[0], car[1])) return;
-        if (runningW == car[0] && runningH == car[1]) return;
-        Log.i(TAG, "car surface is " + car[0] + "x" + car[1] + ", DeX runs " + runningW + "x" + runningH + ": refitting");
+        int[] target = DexAutoScale.effectiveSize(true, car[0], car[1], Prefs.dexAutoScale(c), runningW, runningH);
+        if (runningW == target[0] && runningH == target[1]) return;
+        Log.i(TAG, "car surface is " + car[0] + "x" + car[1] + " (scaled " + target[0] + "x" + target[1]
+                + "), DeX runs " + runningW + "x" + runningH + ": refitting");
         stopService();
         startNow(c);
     }
@@ -375,15 +377,16 @@ public final class DexSession {
             Log.i(TAG, "video socket bound " + videoSocket.getLocalAddress() + ":" + videoSocket.getLocalPort() + " pid=" + android.os.Process.myPid() + " uid=" + android.os.Process.myUid());
             int w = Prefs.dexW(c), h = Prefs.dexH(c);
             if (Prefs.dexResolutionAuto(c)) {
-                // "Auto": match the DeX display to the current car screen size (recorded by
-                // MirrorScreen before fitToCarSurface) and remember it in the settings
+                // "Auto": size the DeX display to the current car screen (recorded by
+                // MirrorScreen before fitToCarSurface), scaled by the Auto scale, and
+                // remember the effective size in the settings.
                 int[] car = Prefs.carSize(c);
                 if (car != null && isCarFitSize(car[0], car[1])) {
-                    w = car[0];
-                    h = car[1];
+                    int[] eff = DexAutoScale.effectiveSize(true, car[0], car[1], Prefs.dexAutoScale(c), w, h);
+                    w = eff[0];
+                    h = eff[1];
                     Prefs.setDexSize(c, w, h);
                     carSurfaceChanged = false; // this start consumed the current surface
-                } else {
                     Log.w(TAG, "auto size " + (car == null ? "unknown" : car[0] + "x" + car[1])
                             + " out of range or not landscape: keeping " + w + "x" + h);
                 }

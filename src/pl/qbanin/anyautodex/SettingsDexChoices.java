@@ -143,6 +143,38 @@ final class SettingsDexChoices {
         host.refresh();
     }
 
+    void chooseAutoScale() {
+        EditText et = new EditText(host);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        et.setText(String.format(java.util.Locale.US, "%.1f", Prefs.dexAutoScale(host)));
+        et.setSelection(et.length());
+        AlertDialog d = new AlertDialog.Builder(host)
+                .setTitle(host.getString(R.string.settings_auto_scale))
+                .setView(et)
+                .setPositiveButton(host.getString(R.string.common_save), null)
+                .setNegativeButton(host.getString(R.string.common_cancel), null)
+                .create();
+        d.setOnShowListener(dlg -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            double scale;
+            try {
+                scale = Double.parseDouble(et.getText().toString().trim());
+            } catch (NumberFormatException e) {
+                et.setError(host.getString(R.string.settings_auto_scale_step));
+                return;
+            }
+            // Clamp to 0.5–5.0 and snap to a 0.1 step (0.55 becomes 0.6); the value
+            // shown is the normalized one, so what is stored is what the user sees.
+            Prefs.setDexAutoScale(host, scale);
+            if (DexSession.get().state() == DexSession.ACTIVE) {
+                Toast.makeText(host, host.getString(R.string.settings_dex_will_restart), Toast.LENGTH_SHORT).show();
+                DexSession.get().restart(host);
+            }
+            host.refresh();
+            d.dismiss();
+        }));
+        d.show();
+    }
+
     void chooseDpi() {
         int[] values = {160, 213, 240, 320};
         String[] items = {"160", "213", "240", "320"};

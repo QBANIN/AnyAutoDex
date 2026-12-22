@@ -159,6 +159,9 @@
     <string name="settings_report_never">nigdy</string>
     <string name="settings_report_counters_fmt">Liczniki sesji: starty %1$d, udane %2$d, błędy %3$d</string>
     <string name="settings_dpi">DPI</string>
+    <string name="settings_auto_scale">Skala trybu Auto</string>
+    <string name="settings_auto_scale_desc">Mnoży wykryty rozmiar ekranu auta tylko w trybie Auto (0,5–5,0, co 0,1). Zmiana uruchamia ponownie DeX.</string>
+    <string name="settings_auto_scale_step">Podaj liczbę co 0,1 (0,5–5,0)</string>
     <string name="settings_dpi_desc">Gęstość pulpitu DeX. Wyższa = mniejszy, ostrzejszy tekst; niższa = większe cele dotykowe. Zmiana uruchamia ponownie DeX.</string>
     <string name="settings_touchpad_sensitivity">Czułość touchpada</string>
     <string name="settings_touchpad_sensitivity_desc">Jak szybko porusza się wskaźnik przy danym ruchu touchpada. Wyższa = szybciej.</string>

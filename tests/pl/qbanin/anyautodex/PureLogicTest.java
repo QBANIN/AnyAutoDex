@@ -28,6 +28,7 @@ public final class PureLogicTest {
         dragStart();
         floatingDexLogic();
         dexDisplayDensity();
+        dexAutoScale();
         contentRect();
         touchMath();
         sps();
@@ -225,6 +226,53 @@ public final class PureLogicTest {
             failures++;
             System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
         }
+    }
+
+    // ---- DexAutoScale / fresh-install default (PRIV-97) ----
+    private static void dexAutoScale() {
+        // Fresh install: no resolution key stored at all -> Auto; any stored key keeps the install.
+        check(DexQualityDefaults.freshInstall(false, false, false, false, false), "fresh install: no keys");
+        check(!DexQualityDefaults.freshInstall(true, false, false, false, false), "fresh install: profile stored");
+        check(!DexQualityDefaults.freshInstall(false, true, false, false, false), "fresh install: auto flag stored");
+        check(!DexQualityDefaults.freshInstall(false, false, true, false, false), "fresh install: custom flag stored");
+        check(!DexQualityDefaults.freshInstall(false, false, false, true, false), "fresh install: width stored");
+        check(!DexQualityDefaults.freshInstall(false, false, false, false, true), "fresh install: height stored");
+
+        // normalize: clamp to 0.5-5.0, snap to 0.1 steps, default on NaN.
+        eq(0.5, DexAutoScale.normalize(0.5), "normalize keeps 0.5");
+        eq(1.0, DexAutoScale.normalize(1.0), "normalize keeps 1.0");
+        eq(5.0, DexAutoScale.normalize(5.0), "normalize keeps 5.0");
+        eq(0.5, DexAutoScale.normalize(0.1), "normalize clamps below min");
+        eq(0.5, DexAutoScale.normalize(0.49), "normalize clamps 0.49");
+        eq(5.0, DexAutoScale.normalize(9.9), "normalize clamps above max");
+        eq(0.6, DexAutoScale.normalize(0.55), "normalize snaps 0.55 up");
+        eq(0.5, DexAutoScale.normalize(0.54), "normalize snaps 0.54 down");
+        eq(1.0, DexAutoScale.normalize(Double.NaN), "normalize NaN is default");
+        eq(1.0, DexAutoScale.DEFAULT, "default scale is 1.0");
+
+        // scaledSize: boundaries reproduce / scale the detected size exactly.
+        eq(new int[]{1920, 1080}, DexAutoScale.scaledSize(1920, 1080, 1.0), "scale 1.0 is identity");
+        eq(new int[]{960, 540}, DexAutoScale.scaledSize(1920, 1080, 0.5), "scale 0.5 halves");
+        eq(new int[]{9600, 5400}, DexAutoScale.scaledSize(1920, 1080, 5.0), "scale 5.0 quintuples");
+        eq(new int[]{480, 270}, DexAutoScale.scaledSize(960, 540, 0.5), "scale 0.5 on smaller car");
+        // Aspect preservation: each dimension within 1 px of the exact product, even for odd sizes.
+        int[] odd = DexAutoScale.scaledSize(1001, 501, 1.3);
+        check(Math.abs(odd[0] - 1001 * 1.3) <= 1 && Math.abs(odd[1] - 501 * 1.3) <= 1,
+                "aspect preserved within 1 px for odd sizes");
+        eq(new int[]{1001, 501}, DexAutoScale.scaledSize(1001, 501, 1.0), "scale 1.0 identity on odd sizes");
+        // Out-of-range input is normalized first (clamped + snapped).
+        eq(new int[]{1152, 648}, DexAutoScale.scaledSize(1920, 1080, 0.55), "scaledSize 0.55 snaps to 0.6");
+        eq(new int[]{0, 0}, DexAutoScale.scaledSize(0, 0, 2.0), "scaledSize guards zero size");
+
+        // effectiveSize: non-Auto profiles ignore the scale entirely.
+        eq(new int[]{1280, 800}, DexAutoScale.effectiveSize(false, 1920, 1080, 2.0, 1280, 800),
+                "non-Auto keeps Performance size");
+        eq(new int[]{1920, 1080}, DexAutoScale.effectiveSize(false, 1280, 720, 0.5, 1920, 1080),
+                "non-Auto keeps Quality size");
+        eq(new int[]{3840, 2160}, DexAutoScale.effectiveSize(true, 1920, 1080, 2.0, 1280, 800),
+                "Auto scales the car size");
+        eq("×1.0", DexAutoScale.label(1.0), "label formats default");
+        eq("×2.5", DexAutoScale.label(2.54), "label normalizes before formatting");
     }
 
     // ---- Settings group titles (PRIV-82) ----

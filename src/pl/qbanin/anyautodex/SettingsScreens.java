@@ -53,6 +53,11 @@ final class SettingsScreens {
         display.addView(SettingsRows.optionRow(host, host.getString(R.string.settings_quality_profile),
                 host.getString(R.string.settings_quality_profile_desc),
                 SettingsDexChoices.dexQualityLabel(Prefs.dexQualityProfile(host)), v -> new SettingsDexChoices(host).chooseQualityProfile()));
+        if (Prefs.QUALITY_AUTO.equals(Prefs.dexQualityProfile(host))) {
+            display.addView(SettingsRows.optionRow(host, host.getString(R.string.settings_auto_scale),
+                    host.getString(R.string.settings_auto_scale_desc),
+                    DexAutoScale.label(Prefs.dexAutoScale(host)), v -> new SettingsDexChoices(host).chooseAutoScale()));
+        }
         display.addView(SettingsRows.switchRow(host, host.getString(R.string.settings_debug_dump),
                 host.getString(R.string.settings_debug_dump_desc),
                 Prefs.dexDumpEnabled(host),
