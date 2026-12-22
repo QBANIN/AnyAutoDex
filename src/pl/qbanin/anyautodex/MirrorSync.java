@@ -22,6 +22,10 @@ final class MirrorSync {
 
     private final Runnable checkFightsTask = this::checkFights;
 
+    // Last touch fit applied (0 = none yet): a change in any of them is logged, so a
+    // resolution change mid-session shows up instead of silently keeping a stale map.
+    private int lastFitTouchW, lastFitTouchH, lastFitStreamW, lastFitStreamH, lastFitSrcW, lastFitSrcH;
+
     MirrorSync(Mirror host) {
         this.host = host;
     }
@@ -156,9 +160,7 @@ final class MirrorSync {
         if (host.dexActive) {
             if (host.dexAttachedW == dw && host.dexAttachedH == dh) {
                 host.compositor.nav(host.navBar, host.navSkip, host.navRight, true);
-                int[] touchSize = MirrorGeometry.dexTouchSize(s, dw, dh);
-                int[] streamSize = MirrorGeometry.dexStreamSize(s, dw, dh);
-                host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1], Prefs.dexDpi(host.context), host.content.width(), host.content.height());
+                fitTouch(s, dw, dh);
                 setProblem(null);
                 return;
             }
@@ -203,12 +205,42 @@ final class MirrorSync {
         }
         if (!wasDexActive) host.dexNavManual = false; // entering DeX: the bar auto-hides again
         host.applyContent(); // recomputes the bar (auto-hidden in DeX) and re-syncs with the full-width content
-        int[] touchSize = MirrorGeometry.dexTouchSize(s, dw, dh);
-        int[] streamSize = MirrorGeometry.dexStreamSize(s, dw, dh);
-        host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1], Prefs.dexDpi(host.context), host.content.width(), host.content.height());
+        fitTouch(s, dw, dh);
         setProblem(null);
     }
 
+
+    /**
+     * (Re)fit touch from the live sizes, on every syncDex call: the service's real
+     * Desktop and stream sizes first, the effective scaled size ({@link TouchFit}) as
+     * the fallback. No cached dimensions — a car-surface change mid-session reaches
+     * this through the next sync, and the display refit itself needs no session
+     * restart. {@code dw}/{@code dh} (Prefs) only size the decoder, never the touch
+     * target directly.
+     */
+    private void fitTouch(IDisplayService s, int dw, int dh) {
+        int[] effective = TouchFit.effectiveTouchSize(
+                Prefs.dexResolutionAuto(host.context), Prefs.carSize(host.context),
+                Prefs.dexAutoScale(host.context), dw, dh);
+        int[] touchSize = MirrorGeometry.dexTouchSize(s, effective[0], effective[1]);
+        int[] streamSize = MirrorGeometry.dexStreamSize(s, effective[0], effective[1]);
+        int srcW = host.content.width(), srcH = host.content.height();
+        if (touchSize[0] != lastFitTouchW || touchSize[1] != lastFitTouchH
+                || streamSize[0] != lastFitStreamW || streamSize[1] != lastFitStreamH
+                || srcW != lastFitSrcW || srcH != lastFitSrcH) {
+            Log.i(Mirror.TAG, "touch fit " + touchSize[0] + "x" + touchSize[1]
+                    + " from stream " + streamSize[0] + "x" + streamSize[1]
+                    + " for content " + srcW + "x" + srcH);
+            lastFitTouchW = touchSize[0];
+            lastFitTouchH = touchSize[1];
+            lastFitStreamW = streamSize[0];
+            lastFitStreamH = streamSize[1];
+            lastFitSrcW = srcW;
+            lastFitSrcH = srcH;
+        }
+        host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1],
+                Prefs.dexDpi(host.context), srcW, srcH);
+    }
     void stopDex(IDisplayService s) {
         if (host.dexStream != null) {
             host.dexStream.release();

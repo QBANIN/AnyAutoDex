@@ -29,6 +29,7 @@ public final class PureLogicTest {
         floatingDexLogic();
         dexDisplayDensity();
         dexAutoScale();
+        touchFit();
         contentRect();
         touchMath();
         sps();
@@ -273,6 +274,58 @@ public final class PureLogicTest {
                 "Auto scales the car size");
         eq("×1.0", DexAutoScale.label(1.0), "label formats default");
         eq("×2.5", DexAutoScale.label(2.54), "label normalizes before formatting");
+    }
+
+    // ---- TouchFit (PRIV-98) ----
+    private static void touchFit() {
+        int[] car = {1920, 1080};
+        // Auto: the fallback is the scaled effective size, never the raw detected size.
+        eq(new int[]{960, 540}, TouchFit.effectiveTouchSize(true, car, 0.5, 1280, 800),
+                "touch fallback at 0.5 halves the car size");
+        eq(new int[]{1920, 1080}, TouchFit.effectiveTouchSize(true, car, 1.0, 1280, 800),
+                "touch fallback at 1.0 is the car size");
+        eq(new int[]{9600, 5400}, TouchFit.effectiveTouchSize(true, car, 5.0, 1280, 800),
+                "touch fallback at 5.0 quintuples the car size");
+        check(!Arrays.equals(new int[]{1920, 1080},
+                TouchFit.effectiveTouchSize(true, car, 0.5, 1280, 800)),
+                "touch fallback at 0.5 is not the raw car size");
+        // Fixed profiles: scale and car size are ignored.
+        eq(new int[]{1280, 800}, TouchFit.effectiveTouchSize(false, car, 5.0, 1280, 800),
+                "non-Auto keeps the fixed fallback");
+        eq(new int[]{1920, 1080}, TouchFit.effectiveTouchSize(false, new int[]{1280, 720}, 0.5, 1920, 1080),
+                "non-Auto keeps the fixed fallback at 0.5");
+        // No usable car surface in Auto: fall back to the last effective size, not a raw guess.
+        eq(new int[]{1280, 800}, TouchFit.effectiveTouchSize(true, null, 2.0, 1280, 800),
+                "Auto without a car surface keeps the fallback");
+        eq(new int[]{1280, 800}, TouchFit.effectiveTouchSize(true, new int[]{1080, 1920}, 2.0, 1280, 800),
+                "Auto with a portrait surface keeps the fallback");
+        eq(new int[]{1280, 800}, TouchFit.effectiveTouchSize(true, new int[]{0, 0}, 2.0, 1280, 800),
+                "Auto with a zero surface keeps the fallback");
+        check(TouchFit.isCarFitSize(1920, 1080) && !TouchFit.isCarFitSize(1080, 1920)
+                && !TouchFit.isCarFitSize(479, 320) && !TouchFit.isCarFitSize(3841, 1080),
+                "isCarFitSize: landscape within the Auto ranges only");
+
+        // Remap on a resolution change: the same relative point lands on the same
+        // relative DeX content under the new fit, not the old cached one. With the
+        // stream made at the (scaled) touch size there is no letterbox, so the
+        // relative position is preserved exactly up to the clamp.
+        float[] before = TouchFit.affine(1920, 1080, 1920, 1080, 1920, 1080);
+        float[] after = TouchFit.affine(960, 540, 960, 540, 960, 540); // car surface + DeX halved (0.5)
+        float relX = 0.5f, relY = 0.25f;
+        float bx = relX * 1920, by = relY * 1080;
+        float ax = relX * 960, ay = relY * 540;
+        check(Math.abs(Math.max(0f, Math.min(1919f, bx * before[0] + before[1])) / 1919f - relX) < 0.01
+                && Math.abs(Math.max(0f, Math.min(1079f, by * before[2] + before[3])) / 1079f - relY) < 0.01,
+                "touch fit before change preserves the relative point");
+        check(Math.abs(Math.max(0f, Math.min(959f, ax * after[0] + after[1])) / 959f - relX) < 0.01
+                && Math.abs(Math.max(0f, Math.min(539f, ay * after[2] + after[3])) / 539f - relY) < 0.01,
+                "touch fit after a resolution change preserves the same relative point");
+        // Letterboxed stream: the centre of the content still maps to the centre of
+        // the touch display, so a centred tap stays centred after a remap.
+        float[] boxed = TouchFit.affine(1920, 1080, 1280, 800, 1600, 900);
+        check(Math.abs(Math.max(0f, Math.min(1599f, 960f * boxed[0] + boxed[1])) - 799.5f) < 2
+                && Math.abs(Math.max(0f, Math.min(899f, 540f * boxed[2] + boxed[3])) - 449.5f) < 2,
+                "letterboxed touch fit keeps the centre centred");
     }
 
     // ---- Settings group titles (PRIV-82) ----
