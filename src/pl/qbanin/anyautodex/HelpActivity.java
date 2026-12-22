@@ -39,6 +39,7 @@ public final class HelpActivity extends Activity {
         para(col, getString(R.string.help_in_car_4));
         para(col, getString(R.string.help_in_car_5));
         para(col, getString(R.string.help_in_car_6));
+        para(col, getString(R.string.help_display_resolution));
         if (Stretch.available()) {
             para(col, getString(R.string.help_portrait_stretched));
             if (Stretch.byApp()) {

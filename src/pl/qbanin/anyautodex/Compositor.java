@@ -195,11 +195,22 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
 
     /** Where in the screen surface the display goes, and so the size of {@link #input()}'s buffers. */
     void content(Rect r, int dpi) {
+        content(r, r.width(), r.height(), dpi);
+    }
+
+    /**
+     * Where in the screen surface the display goes ({@code r}, physical car pixels) and the
+     * {@link #input()} buffer size ({@code texW} x {@code texH}, which may be supersampled
+     * for the display-resolution setting). The GL viewport and the cursor stay at the
+     * physical size; only the texture buffer is the virtual size.
+     */
+    void content(Rect r, int texW, int texH, int dpi) {
         Rect copy = new Rect(r);
+        int w = Math.max(1, texW), h = Math.max(1, texH);
         gl.post(() -> {
             content.set(copy);
             this.dpi = Math.max(1, dpi);
-            texIn.setDefaultBufferSize(copy.width(), copy.height());
+            texIn.setDefaultBufferSize(w, h);
             renderOverlay();
             if (cursorDpi != this.dpi) renderCursor();
             draw();

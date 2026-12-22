@@ -31,6 +31,7 @@ public final class Prefs {
     private static final String CAR_KNOB = "car_knob";
     private static final String POINTER_TOLD = "pointer_told";
     private static final String POINTER_BUTTONS = "pointer_buttons";
+    private static final String VIRTUAL_HEIGHT = "virtual_height";
 
     private Prefs() {
     }
@@ -301,6 +302,16 @@ public final class Prefs {
 
     static void setUpdateVersion(Context c, String v) {
         p(c).edit().putString(UPDATE_VERSION, v).apply();
+    }
+
+    /** Target virtual display height for the AnyAuto display (not DeX; see {@link #dexH}):
+     *  0 = the car's native size, else 360/480/720/1080/1440. */
+    public static int virtualHeight(Context c) {
+        return p(c).getInt(VIRTUAL_HEIGHT, 0);
+    }
+
+    public static void setVirtualHeight(Context c, int h) {
+        p(c).edit().putInt(VIRTUAL_HEIGHT, Math.max(0, h)).apply();
     }
 
     // ---- DeX mode (spec: docs/ui-dex-mode.md) ----

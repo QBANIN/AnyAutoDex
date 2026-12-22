@@ -89,14 +89,16 @@ final class MirrorSync {
                 }
             }
             boolean on = host.screen != null;
-            int w = host.content.width(), h = host.content.height();
-            if (host.displayId < 0 || on != host.pushedOn || w != host.pushedW || h != host.pushedH || host.dpi != host.pushedDpi || host.vdPaused) {
+            int w = host.virtualW > 0 ? host.virtualW : host.content.width();
+            int h = host.virtualH > 0 ? host.virtualH : host.content.height();
+            int showDpi = host.virtualDpi > 0 ? host.virtualDpi : host.dpi;
+            if (host.displayId < 0 || on != host.pushedOn || w != host.pushedW || h != host.pushedH || showDpi != host.pushedDpi || host.vdPaused) {
                 // without a host.screen the display gets no surface: it pauses instead of drawing for nobody
-                host.displayId = s.show(on ? host.compositor.input() : null, w, h, host.dpi);
+                host.displayId = s.show(on ? host.compositor.input() : null, w, h, showDpi);
                 host.pushedOn = on;
                 host.pushedW = w;
                 host.pushedH = h;
-                host.pushedDpi = host.dpi;
+                host.pushedDpi = showDpi;
                 host.vdPaused = false;
                 if (host.displayId < 0) {
                     setProblem(Shell.rootOnOldAndroid()

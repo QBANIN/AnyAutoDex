@@ -134,6 +134,11 @@ The app fills the car screen edge to edge, also beside the media card in Android
 screen. Android Auto's round button floats over it and hides by itself after a few seconds; to
 keep it out of the app's way, turn off ⋮ → **Full screen in the car**.
 
+On a high-resolution car display the apps can look soft. In Settings → In car, choose
+**Display resolution** and a higher virtual resolution (such as 1080p): the apps then run at
+that resolution and are scaled down to the car screen, staying sharp. Car native keeps the
+car display's own resolution.
+
 Apps made only for portrait (Amap, Bilibili and others) are stretched to fill the car screen on
 Android 15 and newer. To have them upright in a column in the middle instead, turn off
 ⋮ → **Stretch portrait apps**. On Android 15 this is set app by app for the apps you chose, and

@@ -178,6 +178,9 @@
     <string name="settings_not_connected_yet">Not connected to Android Auto yet: connect the phone to the car and choose AnyAutoDex for it.</string>
     <string name="settings_full_screen">Full screen in the car</string>
     <string name="settings_full_screen_desc">Lets the app use the whole car display, without Android Auto\'s bar over it. Turn off if the app\'s own controls are covered.</string>
+    <string name="settings_display_resolution">Display resolution</string>
+    <string name="settings_display_resolution_desc">Run the apps at a higher virtual resolution than the car display, so they stay sharp on a high-resolution screen. Takes effect on the next drive.</string>
+    <string name="settings_display_resolution_car_native">Car native</string>
     <string name="settings_stretch_portrait">Stretch portrait apps</string>
     <string name="settings_stretch_desc">Stretches portrait-only apps to fill the car screen. Turn off to keep them upright in a central column. Android 15+ only.</string>
     <string name="settings_keep_phone_on">Keep the phone\'s screen on</string>
@@ -263,6 +266,7 @@
     <string name="help_in_car_4">Tap a text field and the keyboard opens on the car screen. The Keyboard button opens it for the selected text field, or closes it. To type on the phone instead, in Settings, choose Keyboard → On the phone; the phone\'s screen then stays on.</string>
     <string name="help_in_car_5">Back is the app\'s own Back. Apps goes to the apps grid. Close closes the app, like swiping it away in Recents. Hide gives the app the whole width; Android Auto\'s round bar button at the top of the car screen brings the bar back.</string>
     <string name="help_in_car_6">That bar button is Android Auto\'s own: it floats over the app until it hides, and a tap on the screen shows it again. Beside a media card (Android Auto\'s split screen) the app also fills the band under that button. To keep it out of the app\'s way, in Settings, turn off Full screen in the car.</string>
+    <string name="help_display_resolution">On a high-resolution car display the apps can look soft. In Settings, under In car, choose Display resolution and a higher virtual resolution, such as 1080p: the apps then run at that resolution and are scaled down to the car screen, staying sharp. Car native keeps the car display\'s own resolution.</string>
     <string name="help_portrait_stretched">Apps made only for portrait, such as Amap or Bilibili, are stretched to fill the car screen. If one looks wrong that way, in Settings, turn off Stretch portrait apps: they then stand upright in a column in the middle.</string>
     <string name="help_portrait_android15">On Android 15 this is set app by app and counts from the app\'s next start: if an app that was already open still stands in a column, or stays stretched after you turn the setting off, tap Close on the car screen and open it again.</string>
     <string name="help_portrait_unavailable">Apps made only for portrait stand upright in a column in the middle of the car screen. Android 15 and newer can stretch them to fill it.</string>

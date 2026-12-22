@@ -106,6 +106,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private final Rect stable = new Rect(), visible = new Rect();
     private Rect forced;              // the preview's simulated dashboard card
     final Rect content = new Rect();
+    int virtualW, virtualH, virtualDpi; // virtual display size/dpi (supersampled when > content)
+    float contentScale = 1f; // physical content -> virtual display (Touch maps via sx/sy)
      final Rect navBar = new Rect(); // the car's navigation bar, or empty
      int navSkip;                    // px at its top without buttons (under Android Auto's button)
      boolean navRight;
@@ -440,6 +442,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         copy.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
         io.post(() -> {
             copy.offsetLocation(-content.left, -content.top);
+            if (contentScale != 1f) copy.scale(contentScale, contentScale);
             inject(copy);
         });
     }
@@ -708,11 +711,21 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     + (right ? " (right" : " (left") + ", buttons from +" + skip + ")"));
         }
         compositor.nav(navBar, navSkip, navRight, launched != null);
-        if (!r.equals(content)) {
+        // The virtual display (the "Display resolution" setting): the content rect is
+        // physical car pixels, the display may be supersampled. Touch's input->display
+        // map (srcW/srcH = the physical content) scales taps, scrolls, flings and pinch
+        // by contentScale; only raw MotionEvents and the Compositor's texture need it here.
+        int[] virtual = TouchMath.virtualSize(r.width(), r.height(), dpi, Prefs.virtualHeight(context));
+        if (!r.equals(content) || virtual[0] != virtualW || virtual[1] != virtualH || virtual[2] != virtualDpi) {
             content.set(r);
-            Log.i(TAG, "content " + content.toShortString() + " of " + screenW + "x" + screenH);
-            compositor.content(content, dpi);
-            touch.area(content.width(), content.height(), dpi, null, content.width(), content.height());
+            contentScale = TouchMath.virtualScale(r.height(), Prefs.virtualHeight(context));
+            virtualW = virtual[0];
+            virtualH = virtual[1];
+            virtualDpi = virtual[2];
+            Log.i(TAG, "content " + content.toShortString() + " of " + screenW + "x" + screenH
+                    + (contentScale != 1f ? " (virtual " + virtualW + "x" + virtualH + "@" + virtualDpi + ")" : ""));
+            compositor.content(content, virtualW, virtualH, dpi);
+            touch.area(virtualW, virtualH, virtualDpi, null, content.width(), content.height());
         }
         pointer.restorePointer(); // still inside the app and the bar
         syncMirror.sync();
