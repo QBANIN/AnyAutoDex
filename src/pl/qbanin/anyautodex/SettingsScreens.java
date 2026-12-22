@@ -123,6 +123,10 @@ final class SettingsScreens {
                     Prefs.setKeepPhoneOn(host, on);
                     Mirror.settingsChanged();
                 }));
+        card.addView(SettingsRows.optionRow(host, host.getString(R.string.settings_display_resolution),
+                host.getString(R.string.settings_display_resolution_desc),
+                displayResolutionLabel(host, Prefs.virtualHeight(host)),
+                v -> chooseDisplayResolution()));
         card.addView(SettingsRows.optionRow(host, host.getString(R.string.common_keyboard),
                 host.getString(R.string.settings_keyboard_desc),
                 Prefs.keyboardOnCar(host)
@@ -174,6 +178,27 @@ final class SettingsScreens {
             card.addView(t);
         }
         target.addView(card);
+    }
+
+    static String displayResolutionLabel(Context c, int h) {
+        if (h <= 0) return c.getString(R.string.settings_display_resolution_car_native);
+        return h + "p";
+    }
+
+    void chooseDisplayResolution() {
+        int[] heights = {0, 360, 480, 720, 1080, 1440};
+        String[] choices = new String[heights.length];
+        for (int i = 0; i < heights.length; i++) {
+            choices[i] = displayResolutionLabel(host, heights[i]);
+        }
+        SettingsDialogs.choose(host, host.getString(R.string.settings_display_resolution),
+                displayResolutionLabel(host, Prefs.virtualHeight(host)),
+                choices,
+                which -> {
+                    Prefs.setVirtualHeight(host, heights[which]);
+                    Mirror.settingsChanged();
+                    host.refresh();
+                });
     }
 
     void chooseKeyboard() {

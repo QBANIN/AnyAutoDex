@@ -176,6 +176,9 @@
     <string name="settings_not_connected_yet">Jeszcze nie połączono z Android Auto: połącz telefon z samochodem i wybierz dla niego AnyAutoDex.</string>
     <string name="settings_full_screen">Pełny ekran w samochodzie</string>
     <string name="settings_full_screen_desc">Pozwala aplikacji używać całego wyświetlacza samochodu, bez paska Android Auto na wierzchu. Wyłącz, jeśli własne elementy sterujące aplikacji są zasłonięte.</string>
+    <string name="settings_display_resolution">Rozdzielczość wyświetlacza</string>
+    <string name="settings_display_resolution_desc">Uruchamiaj aplikacje przy wyższej wirtualnej rozdzielczości niż wyświetlacz samochodu, aby były ostre na ekranie o wysokiej rozdzielczości. Wchodzi w życie przy następnej jeździe.</string>
+    <string name="settings_display_resolution_car_native">Natywna samochodu</string>
     <string name="settings_stretch_portrait">Rozciągaj aplikacje pionowe</string>
     <string name="settings_stretch_desc">Rozciąga aplikacje tylko pionowe, aby wypełniły ekran samochodu. Wyłącz, aby trzymać je pionowo w centralnej kolumnie. Tylko Android 15+.</string>
     <string name="settings_keep_phone_on">Utrzymuj ekran telefonu włączony</string>
@@ -261,6 +264,7 @@
     <string name="help_in_car_4">Dotknij pola tekstowego, a klawiatura otworzy się na ekranie samochodu. Przycisk Klawiatura otwiera ją dla zaznaczonego pola tekstowego albo zamyka. Aby pisać na telefonie, w Ustawieniach wybierz Klawiatura → Na telefonie; ekran telefonu wtedy pozostaje włączony.</string>
     <string name="help_in_car_5">Wstecz to własny przycisk Wstecz aplikacji. Aplikacje prowadzi do siatki aplikacji. Zamknij zamyka aplikację, jak przesunięcie jej w Ostatnich. Ukryj daje aplikacji całą szerokość; okrągły przycisk paska Android Auto u góry ekranu samochodu przywraca pasek.</string>
     <string name="help_in_car_6">Ten przycisk paska należy do Android Auto: unosi się nad aplikacją, aż się ukryje, a dotknięcie ekranu pokazuje go ponownie. Obok karty multimediów (podzielony ekran Android Auto) aplikacja wypełnia też pas pod tym przyciskiem. Aby nie zasłaniał aplikacji, w Ustawieniach wyłącz „Pełny ekran w samochodzie”.</string>
+    <string name="help_display_resolution">Na wyświetlaczu samochodu o wysokiej rozdzielczości aplikacje mogą wyglądać miękko. W Ustawieniach, w sekcji W samochodzie, wybierz Rozdzielczość wyświetlacza i wyższą wirtualną rozdzielczość, np. 1080p: aplikacje będą wtedy działać w tej rozdzielczości i skalowane w dół do ekranu samochodu, zachowując ostrość. „Natywna samochodu” utrzymuje własną rozdzielczość wyświetlacza samochodu.</string>
     <string name="help_portrait_stretched">Aplikacje tylko pionowe, np. Amap czy Bilibili, są rozciągane, aby wypełnić ekran samochodu. Jeśli wygląda to źle, w Ustawieniach wyłącz „Rozciągaj aplikacje pionowe”: wtedy staną pionowo w kolumnie pośrodku.</string>
     <string name="help_portrait_android15">W Android 15 ustawienie działa aplikacja po aplikacji i liczy się od następnego uruchomienia aplikacji: jeśli już otwarta aplikacja wciąż stoi w kolumnie albo po wyłączeniu ustawienia pozostaje rozciągnięta, dotknij Zamknij na ekranie samochodu i otwórz ją ponownie.</string>
     <string name="help_portrait_unavailable">Aplikacje tylko pionowe stoją pionowo w kolumnie pośrodku ekranu samochodu. Android 15 i nowsze potrafią je rozciągać, aby wypełniły ekran.</string>

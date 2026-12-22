@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.os.SystemClock;
 import android.util.Log;
 
 /**
@@ -37,11 +38,38 @@ public final class Headless extends BroadcastReceiver {
             Log.i(TAG, "headless: pointer buttons " + Prefs.pointerButtons(c));
             return;
         }
+        // --ei vheight 0|360|480|720|1080|1440: the setting "Display resolution" (0 = car native)
+        if (intent.hasExtra("vheight")) {
+            Prefs.setVirtualHeight(c, intent.getIntExtra("vheight", 0));
+            Mirror.settingsChanged();
+            Log.i(TAG, "headless: display resolution " + Prefs.virtualHeight(c));
+            return;
+        }
         // --ez navright true|false: the setting "Navigation bar side"
         if (intent.hasExtra("navright")) {
             Prefs.setNavRight(c, intent.getBooleanExtra("navright", false));
             Mirror.settingsChanged();
             Log.i(TAG, "headless: navigation bar on the " + (Prefs.navRight(c) ? "right" : "left"));
+            return;
+        }
+        // --es gesture <script>: play a gesture script (see {@link #play}); played on a new
+        // thread, so onReceive returns at once. --ei gesture <n>: play gesture n of the
+        // built-in set (0: pinch out, 1: pinch in, 2: scroll, 3: tap).
+        if (intent.hasExtra("gesture")) {
+            new Thread(() -> {
+                String script = intent.getStringExtra("gesture");
+                if (script == null) {
+                    int n = intent.getIntExtra("gesture", 0);
+                    script = n == 1 ? "scale 400 400 0.5" : n == 2 ? "scroll 0 200"
+                            : n == 3 ? "tap 400 400" : "scale 400 400 2.0";
+                }
+                Mirror m = Mirror.forTests();
+                if (m == null) {
+                    Log.w(TAG, "headless gesture: no mirror");
+                    return;
+                }
+                play(m, script);
+            }).start();
             return;
         }
         Shell.init(c);
@@ -141,5 +169,60 @@ public final class Headless extends BroadcastReceiver {
                 result.finish();
             }
         }, "anyauto-headless").start();
+    }
+
+    /**
+     * Plays a gesture script: commands split by ';', coordinates in the car screen's surface
+     * pixels, as Android Auto gives them. {@code n} steps {@code ms} apart (defaults 1 and 16);
+     * a scale's focus moves by (dx, dy) a step:
+     * <pre>
+     * scale x y factor [n ms dx dy]        Android Auto's onScale
+     * scalescroll x y factor [n ms dx dy]  the same, each step followed by the focus's onScroll
+     * scroll dx dy [n ms]                  onScroll (distances: previous minus current)
+     * fling vx vy | tap x y | wait ms
+     * </pre>
+     */
+    private static void play(Mirror m, String script) {
+        for (String cmd : script.split(";")) {
+            String[] w = cmd.trim().split("\\s+");
+            if (w[0].isEmpty()) continue;
+            float[] a = new float[7];
+            for (int i = 1; i < w.length && i <= a.length; i++) a[i - 1] = Float.parseFloat(w[i]);
+            int argc = w.length - 1;
+            switch (w[0]) {
+                case "scale":
+                case "scalescroll": {
+                    int n = argc > 3 ? (int) a[3] : 1;
+                    long ms = argc > 4 ? (long) a[4] : 16;
+                    for (int i = 0; i < n; i++) {
+                        m.scale(a[0] + i * a[5], a[1] + i * a[6], a[2]);
+                        if (w[0].equals("scalescroll") && i > 0) m.scroll(-a[5], -a[6]);
+                        SystemClock.sleep(ms);
+                    }
+                    break;
+                }
+                case "scroll": {
+                    int n = argc > 2 ? (int) a[2] : 1;
+                    long ms = argc > 3 ? (long) a[3] : 16;
+                    for (int i = 0; i < n; i++) {
+                        m.scroll(a[0], a[1]);
+                        SystemClock.sleep(ms);
+                    }
+                    break;
+                }
+                case "fling":
+                    m.fling(a[0], a[1]);
+                    break;
+                case "tap":
+                    m.click(a[0], a[1]);
+                    break;
+                case "wait":
+                    SystemClock.sleep((long) a[0]);
+                    break;
+                default:
+                    Log.w(TAG, "headless: gesture? " + cmd.trim());
+            }
+        }
+        Log.i(TAG, "headless: gesture done");
     }
 }
