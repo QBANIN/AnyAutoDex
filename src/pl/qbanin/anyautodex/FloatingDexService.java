@@ -75,6 +75,8 @@ public final class FloatingDexService extends Service {
     private TextView panelStatus;
     private LinearLayout dexRow;
     private TextView dexLabel, dexCaption;
+    private TextView touchLabel, touchCaption;
+    private ImageView panelClose;
     private boolean panelAdded, panelOpen;
 
     private ValueAnimator snapAnimator;
@@ -277,6 +279,7 @@ public final class FloatingDexService extends Service {
         });
         snapAnimator.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator a) {
+                snapAnimator = null;
                 buttonParams.x = targetX;
                 wm.updateViewLayout(buttonRoot, buttonParams);
                 savePosition();
@@ -342,7 +345,22 @@ public final class FloatingDexService extends Service {
             return wm.getCurrentWindowMetrics().getWindowInsets()
                     .getInsets(WindowInsets.Type.systemBars());
         }
-        return Insets.NONE;
+        // Pre-API 30 has no window insets: reserve the real system-bar heights instead of
+        // letting the button / panel slide under the status / navigation bar.
+        return Insets.of(0, statusBarHeight(), 0, navigationBarHeight());
+    }
+
+    private int statusBarHeight() {
+        return systemBarHeight("status_bar_height");
+    }
+
+    private int navigationBarHeight() {
+        return systemBarHeight("navigation_bar_height");
+    }
+
+    private int systemBarHeight(String name) {
+        int resId = getResources().getIdentifier(name, "dimen", "android");
+        return resId > 0 ? getResources().getDimensionPixelSize(resId) : 0;
     }
 
     // ---- panel ----
@@ -386,7 +404,7 @@ public final class FloatingDexService extends Service {
             panelRoot.animate().scaleX(1f).scaleY(1f).setDuration(ANIM_MS).start();
         }
         refreshButton();
-        panelRoot.post(() -> dexRow.requestFocus());
+        panelRoot.post(() -> (dexRow.isEnabled() ? dexRow : panelClose).requestFocus());
     }
 
     private void collapsePanel() {
@@ -418,6 +436,7 @@ public final class FloatingDexService extends Service {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         header.addView(panelStatus);
         ImageView close = new ImageView(this);
+        panelClose = close;
         close.setImageDrawable(Ui.icon(this, R.drawable.ic_close, Ui.onSurfaceVariant(this)));
         close.setPadding(Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
         close.setMinimumWidth(Ui.dp(this, 48));
@@ -442,6 +461,8 @@ public final class FloatingDexService extends Service {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         });
         panelRoot.addView(touchRow);
+        touchLabel.setText(R.string.floating_button_touchpad);
+        touchCaption.setText(R.string.floating_button_touchpad_desc);
         touchRow.setContentDescription(getString(R.string.floating_button_touchpad));
     }
 
@@ -477,6 +498,9 @@ public final class FloatingDexService extends Service {
         if (isDexRow) {
             dexLabel = label;
             dexCaption = caption;
+        } else {
+            touchLabel = label;
+            touchCaption = caption;
         }
         return row;
     }
