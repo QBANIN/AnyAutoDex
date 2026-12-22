@@ -361,6 +361,12 @@ public final class SettingsActivity extends Activity {
         title.setPadding(dp(4), 0, 0, 0);
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         content.addView(bar);
+        View barDivider = new View(this);
+        barDivider.setBackgroundColor(Ui.outlineVariant(this));
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        divLp.setMargins(dp(16), 0, dp(16), 0);
+        content.addView(barDivider, divLp);
         switch (category) {
             case MODE_SESSION:
                 refreshMode(content);
@@ -837,13 +843,32 @@ public final class SettingsActivity extends Activity {
         return h;
     }
 
+    /** A category card: surface, 16 dp radius, and a 1 dp divider between tagged rows. */
+    private static final class RowCard extends LinearLayout {
+        RowCard(SettingsActivity a) {
+            super(a);
+            setOrientation(VERTICAL);
+            setPadding(a.dp(16), a.dp(4), a.dp(16), a.dp(4));
+            setBackground(Ui.round(Ui.surface(a), a.dp(16)));
+            setLayoutParams(a.margins(a.dp(16), a.dp(8)));
+        }
+
+        @Override
+        public void addView(View child) {
+            if (child.getTag() == "row" && getChildCount() > 0
+                    && getChildAt(getChildCount() - 1).getTag() == "row") {
+                View divider = new View(getContext());
+                divider.setBackgroundColor(Ui.outlineVariant(getContext()));
+                divider.setLayoutParams(new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(getContext(), 1)));
+                addView(divider, getChildCount());
+            }
+            super.addView(child);
+        }
+    }
+
     private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(16), dp(4), dp(16), dp(4));
-        c.setBackground(Ui.round(Ui.surface(this), dp(16)));
-        c.setLayoutParams(margins(dp(16), dp(8)));
-        return c;
+        return new RowCard(this);
     }
 
     private LinearLayout.LayoutParams margins(int h, int top) {
@@ -902,6 +927,12 @@ public final class SettingsActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
+        row.setTag("row");
+        if (tap != null) {
+            row.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Ui.primary(this) & 0x1AFFFFFF),
+                    null, Ui.round(0x00000000, 0)));
+        }
         row.addView(labelWithSubtitle(label, subtitle),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (value != null) {
@@ -922,6 +953,7 @@ public final class SettingsActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(8), dp(8), dp(8), dp(8));
+        row.setTag("row");
         row.addView(labelWithSubtitle(label, subtitle),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         Switch sw = new Switch(this);
@@ -929,6 +961,8 @@ public final class SettingsActivity extends Activity {
         sw.setChecked(on);
         sw.setOnCheckedChangeListener(l);
         row.addView(sw);
+        // The whole row is the target, not just the switch thumb.
+        row.setOnClickListener(v -> sw.toggle());
         return row;
     }
 
