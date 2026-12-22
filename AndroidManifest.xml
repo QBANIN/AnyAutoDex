@@ -18,6 +18,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- the DeX session notification and the post-boot Shizuku notice (Android 13+ asks at runtime) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- the floating DeX button over other apps (PRIV-87) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <queries>
         <!-- the apps that can be put in the car: everything with a launcher icon -->
@@ -129,6 +133,12 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Floating DeX button over other apps (PRIV-87) -->
+        <service
+            android:name=".FloatingDexService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider

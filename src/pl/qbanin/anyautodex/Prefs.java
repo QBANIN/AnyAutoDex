@@ -372,6 +372,25 @@ public final class Prefs {
         p(c).edit().putBoolean("dex_stop_on_disconnect", on).apply();
     }
 
+    /** The floating DeX button (PRIV-87): off by default, it needs the manual overlay permission. */
+    public static boolean floatingButtonEnabled(Context c) {
+        return p(c).getBoolean("floating_button_enabled", false);
+    }
+
+    public static void setFloatingButtonEnabled(Context c, boolean on) {
+        p(c).edit().putBoolean("floating_button_enabled", on).apply();
+    }
+
+    /** The button's last snapped position as screen fractions (0..1, sentinel -1 = no save yet). */
+    public static float[] floatingButtonPosition(Context c) {
+        SharedPreferences sp = p(c);
+        return new float[]{sp.getFloat("floating_button_x", -1f), sp.getFloat("floating_button_y", -1f)};
+    }
+
+    public static void setFloatingButtonPosition(Context c, float xFraction, float yFraction) {
+        p(c).edit().putFloat("floating_button_x", xFraction).putFloat("floating_button_y", yFraction).apply();
+    }
+
     /** Resolution "Auto" (default off): at DeX start the display is sized to the current car screen; a changed surface refits it, and the values are remembered in Prefs. */
     public static boolean dexResolutionAuto(Context c) {
         return p(c).getBoolean("dex_resolution_auto", false);

@@ -346,4 +346,14 @@
     <string name="update_not_signed">Pobrana wersja nie jest podpisana</string>
     <string name="update_other_key">Aktualizacja jest podpisana innym kluczem niż ta kopia AnyAutoDex</string>
     <string name="car_apps_open">Otwórz</string>
+    <!-- Pływający przycisk DeX (PRIV-87) -->
+    <string name="floating_button_title">Pływający przycisk DeX</string>
+    <string name="floating_button_desc">Pokaż pływający przycisk DeX ponad innymi aplikacjami, aby włączać/wyłączać DeX i otwierać touchpad z klawiaturą.</string>
+    <string name="floating_button_touchpad">Touchpad + klawiatura</string>
+    <string name="floating_button_touchpad_desc">Steruj ekranem auta i pisz</string>
+    <string name="floating_button_no_permission">Pływający przycisk potrzebuje uprawnienia nakładki</string>
+    <string name="floating_button_notification">Pływający przycisk DeX jest włączony</string>
+    <string name="floating_button_cd">%1$s. Dotknij, aby rozwinąć.</string>
+    <string name="floating_button_cd_collapse">%1$s. Dotknij, aby zwinąć.</string>
+    <string name="floating_button_panel_cd">Sterowanie DeX</string>
 </resources>

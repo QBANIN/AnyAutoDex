@@ -26,6 +26,7 @@ public final class PureLogicTest {
         groupTitles();
         fitMap();
         dragStart();
+        floatingDexLogic();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -293,6 +294,33 @@ public final class PureLogicTest {
         check(id[0] == 1f && id[1] == 0f && id[2] == 1f && id[3] == 0f, "affine identity when all sizes match");
         float[] bad = FitMap.affine(0, 853, 1774, 853, 1920, 1080);
         check(bad[0] == 1f && bad[1] == 0f && bad[2] == 1f && bad[3] == 0f, "affine identity on bad size");
+    }
+
+    // ---- FloatingDexLogic ----
+
+    private static void floatingDexLogic() {
+        eq(FloatingDexLogic.LABEL_START, FloatingDexLogic.dexRowLabelKind(DexLabels.OFF, 0), "floating: OFF -> start");
+        eq(FloatingDexLogic.LABEL_STOP, FloatingDexLogic.dexRowLabelKind(DexLabels.ACTIVE, 0), "floating: ACTIVE -> stop");
+        eq(FloatingDexLogic.LABEL_ACTION, FloatingDexLogic.dexRowLabelKind(DexLabels.ERROR, DexLabels.ERR_NO_SHIZUKU), "floating: ERROR shizuku -> action");
+        eq(FloatingDexLogic.LABEL_ACTION, FloatingDexLogic.dexRowLabelKind(DexLabels.ERROR, DexLabels.ERR_TIMEOUT), "floating: ERROR timeout -> action");
+        eq(FloatingDexLogic.LABEL_UNSUPPORTED, FloatingDexLogic.dexRowLabelKind(DexLabels.ERROR, DexLabels.ERR_DEX_UNSUPPORTED), "floating: unsupported -> disabled label");
+        eq(FloatingDexLogic.LABEL_START, FloatingDexLogic.dexRowLabelKind(DexLabels.STARTING, 0), "floating: STARTING -> start label");
+
+        check(FloatingDexLogic.dexRowEnabled(DexLabels.OFF, 0, false), "floating: OFF row enabled");
+        check(!FloatingDexLogic.dexRowEnabled(DexLabels.STARTING, 0, false), "floating: STARTING row disabled");
+        check(!FloatingDexLogic.dexRowEnabled(DexLabels.OFF, 0, true), "floating: busy row disabled");
+        check(!FloatingDexLogic.dexRowEnabled(DexLabels.ERROR, DexLabels.ERR_DEX_UNSUPPORTED, false), "floating: unsupported row disabled");
+        check(FloatingDexLogic.dexRowEnabled(DexLabels.ERROR, DexLabels.ERR_NO_SHIZUKU, false), "floating: ERROR action row enabled");
+        check(FloatingDexLogic.starting(DexLabels.STARTING, false) && FloatingDexLogic.starting(DexLabels.OFF, true)
+                && !FloatingDexLogic.starting(DexLabels.ACTIVE, false), "floating: starting = STARTING or busy");
+
+        check(FloatingDexLogic.snapToLeft(0.49f), "floating: snap left below midpoint");
+        check(!FloatingDexLogic.snapToLeft(0.5f) && !FloatingDexLogic.snapToLeft(0.99f), "floating: snap right at/above midpoint");
+        check(FloatingDexLogic.hasSavedPosition(0f, 0f) && FloatingDexLogic.hasSavedPosition(1f, 1f), "floating: saved bounds valid");
+        check(!FloatingDexLogic.hasSavedPosition(-1f, 0.5f) && !FloatingDexLogic.hasSavedPosition(0.5f, 1.01f), "floating: sentinel / out-of-range not saved");
+        eq(0f, FloatingDexLogic.clampFraction(-0.2f), "floating: clamp low");
+        eq(1f, FloatingDexLogic.clampFraction(1.2f), "floating: clamp high");
+        eq(0.5f, FloatingDexLogic.clampFraction(0.5f), "floating: clamp keeps value");
     }
     private static void check(boolean cond, String name) {
         checks++;
