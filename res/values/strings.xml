@@ -354,4 +354,14 @@
     <string name="update_not_newer">The download is not newer</string>
     <string name="update_not_signed">The download is not signed</string>
     <string name="update_other_key">The update is signed with another key than this copy of AnyAutoDex</string>
+    <!-- Floating DeX button (PRIV-87) -->
+    <string name="floating_button_title">Floating DeX button</string>
+    <string name="floating_button_desc">Show a floating DeX button over other apps to start/stop DeX and open the touchpad and keyboard.</string>
+    <string name="floating_button_touchpad">Touchpad + keyboard</string>
+    <string name="floating_button_touchpad_desc">Control the car screen and type</string>
+    <string name="floating_button_no_permission">The floating button needs the overlay permission</string>
+    <string name="floating_button_notification">Floating DeX button is on</string>
+    <string name="floating_button_cd">%1$s. Touch to expand.</string>
+    <string name="floating_button_cd_collapse">%1$s. Touch to collapse.</string>
+    <string name="floating_button_panel_cd">DeX controls</string>
 </resources>

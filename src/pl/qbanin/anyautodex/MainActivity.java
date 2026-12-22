@@ -174,6 +174,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         Shell.connect();
         DexSession.get().addListener(this::refresh);
         DexSession.get().sync();
+        FloatingDexService.sync(this);
         new Thread(() -> {
             List<Apps.App> apps = Apps.chosen(this);
             runOnUiThread(() -> {

@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Typeface;
+import android.net.Uri;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.RemoteException;
@@ -121,6 +123,7 @@ public final class SettingsActivity extends Activity {
         Shell.connect();
         DexSession.get().addListener(this::refreshSessionOnly);
         DexSession.get().sync();
+        FloatingDexService.sync(this);
     }
 
     @Override
@@ -656,6 +659,22 @@ public final class SettingsActivity extends Activity {
         restoreTypeDraft(draft);
     }
 
+    /** Floating button switch: without the overlay permission, ask for it and start on return. */
+    private void setFloatingButton(boolean on) {
+        Prefs.setFloatingButtonEnabled(this, on);
+        if (!on) {
+            FloatingDexService.stop(this);
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, R.string.floating_button_no_permission, Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())));
+            return;
+        }
+        FloatingDexService.start(this);
+    }
+
     private void refreshDex(LinearLayout target) {
         sectionLabel(target, getString(R.string.settings_dex_session_behaviour));
         LinearLayout behaviour = card();
@@ -667,6 +686,10 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.settings_dex_stop_desc),
                 Prefs.dexStopOnDisconnect(this),
                 (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
+        behaviour.addView(switchRow(getString(R.string.floating_button_title),
+                getString(R.string.floating_button_desc),
+                Prefs.floatingButtonEnabled(this),
+                (sw, on) -> setFloatingButton(on)));
         target.addView(behaviour);
         sectionLabel(target, getString(R.string.settings_dex_display_section));
         LinearLayout display = card();
