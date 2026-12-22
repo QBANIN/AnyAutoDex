@@ -60,8 +60,10 @@ public final class Dex {
     private final java.lang.reflect.Method disconnectWifiDisplay;
     private java.lang.reflect.Method connectWifiDisplayWithConfig;
     // DisplayManagerGlobal, for the display listener and the display's size
+    // DisplayManagerGlobal, for the display listener and the display's size
     private final Object dmg;
-
+    // IWindowManager proxy, for setForcedDisplayDensityForUser on the "Desktop" display
+    private Object wm;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private CountDownLatch playDone;
     private CountDownLatch displaySeen;
@@ -94,6 +96,14 @@ public final class Dex {
         }
         Class<?> dmgClass = Class.forName("android.hardware.display.DisplayManagerGlobal");
         dmg = dmgClass.getDeclaredMethod("getInstance").invoke(null);
+        // IWindowManager, for forcing the "Desktop" display's density (see setDesktopDensity).
+        try {
+            Object windowBinder = serviceManagerGet("window");
+            wm = Class.forName("android.view.IWindowManager$Stub")
+                    .getMethod("asInterface", IBinder.class).invoke(null, windowBinder);
+        } catch (Throwable ignored) {
+            wm = null; // no window service: the WFD display keeps its assumed density
+        }
     }
 
     /**
@@ -679,7 +689,71 @@ public final class Dex {
             logDisplaySize(id, w, h);
         }
         if (d > 0) {
+            // Older One UI: density on the WFD display itself. On One UI 7 / Android 15
+            // neither setDisplaySize nor setDisplayDensity exists any more: the WFD
+            // display's density is assumed from its height, and the DeX UI actually
+            // renders on the "Desktop" virtual display at a fixed 160 dpi. Force the
+            // requested density there, or the DPI setting changes nothing at all.
             tryDisplayMethod(new Object[]{dmg, idm}, id, new int[]{d, 0, 0, 0}, "setDisplayDensity");
+            setDesktopDensity(d);
+            logDensity(id, d);
+        }
+    }
+
+    // Forces the "Desktop" display's density through IWindowManager, waiting briefly for
+    // the display to be discovered (startWatching finds it independently of the WFD one).
+    private void setDesktopDensity(int d) {
+        if (wm == null) return;
+        long deadline = System.currentTimeMillis() + 3000;
+        while (uiDisplayId < 0 && System.currentTimeMillis() < deadline) {
+            checkExisting();
+            if (uiDisplayId < 0) {
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+        }
+        if (uiDisplayId < 0) {
+            Log.w(TAG, "dex: desktop display not found, density " + d + " not applied");
+            return;
+        }
+        try {
+            int[] args = DexDisplayDensity.forcedDensityArgs(uiDisplayId, d);
+            wm.getClass().getMethod("setForcedDisplayDensityForUser", int.class, int.class, int.class)
+                    .invoke(wm, args[0], args[1], args[2]);
+            Log.i(TAG, "dex: forced desktop display " + uiDisplayId + " density to " + d);
+        } catch (Throwable t) {
+            Log.w(TAG, "dex: setForcedDisplayDensityForUser: " + t.getMessage());
+        }
+    }
+
+    // Read back what both displays actually got, so a wrong guess shows in logcat:
+    // requested vs logicalDensityDpi of the WFD display and of the "Desktop" display.
+    private void logDensity(int id, int d) {
+        int wfd = displayDensity(id);
+        if (wfd > 0) {
+            Log.i(TAG, "dex: display " + id + " density " + wfd + " (requested " + d
+                    + "; WFD density is assumed from height when no setDisplayDensity exists)");
+        }
+        if (uiDisplayId >= 0) {
+            int desktop = displayDensity(uiDisplayId);
+            if (desktop > 0) {
+                Log.i(TAG, "dex: desktop display " + uiDisplayId + " density " + desktop
+                        + " (requested " + d + ")");
+            }
+        }
+    }
+
+    private int displayDensity(int id) {
+        try {
+            Object info = dmg.getClass().getMethod("getDisplayInfo", int.class).invoke(dmg, id);
+            if (info == null) return -1;
+            return displayField(info.getClass(), info, "logicalDensityDpi", "densityDpi", "mDensityDpi");
+        } catch (Throwable ignored) {
+            return -1;
         }
     }
 

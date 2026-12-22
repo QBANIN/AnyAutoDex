@@ -27,6 +27,7 @@ public final class PureLogicTest {
         fitMap();
         dragStart();
         floatingDexLogic();
+        dexDisplayDensity();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -321,6 +322,21 @@ public final class PureLogicTest {
         eq(0f, FloatingDexLogic.clampFraction(-0.2f), "floating: clamp low");
         eq(1f, FloatingDexLogic.clampFraction(1.2f), "floating: clamp high");
         eq(0.5f, FloatingDexLogic.clampFraction(0.5f), "floating: clamp keeps value");
+    }
+    // ---- DexDisplayDensity ----
+
+    private static void dexDisplayDensity() {
+        // The formula Android applies to a WFD display (measured on One UI 7:
+        // 1280x800 came up at 237 dpi, 800 * 320 / 1080).
+        eq(237, DexDisplayDensity.assumedDpi(1280, 800), "dex density: assumed for 1280x800");
+        eq(320, DexDisplayDensity.assumedDpi(1920, 1080), "dex density: assumed for 1920x1080 is 320");
+        eq(0, DexDisplayDensity.assumedDpi(0, 0), "dex density: assumed for no size");
+        eq(0, DexDisplayDensity.assumedDpi(-1, 800), "dex density: assumed for negative size");
+        int[] args = DexDisplayDensity.forcedDensityArgs(2, 320);
+        eq(3, args.length, "dex density: forcedDensityArgs length");
+        eq(2, args[0], "dex density: forcedDensityArgs displayId");
+        eq(320, args[1], "dex density: forcedDensityArgs dpi");
+        eq(0, args[2], "dex density: forcedDensityArgs userId");
     }
     private static void check(boolean cond, String name) {
         checks++;
