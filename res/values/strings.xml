@@ -161,6 +161,9 @@
     <string name="settings_report_never">never</string>
     <string name="settings_report_counters_fmt">Session counters: %1$d starts, %2$d successful, %3$d errors</string>
     <string name="settings_dpi">DPI</string>
+    <string name="settings_auto_scale">Auto scale</string>
+    <string name="settings_auto_scale_desc">Multiplies the detected car-screen size in Auto mode only (0.5–5.0, in steps of 0.1). A change restarts DeX.</string>
+    <string name="settings_auto_scale_step">Enter a number in steps of 0.1 (0.5–5.0)</string>
     <string name="settings_dpi_desc">Density of the DeX desktop. Higher = smaller, sharper text; lower = larger touch targets. A change restarts DeX.</string>
     <string name="settings_touchpad_sensitivity">Touchpad sensitivity</string>
     <string name="settings_touchpad_sensitivity_desc">How fast the pointer moves for a given touchpad movement. Higher = faster.</string>

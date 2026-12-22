@@ -391,13 +391,31 @@ public final class Prefs {
         p(c).edit().putFloat("floating_button_x", xFraction).putFloat("floating_button_y", yFraction).apply();
     }
 
-    /** Resolution "Auto" (default off): at DeX start the display is sized to the current car screen; a changed surface refits it, and the values are remembered in Prefs. */
+    /** Resolution "Auto": at DeX start the display is sized to the current car screen (scaled
+     * by {@link #dexAutoScale}); a changed surface refits it, and the values are remembered in
+     * Prefs. Default on a fresh install (no resolution preference stored yet); an existing
+     * install keeps its stored choice. */
     public static boolean dexResolutionAuto(Context c) {
-        return p(c).getBoolean("dex_resolution_auto", false);
+        SharedPreferences sp = p(c);
+        String stored = sp.getString("dex_quality_profile", null);
+        if (isQualityProfile(stored)) return QUALITY_AUTO.equals(stored);
+        if (DexQualityDefaults.freshInstall(sp.contains("dex_quality_profile"),
+                sp.contains("dex_resolution_auto"), sp.contains("dex_custom"),
+                sp.contains(DEX_W), sp.contains(DEX_H))) return true;
+        return sp.getBoolean("dex_resolution_auto", false);
     }
 
     public static void setDexResolutionAuto(Context c, boolean on) {
         p(c).edit().putBoolean("dex_resolution_auto", on).apply();
+    }
+
+    /** Auto scale (default 1.0): multiplies the detected car-screen size in Auto mode only. */
+    public static double dexAutoScale(Context c) {
+        return DexAutoScale.normalize(p(c).getFloat("dex_auto_scale", (float) DexAutoScale.DEFAULT));
+    }
+
+    public static void setDexAutoScale(Context c, double scale) {
+        p(c).edit().putFloat("dex_auto_scale", (float) DexAutoScale.normalize(scale)).apply();
     }
 
     // ---- DeX session diagnostics (PRIV-73): written on state transitions only, never per frame.
@@ -460,8 +478,10 @@ public final class Prefs {
     }
 
     // Quality profile: resolution + auto-resolution only (DPI stays a separate setting).
-    // Performance is the long-standing default (1280 x 800), so a profile pref stored
-    // before this existed derives back to it and the default behaviour does not change.
+    // Quality profile: resolution + auto-resolution only (DPI stays a separate setting).
+    // A fresh install (no resolution preference stored) defaults to Auto; any stored
+    // choice — including a pre-profile dex_w/dex_h — derives back to its profile, so
+    // existing installs do not migrate.
     public static final String QUALITY_AUTO = "auto";
     public static final String QUALITY_PERFORMANCE = "performance";
     public static final String QUALITY_QUALITY = "quality";
@@ -474,10 +494,14 @@ public final class Prefs {
         return null;
     }
 
+    private static boolean isQualityProfile(String profile) {
+        return QUALITY_AUTO.equals(profile) || QUALITY_PERFORMANCE.equals(profile)
+                || QUALITY_QUALITY.equals(profile) || QUALITY_CUSTOM.equals(profile);
+    }
+
     public static String dexQualityProfile(Context c) {
         String stored = p(c).getString("dex_quality_profile", null);
-        if (QUALITY_AUTO.equals(stored) || QUALITY_PERFORMANCE.equals(stored)
-                || QUALITY_QUALITY.equals(stored) || QUALITY_CUSTOM.equals(stored)) return stored;
+        if (isQualityProfile(stored)) return stored;
         return deriveDexQualityProfile(c);
     }
 
