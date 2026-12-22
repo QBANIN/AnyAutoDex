@@ -28,6 +28,10 @@ public final class PureLogicTest {
         dragStart();
         floatingDexLogic();
         dexDisplayDensity();
+        contentRect();
+        touchMath();
+        sps();
+        annexBScanner();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -338,6 +342,228 @@ public final class PureLogicTest {
         eq(320, args[1], "dex density: forcedDensityArgs dpi");
         eq(0, args[2], "dex density: forcedDensityArgs userId");
     }
+    // ---- ContentRect ----
+    private static void contentRect() {
+        // Full-width stable area (>= 80% of the surface) expands to the whole surface.
+        eq(new int[]{0, 0, 1920, 1080},
+                ContentRect.fullScreen(new int[]{12, 88, 1908, 992}, 1920, 1080, 160),
+                "contentRect: full-width stable -> whole surface");
+        // A card (< 80%) goes through cardScreen instead.
+        eq(new int[]{0, 0, 1012, 800},
+                ContentRect.fullScreen(new int[]{12, 10, 1000, 800}, 1920, 1080, 160),
+                "contentRect: narrow stable -> card expansion");
+        // Left gap within the margin: out to the edge, and as far past the other side.
+        eq(new int[]{0, 0, 1012, 800},
+                ContentRect.cardScreen(new int[]{12, 10, 1000, 800}, 1920, 1080, 160),
+                "contentRect: card left margin + top band");
+        // Right gap within the margin: out to the edge, and as far past the left side.
+        eq(new int[]{88, 500, 1920, 1080},
+                ContentRect.cardScreen(new int[]{100, 500, 1908, 1070}, 1920, 1080, 160),
+                "contentRect: card right margin + bottom margin");
+        // Every gap beyond the margin / band: unchanged.
+        int[] wide = {100, 200, 1820, 900};
+        eq(wide, ContentRect.cardScreen(wide, 1920, 1080, 160),
+                "contentRect: card gaps beyond margin unchanged");
+        // dpi 320 doubles the margin (64) and the band (256).
+        eq(new int[]{0, 0, 1880, 900},
+                ContentRect.cardScreen(new int[]{60, 200, 1820, 900}, 1920, 1080, 320),
+                "contentRect: card margin/band scale with dpi");
+        // navSkip: no stable area.
+        eq(80, ContentRect.navSkip(true, null, new int[]{0, 0, 1920, 1080}, true, 160),
+                "contentRect: navSkip no stable, right");
+        eq(0, ContentRect.navSkip(true, null, new int[]{0, 0, 1920, 1080}, false, 160),
+                "contentRect: navSkip no stable, left");
+        eq(160, ContentRect.navSkip(true, null, new int[]{0, 0, 1920, 1080}, true, 320),
+                "contentRect: navSkip no stable scales with dpi");
+        // navSkip: a column on the bar's side.
+        eq(100, ContentRect.navSkip(false, new int[]{100, 0, 1820, 1080},
+                new int[]{0, 0, 1920, 1080}, false, 160), "contentRect: navSkip left column");
+        eq(100, ContentRect.navSkip(false, new int[]{100, 0, 1820, 1080},
+                new int[]{0, 0, 1920, 1080}, true, 160), "contentRect: navSkip right column");
+        // navSkip: only the right bar starts below the top band.
+        eq(88, ContentRect.navSkip(false, new int[]{0, 88, 1920, 1080},
+                new int[]{0, 0, 1920, 1080}, true, 160), "contentRect: navSkip right band");
+        eq(0, ContentRect.navSkip(false, new int[]{0, 88, 1920, 1080},
+                new int[]{0, 0, 1920, 1080}, false, 160), "contentRect: navSkip left ignores band");
+        eq(0, ContentRect.navSkip(false, new int[]{0, 0, 1920, 1080},
+                new int[]{0, 0, 1920, 1080}, true, 160), "contentRect: navSkip no gap");
+    }
+
+    // ---- TouchMath ----
+    private static void touchMath() {
+        eq(0f, TouchMath.clamp(-5f, 100), "touchMath: clamp low");
+        eq(99f, TouchMath.clamp(100f, 100), "touchMath: clamp high is last pixel");
+        eq(50f, TouchMath.clamp(50f, 100), "touchMath: clamp keeps value");
+        eq(10f, TouchMath.slopForDpi(160), "touchMath: slop at 160 dpi");
+        eq(20f, TouchMath.slopForDpi(320), "touchMath: slop at 320 dpi");
+        eq(0f, TouchMath.slopForDpi(0), "touchMath: slop at 0 dpi");
+        eq(25f, TouchMath.map(10f, 2f, 5f, 100), "touchMath: map scales and offsets");
+        eq(99f, TouchMath.map(200f, 1f, 0f, 100), "touchMath: map clamps high");
+        eq(0f, TouchMath.map(-10f, 1f, 0f, 100), "touchMath: map clamps low");
+        eq(135f, TouchMath.pinchSpanInitial(10f, 1920, 1080), "touchMath: pinch initial = min/8");
+        eq(400f, TouchMath.pinchSpanInitial(100f, 1920, 1080), "touchMath: pinch initial = 4x slop");
+        eq(200f, TouchMath.pinchSpanNext(100f, 2f, 10f, 1920, 1080), "touchMath: pinch next grows");
+        eq(10f, TouchMath.pinchSpanNext(100f, 0.1f, 10f, 1920, 1080), "touchMath: pinch next floors at slop");
+        eq(960f, TouchMath.pinchSpanNext(100f, 20f, 10f, 1920, 1080), "touchMath: pinch next caps at max/2");
+        float[] step = TouchMath.slopStep(3f, 4f, 10f);
+        check(step != null && step.length == 2 && step[0] == 6f && step[1] == 8f,
+                "touchMath: slopStep normalises direction");
+        check(TouchMath.slopStep(0f, 0f, 10f) == null, "touchMath: slopStep zero direction is null");
+        float[] left = TouchMath.slopStep(-10f, 0f, 5f);
+        check(left != null && left[0] == -5f && left[1] == 0f, "touchMath: slopStep keeps sign");
+    }
+
+    // ---- Sps ----
+    private static void sps() {
+        eq(null, Sps.spsSize(null), "sps: null");
+        eq(null, Sps.spsSize(new byte[]{0x67}), "sps: too short");
+        // Real DeX case: 1920x1080 coded as 1920x1088, bottom 8 px cropped
+        // (crop step is 2 px per unit for a frame-mbs-only, chroma-1 stream).
+        byte[] dex = buildSps(66, false, 1920, 1088, 0, 0, 0, 4, 0);
+        eq(new int[]{1920, 1080}, Sps.spsSize(dex), "sps: displayable size undoes crop");
+        eq(new int[]{1920, 1088, 0, 0, 1920, 1080}, Sps.spsGeometry(dex),
+                "sps: geometry keeps coded size + crop rect");
+        // No crop: displayable == coded.
+        byte[] plain = buildSps(66, false, 1280, 720, 0, 0, 0, 0, 0);
+        eq(new int[]{1280, 720}, Sps.spsSize(plain), "sps: uncropped size");
+        eq(new int[]{1280, 720, 0, 0, 1280, 720}, Sps.spsGeometry(plain), "sps: uncropped geometry");
+        // Cropped left/right: stepX is 2 px per unit for chroma 1.
+        byte[] sideCrop = buildSps(66, false, 1280, 720, 1, 1, 0, 0, 0);
+        eq(new int[]{1280, 720, 2, 0, 1278, 720}, Sps.spsGeometry(sideCrop),
+                "sps: side crop steps by 2 px");
+        // High profile: chroma/bit-depth/scaling-list block is skipped, not misread.
+        eq(new int[]{1280, 720}, Sps.spsSize(buildSps(100, true, 1280, 720, 0, 0, 0, 0, 0)),
+                "sps: high profile size");
+        // VUI color aspects.
+        eq(new int[]{Sps.RANGE_LIMITED, Sps.STANDARD_BT709, Sps.TRANSFER_SDR_VIDEO},
+                Sps.spsColorAspects(buildSps(66, false, 1280, 720, 0, 0, 0, 0, 1)),
+                "sps: VUI BT.709 limited");
+        eq(new int[]{Sps.RANGE_FULL, Sps.STANDARD_BT601_PAL, Sps.TRANSFER_SDR_VIDEO},
+                Sps.spsColorAspects(buildSps(66, false, 1280, 720, 0, 0, 0, 0, 2)),
+                "sps: VUI BT.601 PAL full range");
+        eq(new int[]{Sps.RANGE_LIMITED, -1, -1},
+                Sps.spsColorAspects(buildSps(66, false, 1280, 720, 0, 0, 0, 0, 3)),
+                "sps: VUI without colour description");
+        eq(null, Sps.spsColorAspects(plain), "sps: no VUI -> no aspects");
+        eq(null, Sps.spsColorAspects(dex), "sps: cropped SPS without VUI -> no aspects");
+        // Emulation-prevention 0x03 drops only after two 0x00 before a byte <= 0x03.
+        eq(new byte[]{0x67, 0, 0, 0x01, 0, 0, 0x02, 0, 0, 0x03, 0x05, 0x12},
+                Sps.stripEmulationPrevention(new byte[]{0x67, 0, 0, 0x03, 0x01, 0, 0, 0x03, 0x02,
+                        0, 0, 0x03, 0x05, 0x12}), "sps: strip emulation prevention");
+        eq(new byte[]{1, 2, 3}, Sps.stripEmulationPrevention(new byte[]{1, 2, 3}),
+                "sps: strip without pattern is identity");
+    }
+
+    // ---- AnnexBScanner ----
+    private static void annexBScanner() {
+        // A NAL is flushed only when the next NAL's header byte arrives.
+        java.util.List<byte[]> got = new java.util.ArrayList<>();
+        AnnexBScanner sc = new AnnexBScanner((nal, len) -> got.add(java.util.Arrays.copyOf(nal, len)));
+        feed(sc, 0, 0, 1, 0x65, 0xAA, 0, 0, 1, 0x41, 0xBB);
+        eq(1, got.size(), "annexB: first NAL flushed at second start code");
+        eq(new byte[]{(byte) 0x65, (byte) 0xAA}, got.get(0), "annexB: first NAL bytes");
+        feed(sc, 0, 0, 1, 0x41);
+        eq(2, got.size(), "annexB: second NAL flushed at third start code");
+        eq(new byte[]{(byte) 0x41, (byte) 0xBB}, got.get(1), "annexB: second NAL bytes");
+        // Four-byte start codes work too.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 0, 1, 0x65, 0xAA, 0, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: 4-byte start code");
+        // A fragment marker (00 00 01 C0 XX XX) keeps the open NAL going.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0xAA, 0, 0, 1, 0xC0, 0x12, 0x34, 0xBB, 0, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: fragment marker flushes once");
+        eq(new byte[]{(byte) 0x65, (byte) 0xAA, (byte) 0xBB}, got.get(0),
+                "annexB: fragment marker skips 2 bytes, keeps NAL open");
+        // A start code split across feeds still decides.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0);
+        feed(sc, 1, 0x65, 0xAA);
+        feed(sc, 0, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: start code split across feeds");
+        // A single zero inside a NAL is data; zeros before a start code are not.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0, 0xAA, 0, 0, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: interior zero flushed");
+        eq(new byte[]{(byte) 0x65, 0, (byte) 0xAA}, got.get(0), "annexB: interior zero kept");
+        // A fragment marker straddling a feed boundary keeps skipCount.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0xAA, 0, 0, 1, 0xC0);
+        feed(sc, 0x12, 0x34, 0xBB, 0, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: marker straddling feeds");
+        eq(new byte[]{(byte) 0x65, (byte) 0xAA, (byte) 0xBB}, got.get(0),
+                "annexB: straddled marker bytes skipped");
+        // No start code yet: nothing is flushed. reset() drops the partial NAL.
+        got.clear();
+        sc.reset();
+        feed(sc, 0x65, 0xAA);
+        eq(0, got.size(), "annexB: no start code, no flush");
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x41, 0xBB, 0, 0, 1, 0x42);
+        eq(1, got.size(), "annexB: reset drops partial NAL");
+        eq(new byte[]{(byte) 0x41, (byte) 0xBB}, got.get(0), "annexB: post-reset NAL only");
+    }
+
+    private static void feed(AnnexBScanner sc, int... bytes) {
+        byte[] b = new byte[bytes.length];
+        for (int i = 0; i < bytes.length; i++) b[i] = (byte) bytes[i];
+        sc.feed(b, 0, b.length);
+    }
+
+    /** Builds an H.264 SPS NAL (Annex B, one-byte header) for the given coded size. */
+    private static byte[] buildSps(int profile, boolean high, int codedW, int codedH,
+                                   int cropLeft, int cropRight, int cropTop, int cropBottom,
+                                   int vuiMode) {
+        BitWriter w = new BitWriter();
+        w.u(0x67, 8); // NAL header: type 7 (SPS)
+        w.u(profile, 8);
+        w.u(0, 8); // constraint flags + reserved
+        w.u(31, 8); // level_idc (arbitrary; not read back)
+        w.ue(0); // seq_parameter_set_id
+        if (high) {
+            w.ue(1); // chroma_format_idc
+            w.ue(0); // bit_depth_luma_minus8
+            w.ue(0); // bit_depth_chroma_minus8
+            w.u(0, 1); // transform_bypass_flag
+            w.u(0, 1); // seq_scaling_list_present_flag
+        }
+        w.ue(0); // log2_max_frame_num_minus4
+        w.ue(0); // pic_order_cnt_type
+        w.ue(0); // log2_max_poc_lsb_minus4
+        w.ue(0); // max_num_ref_frames
+        w.u(0, 1); // gaps_in_frame_num_value_allowed_flag
+        w.ue(codedW / 16 - 1); // pic_width_in_mbs_minus1
+        w.ue(codedH / 16 - 1); // pic_height_in_map_units_minus1
+        w.u(1, 1); // frame_mbs_only_flag
+        w.u(0, 1); // direct_8x8_inference_flag
+        boolean crop = cropLeft > 0 || cropRight > 0 || cropTop > 0 || cropBottom > 0;
+        w.u(crop ? 1 : 0, 1); // frame_cropping_flag
+        if (crop) {
+            w.ue(cropLeft);
+            w.ue(cropRight);
+            w.ue(cropTop);
+            w.ue(cropBottom);
+        }
+        if (vuiMode == 0) return w.bytes();
+        w.u(1, 1); // vui_parameters_present_flag
+        w.u(1, 1); // video_signal_type_present_flag
+        w.u(5, 8); // video_format (unspecified)
+        w.u(vuiMode == 2 ? 1 : 0, 1); // video_full_range_flag
+        if (vuiMode == 3) {
+            w.u(0, 1); // colour_description_present_flag
+            return w.bytes();
+        }
+        w.u(1, 1); // colour_description_present_flag
+        w.ue(vuiMode == 2 ? 9 : 1); // colour_primaries
+        w.ue(vuiMode == 2 ? 8 : 1); // transfer_characteristics
+        w.ue(vuiMode == 2 ? 9 : 1); // matrix_coefficients
+        return w.bytes();
+    }
     private static void check(boolean cond, String name) {
         checks++;
         if (!cond) {
@@ -367,6 +593,54 @@ public final class PureLogicTest {
         if (expected != actual) {
             failures++;
             System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+
+    private static void eq(int[] expected, int[] actual, String name) {
+        checks++;
+        if (!Arrays.equals(expected, actual)) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected " + Arrays.toString(expected)
+                    + ", got " + Arrays.toString(actual));
+        }
+    }
+
+    private static void eq(byte[] expected, byte[] actual, String name) {
+        checks++;
+        if (!Arrays.equals(expected, actual)) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected " + Arrays.toString(expected)
+                    + ", got " + Arrays.toString(actual));
+        }
+    }
+
+    /** MSB-first bit writer for building SPS NALs in tests (u / Exp-Golomb ue). */
+    private static final class BitWriter {
+        private final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        private int cur;
+        private int nbits;
+
+        void u(int value, int count) {
+            for (int i = count - 1; i >= 0; i--) {
+                cur = (cur << 1) | ((value >> i) & 1);
+                if (++nbits == 8) {
+                    out.write(cur);
+                    cur = 0;
+                    nbits = 0;
+                }
+            }
+        }
+
+        void ue(int codeNum) {
+            int code = codeNum + 1;
+            int zeros = 31 - Integer.numberOfLeadingZeros(code);
+            for (int i = 0; i < zeros; i++) u(0, 1);
+            u(code, zeros + 1);
+        }
+
+        byte[] bytes() {
+            if (nbits > 0) out.write(cur << (8 - nbits));
+            return out.toByteArray();
         }
     }
 }

@@ -16,17 +16,51 @@
 set -e
 cd "$(dirname "$0")"
 if [ "$1" = "test" ]; then sh tools/test.sh; exit 0; fi
-export JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk}
-export PATH=$JAVA_HOME/bin:$PATH
-SDK=${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}
+# JDK and SDK come only from the environment (JAVA_HOME / ANDROID_HOME, or ANDROID_SDK_ROOT):
+# no machine-specific defaults, so the same build.sh works on Linux, macOS and CI.
+if [ -z "${JAVA_HOME:-}" ] && command -v javac >/dev/null 2>&1; then
+    JAVA_HOME=$(dirname "$(dirname "$(command -v javac)")")
+fi
+if [ -n "${JAVA_HOME:-}" ]; then
+    export JAVA_HOME
+    export PATH=$JAVA_HOME/bin:$PATH
+fi
+if ! command -v javac >/dev/null 2>&1 || ! command -v java >/dev/null 2>&1; then
+    echo "no JDK found: set JAVA_HOME or put javac/java on PATH" >&2; exit 1
+fi
+SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+[ -n "$SDK" ] || { echo "no Android SDK found: set ANDROID_HOME (or ANDROID_SDK_ROOT)" >&2; exit 1; }
 BT=$SDK/build-tools/35.0.0
 COMPILE_SDK=35
 JAR=$SDK/platforms/android-$COMPILE_SDK/android.jar
 
 APP_ID=pl.qbanin.anyautodex
 TARGET_SDK=35
-VERSION_CODE=29
-VERSION_NAME=0.29
+# Version: from the exact git tag vX.Y[.Z] on HEAD (CI on a tag push), so the APK in a
+# release matches its tag. VERSION_CODE/VERSION_NAME in the environment win over the tag;
+# an untagged local build falls back to 29/0.29 below.
+VERSION_CODE=${VERSION_CODE:-}
+VERSION_NAME=${VERSION_NAME:-}
+if [ -z "$VERSION_NAME" ] && command -v git >/dev/null 2>&1; then
+    TAG=$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null || true)
+    MAJOR=${TAG#v}; MAJOR=${MAJOR%%.*}; REST=${TAG#*.}
+    if [ -n "$TAG" ] && [ "$REST" != "$TAG" ]; then
+        MINOR=${REST%%.*}; PATCH=${REST#*.}
+        HAS_PATCH=0; [ "$PATCH" != "$REST" ] && HAS_PATCH=1
+        [ $HAS_PATCH -eq 0 ] && PATCH=0
+        case $MAJOR$MINOR$PATCH in
+            *[!0-9]*|'') : ;;  # not a plain vX.Y[.Z] tag: keep the fallback below
+            *)
+                if [ $HAS_PATCH -eq 1 ]; then VERSION_NAME=$MAJOR.$MINOR.$PATCH
+                else VERSION_NAME=$MAJOR.$MINOR; fi
+                if [ "$MAJOR" -eq 0 ]; then VERSION_CODE=$(( MINOR * 1000 + PATCH ))
+                else VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH )); fi
+                ;;
+        esac
+    fi
+fi
+VERSION_CODE=${VERSION_CODE:-29}
+VERSION_NAME=${VERSION_NAME:-0.29}
 APK=anyautodex.apk
 
 if [ "$1" = "clean" ]; then rm -rf build $APK; echo "removed build/"; exit 0; fi
@@ -128,7 +162,7 @@ if [ "$1" = "verify" ]; then
     $BT/aapt2 dump badging $APK
     cat build/manifest.txt
 fi
-echo "built $(pwd)/$APK ($(( $(wc -c < $APK) / 1024 )) KB, minSdk $MIN_SDK, targetSdk $TARGET_SDK)"
+echo "built $(pwd)/$APK ($(( $(wc -c < $APK) / 1024 )) KB, version $VERSION_NAME ($VERSION_CODE), minSdk $MIN_SDK, targetSdk $TARGET_SDK)"
 
 if [ "$1" = "install" ]; then
     ADB=${ADB:-$(command -v adb || echo $SDK/platform-tools/adb)}

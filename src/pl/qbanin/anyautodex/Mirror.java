@@ -66,6 +66,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     static final String TAG = "AnyAuto";
     // the car sends the visible and the stable area one after the other: resize once
     private static final long CONTENT_SETTLE_MS = 150;
+    // while the car shows AnyAuto: how often to ask whether the phone refused to stay dark
+    private static final long FIGHT_CHECK_MS = 10_000;
 
     public interface Listener {
         /** Main thread: {@link #problem()} or the navigation bar setting may have changed. */
@@ -705,33 +707,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         syncMirror.sync();
     }
 
-    /**
-     * How far below the top of the view the navigation bar's buttons start, so that Android Auto's
-     * own button (it floats over the full-width view) doesn't cover one. The stable area leaves room
-     * for it: a column down one side with the button at its top (Android Auto 18.1: the left), or a
-     * band across the top with the button at the right (18.0). The buttons start below a column on
-     * the bar's side (the button is round: as tall as the column is wide), and on the right below
-     * the band. Without full screen the view is the stable area, which the button stays out of.
-     */
 
-    /**
-     * The setting "Full screen in the car": the app gets the whole surface, edge to edge, the way
-     * Google Maps draws its map. The stable area leaves a margin all round (12 px on the desktop
-     * head unit, plus the band Android Auto keeps for Apps and Back), which showed as a black frame.
-     * The buttons float over the app while shown and hide by themselves, and Android Auto rounds the
-     * surface's corners. Fixed, so the app never jumps when the buttons show and hide. In a
-     * dashboard or launcher card see {@link #cardScreen(Rect)}.
-     */
 
-    /**
-     * Full screen in a card (Android Auto's split screen, the app beside a media card): the card's
-     * stable area leaves out the band at the top where Android Auto's button floats, which showed
-     * as a black band above the app (issue #13). The app goes up through that band and out to the
-     * screen's edges, like the full-width view: a side goes out where the gap is just the margin,
-     * the top where it is just the button's band. Toward the other card the card reaches as far
-     * past its stable area as it does at the screen's edge (12 px on the desktop head unit, where
-     * Google Maps' card ends too).
-     */
 
     /**
      * The flicker guard's memory (PhonePower): a phone that would not stay dark keeps its screen
