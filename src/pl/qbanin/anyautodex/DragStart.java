@@ -7,31 +7,39 @@ package pl.qbanin.anyautodex;
  * <p>The car only reports a tap position plus scroll <i>distances</i>, so a drag
  * has no press point of its own. A tap on a DeX window's title bar followed by a
  * swipe should grab that bar, not the middle of the screen: {@link Touch} records
- * every tap here and a new drag starts from it while it is still recent. Pure:
- * the clock is passed in, so it compiles and tests on a plain JVM (see
- * {@code tools/test.sh}).
+ * every tap here and a new drag starts from it. The grip stays until another tap
+ * replaces it or the area goes away — a time limit only lost the bar when the
+ * driver paused between tap and swipe — and {@link #move(float, float)} follows
+ * the window as the drag moves it, so the next swipe grabs the bar again at its
+ * new place instead of the old one. Pure: no clock, so it compiles and tests on
+ * a plain JVM (see {@code tools/test.sh}).
  */
 final class DragStart {
-    /** How long a tap still counts as the next drag's grip point. */
-    static final long TAP_WINDOW_MS = 1500;
-
     private float x, y;
-    private long tapAt = -1; // no tap recorded yet
+    private boolean has;
 
-    void record(float x, float y, long nowMs) {
+    void record(float x, float y) {
         this.x = x;
         this.y = y;
-        tapAt = nowMs;
+        has = true;
     }
 
     /** The area changed or the surface went away: the old tap point means nothing. */
     void clear() {
-        tapAt = -1;
+        has = false;
     }
 
-    /** True when a tap within {@link #TAP_WINDOW_MS} is on record; read {@link #x()} / {@link #y()} only then. */
-    boolean isRecent(long nowMs) {
-        return tapAt >= 0 && nowMs >= tapAt && nowMs - tapAt <= TAP_WINDOW_MS;
+    /** True when a tap point is on record; read {@link #x()} / {@link #y()} only then. */
+    boolean has() {
+        return has;
+    }
+
+    /** The finger (and the window it grabbed) moved by this much in display space. */
+    void move(float dx, float dy) {
+        if (has) {
+            x += dx;
+            y += dy;
+        }
     }
 
     float x() {

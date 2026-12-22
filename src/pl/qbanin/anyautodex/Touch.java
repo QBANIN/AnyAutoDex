@@ -15,15 +15,15 @@ import android.view.MotionEvent;
  * finger position for drags. So:
  * <ul>
  * <li><b>tap</b>: down and up at the point, {@value #TAP_MS} ms apart;</li>
- * <li><b>scroll</b>: one finger put down at the centre of the visible area, first moved past the
  * <li><b>scroll</b>: one finger put down at the centre of the visible area — or,
- *     when a tap was recent, at that tap, so a tap on a DeX window's title bar
- *     followed by a swipe grabs the bar; a drag started from an explicit press
- *     point (the phone preview's {@code GestureDetector} {@code e1}) starts
+ *     at the last tap ({@link DragStart}), so a tap on a DeX window's title bar
+ *     followed by a swipe grabs the bar, and the grip follows the window as it
+ *     moves so the next swipe grabs it again; a drag started from an explicit
+ *     press point (the phone preview's {@code GestureDetector} {@code e1}) starts
  *     there instead. First moved past the touch slop in the scroll direction
  *     (views subtract the slop, so no distance is lost), then by every distance;
  *     lifted {@value #DRAG_END_MS} ms after the last step, or at the edge of
- *     the display (the next step starts a new drag from the same start point);</li>
+ *     the display (the next step starts a new drag from the grip's new place);</li>
  * <li><b>fling</b>: a few fast moves at the given velocity, then up, so the app's VelocityTracker
  *     sees the fling;</li>
  * <li><b>scale</b>: two fingers around the focus, their distance multiplied by each factor,
@@ -57,6 +57,8 @@ public final class Touch {
     private float x, y;     // finger (tap/drag) or pinch focus
     private float span;     // half the distance between the pinch fingers
     private final DragStart dragStart = new DragStart(); // last tap, for a drag's start point
+    private boolean gripActive; // this drag started at the grip: moveBy advances it with the window
+    private float movedX, movedY; // actual (clamped) delta of the last moveBy
     private final Runnable end = this::endNow;
     private final MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties(),
             new MotionEvent.PointerProperties()};
@@ -95,7 +97,7 @@ public final class Touch {
             endNow();
             x = clampX(px * sx);
             y = clampY(py * sy);
-            dragStart.record(x, y, SystemClock.uptimeMillis());
+            dragStart.record(x, y);
             begin(TAP);
             h.postDelayed(end, TAP_MS);
         });
@@ -107,7 +109,7 @@ public final class Touch {
             endNow();
             x = clampX(px * sx);
             y = clampY(py * sy);
-            begin(TAP);
+            dragStart.record(x, y);
             h.postDelayed(end, LONG_CLICK_MS);
         });
     }
@@ -130,6 +132,7 @@ public final class Touch {
             h.removeCallbacks(end);
             if (moveBy(-dx * sx, -dy * sy)) endNow();
             else h.postDelayed(end, DRAG_END_MS);
+            advanceGrip();
         });
     }
 
@@ -158,6 +161,7 @@ public final class Touch {
             if (factor <= 0 || Float.isNaN(factor)) return;
             if (mode != PINCH) {
                 endNow();
+                dragStart.clear();
                 x = clampX(fx * sx);
                 y = clampY(fy * sy);
                 span = Math.max(slop * 4, Math.min(width, height) / 8f);
@@ -211,12 +215,14 @@ public final class Touch {
 
     private void startDrag(float dirX, float dirY) {
         endNow();
-        if (dragStart.isRecent(SystemClock.uptimeMillis())) {
+        if (dragStart.has()) {
             x = dragStart.x();
             y = dragStart.y();
+            gripActive = true;
         } else {
             x = cx;
             y = cy;
+            gripActive = false;
         }
         beginDrag(dirX, dirY);
     }
@@ -226,6 +232,7 @@ public final class Touch {
         endNow();
         x = clampX(ox * sx);
         y = clampY(oy * sy);
+        gripActive = false;
         beginDrag(dirX, dirY);
     }
 
@@ -239,19 +246,27 @@ public final class Touch {
         if (g != gen || mode != DRAG) return;
         float dt = FLING_STEP_MS / 1000f;
         if (moveBy(vx * dt, vy * dt) || i + 1 >= FLING_STEPS) {
+            advanceGrip();
             endNow();
         } else {
             h.postDelayed(() -> flingStep(g, vx, vy, i + 1), FLING_STEP_MS);
         }
     }
 
+    /** A grip drag moved the window: the title bar moved with the finger, so the grip follows. */
+    private void advanceGrip() {
+        if (gripActive) dragStart.move(movedX, movedY);
+    }
+
     /** Moves the drag finger; true when it hit the display edge. */
     private boolean moveBy(float dx, float dy) {
-        float nx = x + dx, ny = y + dy;
-        x = clampX(nx);
-        y = clampY(ny);
+        float ox = x, oy = y;
+        x = clampX(x + dx);
+        y = clampY(y + dy);
+        movedX = x - ox;
+        movedY = y - oy;
         emit1(MotionEvent.ACTION_MOVE);
-        return x != nx || y != ny;
+        return x != ox + dx || y != oy + dy;
     }
 
     private void begin(int m) {

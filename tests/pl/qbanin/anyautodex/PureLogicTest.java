@@ -189,23 +189,28 @@ public final class PureLogicTest {
 
     // ---- DragStart ----
     // A drag with no finger position of its own (the car's SurfaceCallback) starts
-    // at the last tap while it is recent, and at the centre otherwise.
+    // at the last tap until another tap replaces it or it is cleared, and the grip
+    // follows the window as the drag moves it.
     private static void dragStart() {
         DragStart d = new DragStart();
-        check(!d.isRecent(1_000), "no tap recorded is not recent");
-        d.record(100f, 200f, 1_000);
-        check(d.isRecent(1_000), "tap is recent at its own instant");
-        check(d.isRecent(1_000 + DragStart.TAP_WINDOW_MS), "tap is recent at the window edge");
-        check(!d.isRecent(1_000 + DragStart.TAP_WINDOW_MS + 1), "tap goes stale just past the window");
-        check(!d.isRecent(999), "a clock before the tap is not recent");
+        check(!d.has(), "no tap recorded has no grip");
+        d.record(100f, 200f);
+        check(d.has(), "a recorded tap is the grip");
         eq(100f, d.x(), "recorded tap x");
         eq(200f, d.y(), "recorded tap y");
-        d.record(300f, 400f, 5_000);
-        check(d.isRecent(5_000), "a new tap replaces the old one");
+        d.move(30f, -20f);
+        eq(130f, d.x(), "grip follows the window x");
+        eq(180f, d.y(), "grip follows the window y");
+        d.move(0f, 0f);
+        eq(130f, d.x(), "a zero move keeps the grip");
+        d.record(300f, 400f);
+        check(d.has(), "a new tap replaces the old one");
         eq(300f, d.x(), "replaced tap x");
         eq(400f, d.y(), "replaced tap y");
         d.clear();
-        check(!d.isRecent(5_000), "clear forgets the tap");
+        check(!d.has(), "clear forgets the tap");
+        d.move(10f, 10f);
+        check(!d.has(), "moving without a tap records nothing");
     }
 
     private static void eq(float expected, float actual, String name) {
