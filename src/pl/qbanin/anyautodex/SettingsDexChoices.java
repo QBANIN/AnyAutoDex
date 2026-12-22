@@ -167,7 +167,16 @@ final class SettingsDexChoices {
             Prefs.setDexAutoScale(host, scale);
             if (DexSession.get().state() == DexSession.ACTIVE) {
                 Toast.makeText(host, host.getString(R.string.settings_dex_will_restart), Toast.LENGTH_SHORT).show();
-                DexSession.get().restart(host);
+                // The display itself must be remade at the new scaled size. With a
+                // recorded car surface, fitToCarSurface refits only when the scaled
+                // size actually changed (and flags it if still STARTING); without one,
+                // fall back to a plain restart. Touch re-fits from the new live sizes
+                // in MirrorSync on the next sync.
+                int[] car = Prefs.carSize(host);
+                if (Prefs.dexResolutionAuto(host) && car != null)
+                    DexSession.get().fitToCarSurface(host, car[0], car[1]);
+                else
+                    DexSession.get().restart(host);
             }
             host.refresh();
             d.dismiss();

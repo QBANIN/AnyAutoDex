@@ -232,7 +232,7 @@ public final class DexSession {
 
     /** A car surface an Auto start may use: the same ranges and landscape rule as the custom dimensions. */
     static boolean isCarFitSize(int w, int h) {
-        return w >= 480 && w <= 3840 && h >= 320 && h <= 2160 && w > h;
+        return TouchFit.isCarFitSize(w, h);
     }
 
     /**
