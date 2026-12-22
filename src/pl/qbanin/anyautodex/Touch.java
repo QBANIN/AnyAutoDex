@@ -245,11 +245,10 @@ public final class Touch {
     private void flingStep(int g, float vx, float vy, int i) {
         if (g != gen || mode != DRAG) return;
         float dt = FLING_STEP_MS / 1000f;
-        if (moveBy(vx * dt, vy * dt) || i + 1 >= FLING_STEPS) {
-            advanceGrip();
-            endNow();
-        } else {
-            h.postDelayed(() -> flingStep(g, vx, vy, i + 1), FLING_STEP_MS);
+        boolean done = moveBy(vx * dt, vy * dt) || i + 1 >= FLING_STEPS;
+        advanceGrip();
+        if (done) endNow();
+        else h.postDelayed(() -> flingStep(g, vx, vy, i + 1), FLING_STEP_MS);
         }
     }
 
