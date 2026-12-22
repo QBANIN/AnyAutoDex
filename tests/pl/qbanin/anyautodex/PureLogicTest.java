@@ -299,6 +299,27 @@ public final class PureLogicTest {
         check(id[0] == 1f && id[1] == 0f && id[2] == 1f && id[3] == 0f, "affine identity when all sizes match");
         float[] bad = FitMap.affine(0, 853, 1774, 853, 1920, 1080);
         check(bad[0] == 1f && bad[1] == 0f && bad[2] == 1f && bad[3] == 0f, "affine identity on bad size");
+        // Stream carrying the Desktop at its real 1920x1080 (One UI 7 leaves the WFD
+        // display at its default): stream == target, so the map is a pure stretch
+        // with no letterbox offset — the old 1280x800 Prefs size invented one.
+        float[] real = FitMap.affine(1774, 853, 1920, 1080, 1920, 1080);
+        check(real[1] == 0f && real[3] == 0f, "real stream: no fit offset: ox=" + real[1] + " oy=" + real[3]);
+        check(Math.abs(real[0] - 1920f / 1774f) < 1e-6f && Math.abs(real[2] - 1080f / 853f) < 1e-6f,
+                "real stream: pure stretch factors: sx=" + real[0] + " sy=" + real[2]);
+        check(Math.abs(FitMap.mapY(426, 1774, 853, 1920, 1080, 1920, 1080) - 539.1f) < 1,
+                "real stream: mid-height tap maps by stretch only: "
+                        + FitMap.mapY(426, 1774, 853, 1920, 1080, 1920, 1080));
+        // The 1280x800 stream really letterboxes the 1920x1080 Desktop: 40 stream px
+        // of bar top and bottom, i.e. a -60 target-px offset in y and none in x.
+        float[] letter = FitMap.affine(1774, 853, 1280, 800, 1920, 1080);
+        check(letter[1] == 0f && Math.abs(letter[3] + 60f) < 1e-4f,
+                "letterbox stream: x offset 0, y offset -60: ox=" + letter[1] + " oy=" + letter[3]);
+        check(Math.abs(FitMap.mapY(43, 1774, 853, 1280, 800, 1920, 1080)) < 1,
+                "letterbox stream: just below the bar maps to ~0: "
+                        + FitMap.mapY(43, 1774, 853, 1280, 800, 1920, 1080));
+        check(Math.abs(FitMap.mapY(128, 1774, 853, 1280, 800, 1920, 1080) - 120f) < 1,
+                "letterbox stream: tap below the bar undoes the 40px bar: "
+                        + FitMap.mapY(128, 1774, 853, 1280, 800, 1920, 1080));
     }
 
     // ---- FloatingDexLogic ----

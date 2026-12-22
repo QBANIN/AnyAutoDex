@@ -814,6 +814,15 @@ public final class DisplayService extends IDisplayService.Stub {
         return new int[]{width, height};
     }
 
+    @Override
+    public synchronized int[] streamSize() {
+        if (dex == null || !Dex.ACTIVE.equals(dex.state())) return new int[]{-1, -1};
+        int[] sz = dex.streamDisplaySize();
+        if (sz != null && sz[0] > 0 && sz[1] > 0) return sz;
+        if (dexW > 0 && dexH > 0) return new int[]{dexW, dexH};
+        return new int[]{-1, -1};
+    }
+
     /** Where input goes: the display the UI side says its events belong to, else the
      * DeX display while its session is active, else our own. */
     private int inputTarget() {
