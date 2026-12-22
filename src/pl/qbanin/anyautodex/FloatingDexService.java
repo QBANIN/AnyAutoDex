@@ -45,7 +45,7 @@ public final class FloatingDexService extends Service {
     private static final int EDGE_DP = 8;
     private static final int DEFAULT_ABOVE_BOTTOM_DP = 96;
     private static final int ANIM_MS = 150;
-
+    static final String ACTION_STOP = "pl.qbanin.anyautodex.FLOATING_STOP";
     static void start(Context c) {
         Intent i = new Intent(c, FloatingDexService.class);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
@@ -92,8 +92,14 @@ public final class FloatingDexService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        if (!Prefs.floatingButtonEnabled(this) || !Settings.canDrawOverlays(this)) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            // From the notification action: turn the switch off without opening the app.
+            Prefs.setFloatingButtonEnabled(this, false);
             removeOverlay();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (!Prefs.floatingButtonEnabled(this) || !Settings.canDrawOverlays(this)) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -103,10 +109,14 @@ public final class FloatingDexService extends Service {
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 1,
+                new Intent(this, FloatingDexService.class).setAction(ACTION_STOP),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification n = new Notification.Builder(this, DexNotice.CHANNEL)
                 .setSmallIcon(R.drawable.ic_car)
                 .setContentTitle(getString(R.string.floating_button_notification))
                 .setContentIntent(open)
+                .addAction(0, getString(R.string.floating_button_notification_stop), stop)
                 .setOngoing(true)
                 .build();
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
@@ -131,7 +141,8 @@ public final class FloatingDexService extends Service {
         buttonParams = new WindowManager.LayoutParams(
                 Ui.dp(this, BUTTON_DP), Ui.dp(this, BUTTON_DP),
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         buttonParams.gravity = Gravity.TOP | Gravity.LEFT;
         buttonParams.x = pos[0];
@@ -371,7 +382,14 @@ public final class FloatingDexService extends Service {
     }
 
     private void expandPanel() {
-        if (panelRoot == null) buildPanel();
+        // Rebuild every time: Ui colours are evaluated once at build, so a cached panel
+        // kept black-on-dark (or light-on-light) text after a day/night switch.
+        if (panelRoot != null && panelAdded) {
+            try { wm.removeView(panelRoot); } catch (Exception ignored) { }
+            panelAdded = false;
+        }
+        panelRoot = null;
+        buildPanel();
         updatePanel();
         int[] size = screenSize();
         int panelWidth = Math.min(Ui.dp(this, PANEL_MAX_DP), Math.max(0, size[0] - Ui.dp(this, 32)));
@@ -390,7 +408,8 @@ public final class FloatingDexService extends Service {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 panelWidth, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                        | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.LEFT;
         params.x = x;
@@ -463,6 +482,15 @@ public final class FloatingDexService extends Service {
         panelRoot.addView(touchRow);
         touchLabel.setText(R.string.floating_button_touchpad);
         touchCaption.setText(R.string.floating_button_touchpad_desc);
+        // Ui.label/caption resolve textColorPrimary via the Service theme, which stays a
+        // day-theme grey in dark mode; set explicit night-aware colours instead.
+        int primary = Ui.night(this) ? 0xFFECEFF3 : 0xFF111418;
+        int secondary = Ui.night(this) ? 0xFFB9BEC7 : 0xFF5F6368;
+        panelStatus.setTextColor(primary);
+        dexLabel.setTextColor(primary);
+        dexCaption.setTextColor(secondary);
+        touchLabel.setTextColor(primary);
+        touchCaption.setTextColor(secondary);
         touchRow.setContentDescription(getString(R.string.floating_button_touchpad));
     }
 
