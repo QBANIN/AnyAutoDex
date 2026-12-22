@@ -646,6 +646,90 @@ public final class PureLogicTest {
         feed(sc, 0, 0, 1, 0x41, 0xBB, 0, 0, 1, 0x42);
         eq(1, got.size(), "annexB: reset drops partial NAL");
         eq(new byte[]{(byte) 0x41, (byte) 0xBB}, got.get(0), "annexB: post-reset NAL only");
+
+        // Zero runs of length 1, 2 and 3+ inside a NAL are data (only
+        // >= 2 zeros followed by 1 is a start code); the 3-zero cap is the
+        // byte loop's existing behaviour, kept by the bulk path.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0, 0xAA, 0, 0, 1, 0x41);
+        eq(new byte[]{(byte) 0x65, 0, (byte) 0xAA}, got.get(0), "annexB: zero run of 1 inside NAL");
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0, 0, 0xAA, 0, 0, 1, 0x41);
+        eq(new byte[]{(byte) 0x65, 0, 0, (byte) 0xAA}, got.get(0), "annexB: zero run of 2 inside NAL");
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0, 0, 0, 0xAA, 0, 0, 1, 0x41);
+        eq(new byte[]{(byte) 0x65, 0, 0, 0, (byte) 0xAA}, got.get(0), "annexB: zero run of 3 inside NAL");
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0, 0, 0, 0, 0xAA, 0, 0, 1, 0x41);
+        eq(new byte[]{(byte) 0x65, 0, 0, 0, (byte) 0xAA}, got.get(0),
+                "annexB: zero run of 4 capped at 3, like the byte loop");
+        // A zero run straddling a feed boundary keeps its pending zero.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0);
+        feed(sc, 0, 0xAA, 0, 0, 1, 0x41);
+        eq(new byte[]{(byte) 0x65, 0, 0, (byte) 0xAA}, got.get(0), "annexB: zero run split across feeds");
+        // A start code split as 00 | 00 01 across two feeds still decides.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0xAA, 0);
+        feed(sc, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: start code split 00 | 00 01");
+        eq(new byte[]{(byte) 0x65, (byte) 0xAA}, got.get(0), "annexB: split start code NAL bytes");
+        // A fragment marker split as 00 00 | 01 C0 ... across two feeds.
+        got.clear();
+        sc.reset();
+        feed(sc, 0, 0, 1, 0x65, 0xAA, 0, 0);
+        feed(sc, 1, 0xC0, 0x12, 0x34, 0xBB, 0, 0, 1, 0x41);
+        eq(new byte[]{(byte) 0x65, (byte) 0xAA, (byte) 0xBB}, got.get(0),
+                "annexB: marker split 00 00 | 01 C0");
+        // Long NAL through the bulk path: 10000 non-zero bytes grow the
+        // 4096-byte buffer twice (across two feeds) before any flush.
+        got.clear();
+        sc.reset();
+        byte[] longPayload = new byte[10000];
+        for (int i = 0; i < longPayload.length; i++) longPayload[i] = (byte) (1 + (i % 254));
+        feed(sc, 0, 0, 1, 0x65);
+        sc.feed(longPayload, 0, 5000);
+        sc.feed(longPayload, 5000, 5000);
+        eq(0, got.size(), "annexB: long NAL not flushed before next header");
+        feed(sc, 0, 0, 1, 0x41);
+        eq(1, got.size(), "annexB: long NAL flushed at next header");
+        eq(10001, got.get(0).length, "annexB: long NAL length through bulk growth");
+        eq((byte) 0x65, got.get(0)[0], "annexB: long NAL header byte");
+        for (int idx : new int[]{0, 4095, 4096, 8191, 8192, 9999}) {
+            eq(longPayload[idx], got.get(0)[1 + idx], "annexB: long NAL payload byte " + idx);
+        }
+        // NAL boundaries identical to the byte loop: a mixed stream (bulk
+        // runs, zero runs 1/2/3, fragment marker, 4-byte start code) fed
+        // in awkward 1/2/4/3/5-byte chunks straddles every boundary.
+        got.clear();
+        sc.reset();
+        byte[] stream = new byte[]{
+                0, 0, 1, 0x65, (byte) 0xAA, (byte) 0xBB, 0, (byte) 0xCC, (byte) 0xDD,
+                0, 0, (byte) 0xEE, 0, 0, 0, (byte) 0xFF,
+                0, 0, 1, (byte) 0xC0, 0x12, 0x34, 0x11, 0x22,
+                0, 0, 0, 1, 0x41, 0, (byte) 0x99,
+                0, 0, 1, 0x42};
+        int pos = 0;
+        for (int chunk : new int[]{1, 2, 4, 3, 5}) {
+            while (pos < stream.length) {
+                int n = Math.min(chunk, stream.length - pos);
+                sc.feed(stream, pos, n);
+                pos += n;
+            }
+        }
+        eq(2, got.size(), "annexB: mixed stream flushes only at next headers");
+        eq(new byte[]{(byte) 0x65, (byte) 0xAA, (byte) 0xBB, 0, (byte) 0xCC, (byte) 0xDD,
+                        0, 0, (byte) 0xEE, 0, 0, 0, (byte) 0xFF, 0x11, 0x22},
+                got.get(0), "annexB: mixed stream first NAL (byte-loop identical)");
+        eq(new byte[]{0x41, 0, (byte) 0x99}, got.get(1), "annexB: mixed stream second NAL");
+        feed(sc, 0, 0, 1, 0x43);
+        eq(new byte[]{0x42}, got.get(2), "annexB: mixed stream third NAL flushed last");
     }
 
     private static void feed(AnnexBScanner sc, int... bytes) {
