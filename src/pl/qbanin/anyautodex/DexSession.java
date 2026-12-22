@@ -77,6 +77,11 @@ public final class DexSession {
     private int dumpPkts;
     private static final int DUMP_MAX_PKTS = 4096;
     private static final long DUMP_MAX_BYTES = 8L * 1024 * 1024;
+    // Cached Prefs.dexDumpEnabled, refreshed on toggle and at session start: the hot path
+    // (every datagram) must not hit SharedPreferences. Default off, like the preference.
+    private volatile boolean dexDumpCached;
+    // Reused for the 4-byte BE length prefix, written in one call (dumpDatagram is synchronized).
+    private final byte[] dumpHeader = new byte[4];
     private DexSession() {
         // Shizuku died mid-session: the session is gone, even if the service can't be reached
         Shell.addListener(new Shell.Listener() {
@@ -352,6 +357,7 @@ public final class DexSession {
 
     private void startNow(Context c) {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
+        refreshDexDumpEnabled(c); // the dump flag is cached per session, not read per datagram
         lastErrorDetail = null; // a new attempt must not inherit the previous failure's detail
         Prefs.recordDexStart(c); // diagnostics: one attempt, whatever it ends as
         Shell.State st = Shell.state();
@@ -479,15 +485,26 @@ public final class DexSession {
         draining = false;
     }
 
+    /** Prefs.setDexDumpEnabled changed the setting: update the cache so it takes effect now. */
+    void setDexDumpEnabled(boolean on) {
+        dexDumpCached = on;
+    }
+
+    /** Re-read the setting once (session start), instead of per datagram. */
+    void refreshDexDumpEnabled(Context c) {
+        dexDumpCached = Prefs.dexDumpEnabled(c);
+    }
+
     /**
      * Append one raw datagram (4-byte BE length + bytes) to the dump file. Called
      * from the drain loop and from DexStream; the first datagram creates the file in the app's
      * external files dir so the user can share it. Bounded by packet count and total bytes.
-     * Off by default (Prefs.dexDumpEnabled): with no flag the hot path does one pref read.
+     * Off by default (Prefs.dexDumpEnabled, cached in {@link #dexDumpCached}): with the cache
+     * off the hot path is one volatile read and no preference access.
      */
     public synchronized void dumpDatagram(byte[] d, int off, int len) {
         if (d == null || len <= 0 || appCtx == null) return;
-        if (!Prefs.dexDumpEnabled(appCtx)) {
+        if (!dexDumpCached) {
             if (dumpFile != null) closeDump(); // turned off mid-session: close and reset
             return;
         }
@@ -500,10 +517,11 @@ public final class DexSession {
                 dumpFile = new java.io.RandomAccessFile(f, "rw");
                 Log.i(TAG, "dex dump started: " + f.getAbsolutePath());
             }
-            dumpFile.write((len >>> 24) & 0xFF);
-            dumpFile.write((len >>> 16) & 0xFF);
-            dumpFile.write((len >>> 8) & 0xFF);
-            dumpFile.write(len & 0xFF);
+            dumpHeader[0] = (byte) (len >>> 24);
+            dumpHeader[1] = (byte) (len >>> 16);
+            dumpHeader[2] = (byte) (len >>> 8);
+            dumpHeader[3] = (byte) len;
+            dumpFile.write(dumpHeader, 0, 4);
             dumpFile.write(d, off, len);
             dumpBytesWritten += 4L + len;
             int n = ++dumpPkts;

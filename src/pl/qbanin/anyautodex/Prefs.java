@@ -475,6 +475,7 @@ public final class Prefs {
 
     public static void setDexDumpEnabled(Context c, boolean on) {
         p(c).edit().putBoolean("dex_dump", on).apply();
+        DexSession.get().setDexDumpEnabled(on); // cache for the per-datagram dump path
     }
 
     // Quality profile: resolution + auto-resolution only (DPI stays a separate setting).
