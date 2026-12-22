@@ -110,18 +110,18 @@ public final class Touch {
         dragStart.clear();
         width = Math.max(1, w);
         height = Math.max(1, hgt);
-        slop = 10f * dpi / 160f; // a bit over ViewConfiguration's 8 dp touch slop
+        slop = TouchMath.slopForDpi(dpi); // a bit over ViewConfiguration's 8 dp touch slop
         Rect r = visible != null && !visible.isEmpty() ? visible : new Rect(0, 0, width, height);
         cx = clampX(r.exactCenterX());
         cy = clampY(r.exactCenterY());
     }
 
     private float toX(float px) {
-        return clampX(px * sx + ox);
+        return TouchMath.map(px, sx, ox, width);
     }
 
     private float toY(float py) {
-        return clampY(py * sy + oy);
+        return TouchMath.map(py, sy, oy, height);
     }
 
     public void click(float px, float py) {
@@ -196,12 +196,12 @@ public final class Touch {
                 dragStart.clear();
                 x = toX(fx);
                 y = toY(fy);
-                span = Math.max(slop * 4, Math.min(width, height) / 8f);
+                span = TouchMath.pinchSpanInitial(slop, width, height);
                 begin(PINCH);
             }
             x = toX(fx);
             y = toY(fy);
-            span = Math.max(slop, Math.min(span * factor, Math.max(width, height) / 2f));
+            span = TouchMath.pinchSpanNext(span, factor, slop, width, height);
             emit2(MotionEvent.ACTION_MOVE);
             h.removeCallbacks(end);
             h.postDelayed(end, PINCH_END_MS);
@@ -270,8 +270,8 @@ public final class Touch {
 
     private void beginDrag(float dirX, float dirY) {
         begin(DRAG);
-        float len = (float) Math.hypot(dirX, dirY);
-        if (len > 0) moveBy(dirX / len * slop, dirY / len * slop);
+        float[] step = TouchMath.slopStep(dirX, dirY, slop);
+        if (step != null) moveBy(step[0], step[1]);
     }
 
     private void flingStep(int g, float vx, float vy, int i) {
@@ -348,10 +348,10 @@ public final class Touch {
     }
 
     private float clampX(float v) {
-        return Math.max(0, Math.min(width - 1, v));
+        return TouchMath.clamp(v, width);
     }
 
     private float clampY(float v) {
-        return Math.max(0, Math.min(height - 1, v));
+        return TouchMath.clamp(v, height);
     }
 }

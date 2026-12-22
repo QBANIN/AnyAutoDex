@@ -22,7 +22,11 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/DragStart.java \
       src/pl/qbanin/anyautodex/FitMap.java \
       src/pl/qbanin/anyautodex/FloatingDexLogic.java \
-      src/pl/qbanin/anyautodex/DexDisplayDensity.java"
+      src/pl/qbanin/anyautodex/DexDisplayDensity.java \
+      src/pl/qbanin/anyautodex/ContentRect.java \
+      src/pl/qbanin/anyautodex/TouchMath.java \
+      src/pl/qbanin/anyautodex/Sps.java \
+      src/pl/qbanin/anyautodex/AnnexBScanner.java"
 rm -rf build/test-classes
 mkdir -p build/test-classes
 "$JAVAC" --release 17 -nowarn -encoding UTF-8 -d build/test-classes $PURE \
