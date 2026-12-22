@@ -362,6 +362,7 @@
     <string name="floating_button_no_permission">The floating button needs the overlay permission</string>
     <string name="floating_button_notification">Floating DeX button is on</string>
     <string name="floating_button_notification_stop">Turn off</string>
+    <string name="floating_button_off_desc">Hide the floating button</string>
     <string name="floating_button_cd">%1$s. Touch to expand.</string>
     <string name="floating_button_cd_collapse">%1$s. Touch to collapse.</string>
     <string name="floating_button_panel_cd">DeX controls</string>
