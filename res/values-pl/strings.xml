@@ -353,6 +353,8 @@
     <string name="floating_button_touchpad_desc">Steruj ekranem auta i pisz</string>
     <string name="floating_button_no_permission">Pływający przycisk potrzebuje uprawnienia nakładki</string>
     <string name="floating_button_notification">Pływający przycisk DeX jest włączony</string>
+    <string name="floating_button_notification_stop">Wyłącz</string>
+    <string name="floating_button_off_desc">Ukryj pływający przycisk</string>
     <string name="floating_button_cd">%1$s. Dotknij, aby rozwinąć.</string>
     <string name="floating_button_cd_collapse">%1$s. Dotknij, aby zwinąć.</string>
     <string name="floating_button_panel_cd">Sterowanie DeX</string>
