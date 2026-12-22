@@ -35,10 +35,11 @@ import java.util.Date;
 import java.util.function.IntConsumer;
 /**
  * Settings (spec: docs/ui-dex-mode.md): display mode (apps / Samsung DeX), the DeX session's
- * state and options, the in-car toggles that used to live in the phone's overflow menu, and
- * updates. Sections: Display mode, Finish setup, DeX session, In the car, DeX (visible in DeX
- * mode only, with a collapsible Advanced: DeX display), Advanced: Input & car controls,
- * Updates & support.
+ * Settings (spec: docs/ui-dex-mode.md, hub redesign PRIV-84): a hub of category buttons
+ * (Mode &amp; DeX session, DeX, Control &amp; input, In the car, Updates &amp; support,
+ * Diagnostics, Privacy &amp; trust) plus a conditional Finish-setup card; each category is
+ * its own screen in this one Activity. Display mode (apps / Samsung DeX), the DeX session's
+ * state and options, the in-car toggles and updates live behind those categories.
  */
 public final class SettingsActivity extends Activity {
     private ScrollView scroll;
@@ -50,17 +51,30 @@ public final class SettingsActivity extends Activity {
     // the "Type into DeX" field, when the session card shows one
     private EditText typeEdit;
     private boolean restoringType;
-    private boolean dexDisplayExpanded;
-    private boolean dexDisplayExpansionAnim;
-    private boolean inputExpansionAnim;
-    // Render order of the named groups on the single Settings screen (spec PRIV-80 §2).
-    private static final int GROUP_MODE = 1, GROUP_SETUP = 2, GROUP_DEX = 3,
-            GROUP_IN_CAR = 4, GROUP_INPUT = 5, GROUP_UPDATES = 6,
-            GROUP_DIAGNOSTICS = 7, GROUP_PRIVACY = 8;
-    private boolean inputAdvancedExpanded = true;
+    // Hub navigation (PRIV-84): null = hub, otherwise the category on screen.
+    private Category activeCategory;
+    // Hub scroll position, restored when returning from a category.
+    private int hubScrollY;
     // the session state already announced for screen readers (spec item 11), -1 = none yet
     private int announcedSession = -1;
 
+    private enum Category {
+        MODE_SESSION(R.string.settings_cat_mode_session, R.drawable.ic_apps),
+        DEX(R.string.settings_cat_dex, R.drawable.ic_shell),
+        INPUT(R.string.settings_cat_input, R.drawable.ic_touch),
+        IN_CAR(R.string.settings_cat_in_car, R.drawable.ic_car),
+        UPDATES(R.string.settings_cat_updates, R.drawable.ic_search),
+        DIAGNOSTICS(R.string.settings_cat_diagnostics, R.drawable.ic_phone_alert),
+        PRIVACY(R.string.settings_cat_privacy, R.drawable.ic_shield),
+        SETUP(R.string.settings_cat_setup, R.drawable.ic_check);
+
+        final int titleRes, iconRes;
+
+        Category(int titleRes, int iconRes) {
+            this.titleRes = titleRes;
+            this.iconRes = iconRes;
+        }
+    }
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -73,6 +87,15 @@ public final class SettingsActivity extends Activity {
         scroll = new ScrollView(this);
         scroll.addView(content);
         setContentView(scroll);
+        // Wide screens: keep the phone-shaped settings list capped at 720 dp and centred.
+        if (getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density > 720) {
+            ScrollView.LayoutParams lp = new ScrollView.LayoutParams(dp(720), ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+            content.setLayoutParams(lp);
+        }
+        // Back from a category returns to the hub (scroll restored); at the hub it exits.
+        // (No AndroidX here, so the plain onBackPressed override below does the job.)
         // Edge-to-edge (Android 15+): the content is drawn under the status bar and the title
         // bar; keep the first section clear of the top inset, like MainActivity does.
         scroll.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -106,47 +129,293 @@ public final class SettingsActivity extends Activity {
         super.onPause();
     }
 
+    @Override
+    public void onBackPressed() {
+        if (activeCategory != null) {
+            goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
     // ------------------------------------------------------------------ sections
 
     private void refresh() {
-        int sy = scroll.getScrollY();
+        refresh(false);
+    }
+
+    /** Rebuild the current screen: the hub, or the open category. startAtTop resets the scroll. */
+    private void refresh(boolean startAtTop) {
+        int sy = startAtTop ? 0 : scroll.getScrollY();
         TypeDraft draft = captureTypeDraft();
         content.removeAllViews();
-        // GROUP_MODE (1): display mode + DeX session card.
-        refreshMode();
-        if (sessionVisible()) {
-            if (sessionContainer == null) {
-                sessionContainer = new LinearLayout(this);
-                sessionContainer.setOrientation(LinearLayout.VERTICAL);
-            }
-            content.addView(sessionContainer);
-            refreshSessionInto(sessionContainer, draft);
+        if (activeCategory == null) {
+            refreshHub();
+        } else {
+            refreshCategory(activeCategory, draft);
         }
-        // GROUP_SETUP (2): finish setup, only while something is missing.
-        refreshSetup();
-        // GROUP_DEX (3): DeX-only switches + collapsible DeX display sub-group.
-        if (Prefs.displayModeIsDex(this)) refreshDex();
-        // GROUP_IN_CAR (4).
-        refreshInCar();
-        // GROUP_INPUT (5): control & input, expanded by default.
-        refreshInput();
-        // GROUP_UPDATES (6).
-        refreshUpdates();
-        // GROUP_DIAGNOSTICS (7): before Privacy (8), so it never pushes real settings down.
-        if (diagnosticsContainer == null) {
-            diagnosticsContainer = new LinearLayout(this);
-            diagnosticsContainer.setOrientation(LinearLayout.VERTICAL);
-        }
-        content.addView(diagnosticsContainer);
-        refreshDiagnosticsInto(diagnosticsContainer);
-        // GROUP_PRIVACY (8).
-        refreshTrust();
         // a state change shouldn't lose the scroll position (the rebuild during STARTING)
         scroll.post(() -> scroll.scrollTo(0, sy));
     }
 
+    private void openCategory(Category category) {
+        hubScrollY = scroll.getScrollY();
+        activeCategory = category;
+        refresh(true);
+        transitionIn();
+    }
+
+    private void goBack() {
+        activeCategory = null;
+        refresh(false);
+        scroll.post(() -> scroll.scrollTo(0, hubScrollY));
+        transitionIn();
+    }
+
+    /** 200 ms fade-in for a hub/category switch; a no-op under reduced motion. */
+    private void transitionIn() {
+        if (Ui.reducedMotion(this)) return;
+        content.setAlpha(0f);
+        content.animate().alpha(1f).setDuration(200).start();
+    }
+
+    /** The hub: an optional Finish-setup attention card, then one button per category. */
+    private void refreshHub() {
+        int[] setup = setupProgress();
+        if (setup[0] < setup[1]) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(0, 0, 0, 0);
+            card.setBackground(Ui.round(Ui.primaryContainer(this), dp(16)));
+            card.setLayoutParams(margins(dp(16), dp(8)));
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(64));
+            row.setPadding(dp(16), dp(8), dp(16), dp(8));
+            row.setContentDescription(getString(R.string.settings_cat_setup) + ": "
+                    + getString(R.string.settings_cat_setup_subtitle_fmt, setup[0], setup[1]));
+            row.setOnClickListener(v -> openCategory(Category.SETUP));
+            row.addView(iconContainer(R.drawable.ic_check, Ui.primaryContainer(this),
+                    Ui.onPrimaryContainer(this)));
+            TextView title = Ui.text(this, getString(R.string.settings_cat_setup), 14, true,
+                    Ui.onPrimaryContainer(this));
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(dp(12), 0, 0, 0);
+            row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            TextView sub = Ui.text(this,
+                    getString(R.string.settings_cat_setup_subtitle_fmt, setup[0], setup[1]),
+                    13, false, Ui.onPrimaryContainer(this));
+            sub.setPadding(dp(12), 0, 0, 0);
+            row.addView(sub);
+            row.addView(chevron(Ui.onPrimaryContainer(this)));
+            card.addView(row);
+            content.addView(card);
+        }
+        LinearLayout hubCard = new LinearLayout(this);
+        hubCard.setOrientation(LinearLayout.VERTICAL);
+        hubCard.setBackground(Ui.round(Ui.surface(this), dp(16)));
+        hubCard.setLayoutParams(margins(dp(16), dp(8)));
+        Category[] order = {
+                Category.MODE_SESSION, Category.DEX, Category.INPUT, Category.IN_CAR,
+                Category.UPDATES, Category.DIAGNOSTICS, Category.PRIVACY};
+        for (Category c : order) {
+            if (c == Category.DEX && !Prefs.displayModeIsDex(this)) continue; // DeX settings are DeX-mode only
+            if (hubCard.getChildCount() > 0) {
+                View divider = new View(this);
+                divider.setBackgroundColor(Ui.outlineVariant(this));
+                divider.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+                hubCard.addView(divider);
+            }
+            hubCard.addView(categoryRow(c));
+        }
+        content.addView(hubCard);
+    }
+
+    /** One hub row: 40 dp icon container, title, live subtitle, chevron. Min 64 dp. */
+    private LinearLayout categoryRow(Category c) {
+        boolean sessionError = c == Category.MODE_SESSION && DexSession.get().state() == DexSession.ERROR;
+        int containerBg = sessionError ? Ui.errorContainer(this) : Ui.primaryContainer(this);
+        int iconTint = sessionError ? Ui.onErrorContainer(this) : Ui.onPrimaryContainer(this);
+        String title = getString(c.titleRes);
+        String subtitle = categorySubtitle(c);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(64));
+        row.setPadding(dp(16), dp(8), dp(16), dp(8));
+        row.setFocusable(true);
+        row.setContentDescription(title + ": " + subtitle);
+        row.setOnClickListener(v -> openCategory(c));
+        row.addView(iconContainer(c.iconRes, containerBg, iconTint));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(12), 0, 0, 0);
+        TextView t = Ui.text(this, title, 14, true, Ui.onSurface(this));
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(t, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView s = Ui.text(this, subtitle, 13, false, Ui.onSurfaceVariant(this));
+        s.setMaxLines(2);
+        s.setEllipsize(TextUtils.TruncateAt.END);
+        s.setPadding(0, dp(2), 0, 0);
+        texts.addView(s, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(chevron(Ui.onSurfaceVariant(this)));
+        return row;
+    }
+
+    /** The live one-line summary under a hub row title (PRIV-84 §4). */
+    private String categorySubtitle(Category c) {
+        switch (c) {
+            case MODE_SESSION:
+                if (!Prefs.displayModeIsDex(this)) return getString(R.string.common_apps);
+                return getString(R.string.settings_cat_mode_session_dex_fmt,
+                        DexSession.label(this, DexSession.get().state(), DexSession.get().errorReason()));
+            case DEX: {
+                String resolution = Prefs.dexResolutionAuto(this)
+                        ? getString(R.string.settings_resolution_auto)
+                        : Prefs.dexW(this) + " × " + Prefs.dexH(this);
+                return getString(R.string.settings_cat_dex_subtitle_fmt, resolution, Prefs.dexDpi(this));
+            }
+            case INPUT:
+                return getString(R.string.settings_cat_input_subtitle_fmt,
+                        String.valueOf(Prefs.touchpadSensitivity(this)),
+                        Prefs.navRight(this) ? getString(R.string.settings_nav_right)
+                                : getString(R.string.settings_nav_left));
+            case IN_CAR:
+                return getString(R.string.settings_cat_in_car_subtitle_fmt,
+                        cap(Prefs.fullScreen(this) ? getString(R.string.settings_report_on)
+                                : getString(R.string.settings_report_off)),
+                        Prefs.keyboardOnCar(this) ? getString(R.string.settings_keyboard_on_car)
+                                : getString(R.string.settings_keyboard_on_phone));
+            case UPDATES:
+                return getString(R.string.settings_cat_updates_subtitle_fmt,
+                        cap(Prefs.autoUpdate(this) ? getString(R.string.settings_report_on)
+                                : getString(R.string.settings_report_off)));
+            case DIAGNOSTICS: {
+                long last = Prefs.lastDexSuccessAt(this);
+                return getString(R.string.settings_cat_diagnostics_subtitle_fmt,
+                        last > 0 ? formatWhen(last) : cap(getString(R.string.settings_report_never)),
+                        Prefs.dexStarts(this), Prefs.dexSuccesses(this), Prefs.dexErrors(this));
+            }
+            case PRIVACY:
+                return getString(R.string.settings_cat_privacy_subtitle);
+            case SETUP: {
+                int[] setup = setupProgress();
+                return getString(R.string.settings_cat_setup_subtitle_fmt, setup[0], setup[1]);
+            }
+            default:
+                return "";
+        }
+    }
+
+    private static String cap(String s) {
+        return s == null || s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    /** A 40 dp icon container (12 dp radius) with a decorative 24 dp icon inside. */
+    private LinearLayout iconContainer(int iconRes, int bg, int tint) {
+        LinearLayout box = new LinearLayout(this);
+        box.setBackground(Ui.round(bg, dp(12)));
+        box.setGravity(Gravity.CENTER);
+        box.setLayoutParams(new LinearLayout.LayoutParams(dp(40), dp(40)));
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, iconRes, tint));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        return box;
+    }
+
+    private ImageView chevron(int tint) {
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, R.drawable.ic_chevron_right, tint));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        iv.setLayoutParams(new LinearLayout.LayoutParams(dp(24), dp(24)));
+        return iv;
+    }
+
+    /** A category screen: back bar (48 dp target, category title 17 sp), then the category body. */
+    private void refreshCategory(Category category, TypeDraft draft) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setMinimumHeight(dp(48));
+        bar.setPadding(0, dp(8), 0, dp(8));
+        LinearLayout back = new LinearLayout(this);
+        back.setGravity(Gravity.CENTER);
+        back.setMinimumWidth(dp(48));
+        back.setMinimumHeight(dp(48));
+        back.setContentDescription(getString(R.string.common_back));
+        back.setOnClickListener(v -> goBack());
+        ImageView backIcon = new ImageView(this);
+        backIcon.setImageDrawable(Ui.icon(this, R.drawable.ic_back, Ui.onSurface(this)));
+        backIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        back.addView(backIcon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        bar.addView(back);
+        TextView title = Ui.title(this, getString(category.titleRes));
+        title.setPadding(dp(4), 0, 0, 0);
+        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        content.addView(bar);
+        switch (category) {
+            case MODE_SESSION:
+                refreshMode(content);
+                if (sessionVisible()) {
+                    if (sessionContainer == null) {
+                        sessionContainer = new LinearLayout(this);
+                        sessionContainer.setOrientation(LinearLayout.VERTICAL);
+                    }
+                    content.addView(sessionContainer);
+                    refreshSessionInto(sessionContainer, draft);
+                } else {
+                    LinearLayout card = card();
+                    TextView info = Ui.text(this, getString(R.string.settings_cat_session_hidden),
+                            14, false, Ui.onSurfaceVariant(this));
+                    info.setPadding(0, dp(8), 0, dp(8));
+                    card.addView(info);
+                    content.addView(card);
+                }
+                break;
+            case DEX:
+                refreshDex(content);
+                break;
+            case INPUT:
+                refreshInput(content);
+                break;
+            case IN_CAR:
+                refreshInCar(content);
+                break;
+            case UPDATES:
+                refreshUpdates(content);
+                break;
+            case DIAGNOSTICS:
+                if (diagnosticsContainer == null) {
+                    diagnosticsContainer = new LinearLayout(this);
+                    diagnosticsContainer.setOrientation(LinearLayout.VERTICAL);
+                }
+                content.addView(diagnosticsContainer);
+                refreshDiagnosticsInto(diagnosticsContainer);
+                break;
+            case PRIVACY:
+                refreshTrust(content);
+                break;
+            case SETUP:
+                refreshSetupInto(content);
+                break;
+        }
+    }
+
     /** A session change rebuilds only the session card, keeping draft, focus and scroll. */
     private void refreshSessionOnly() {
+        if (activeCategory == null) {
+            refresh(); // hub subtitles carry the live session state
+            return;
+        }
+        if (activeCategory != Category.MODE_SESSION) return; // re-read on return to the category
         if (sessionVisible() != (sessionContainer != null && sessionContainer.getParent() == content)) {
             refresh(); // the card appeared or disappeared: the whole page needs the new layout
             return;
@@ -207,8 +476,7 @@ public final class SettingsActivity extends Activity {
         if (draft.focused) et.post(() -> et.requestFocus());
     }
 
-    private void refreshMode() {
-        content.addView(groupHeader(getString(R.string.settings_group_mode)));
+    private void refreshMode(LinearLayout target) {
         boolean dexMode = Prefs.displayModeIsDex(this);
         boolean supported = DexSession.dexSupported();
         boolean usable = DexSession.dexUsable();
@@ -226,7 +494,7 @@ public final class SettingsActivity extends Activity {
         dex.setLayoutParams(half);
         segs.addView(apps);
         segs.addView(dex);
-        content.addView(segs);
+        target.addView(segs);
 
         styleSegment(apps, !dexMode, busy);
         styleSegment(dex, dexMode, busy || !usable);
@@ -235,13 +503,13 @@ public final class SettingsActivity extends Activity {
         if (!usable) {
             note = Ui.text(this, getString(R.string.settings_dex_requires_samsung), 14, false, Ui.text2(this));
             note.setPadding(0, dp(8), 0, 0);
-            content.addView(note);
+            target.addView(note);
         } else if (!supported) {
             // no samsung dex api here: the service runs a "DeX-like" desktop on its own
             // virtual display instead (DisplayService.aospDex)
             note = Ui.text(this, getString(R.string.settings_dex_no_samsung), 14, false, Ui.text2(this));
             note.setPadding(0, dp(8), 0, 0);
-            content.addView(note);
+            target.addView(note);
         }
     }
 
@@ -382,65 +650,47 @@ public final class SettingsActivity extends Activity {
         restoreTypeDraft(draft);
     }
 
-    private void refreshDex() {
-        content.addView(groupHeader(getString(R.string.settings_dex_header)));
-        LinearLayout card = card();
-        card.addView(switchRow(getString(R.string.settings_dex_autostart),
+    private void refreshDex(LinearLayout target) {
+        sectionLabel(target, getString(R.string.settings_dex_session_behaviour));
+        LinearLayout behaviour = card();
+        behaviour.addView(switchRow(getString(R.string.settings_dex_autostart),
                 getString(R.string.settings_dex_autostart_desc),
                 Prefs.dexAutoStart(this),
                 (sw, on) -> Prefs.setDexAutoStart(this, on)));
-        card.addView(switchRow(getString(R.string.settings_dex_stop_on_disconnect),
+        behaviour.addView(switchRow(getString(R.string.settings_dex_stop_on_disconnect),
                 getString(R.string.settings_dex_stop_desc),
                 Prefs.dexStopOnDisconnect(this),
                 (sw, on) -> Prefs.setDexStopOnDisconnect(this, on)));
-        content.addView(card);
-        // Advanced: DeX display — collapsed by default, expanded state only in memory
-        int count = 4 + (Prefs.dexCustom(this) ? 2 : 0);
-        content.addView(advancedHeader(getString(R.string.settings_advanced_dex_display_fmt, count),
-                dexDisplayExpanded, () -> {
-                    dexDisplayExpanded = !dexDisplayExpanded;
-                    if (dexDisplayExpanded) dexDisplayExpansionAnim = true;
-                    refresh();
-                }));
-        if (dexDisplayExpanded) {
-            LinearLayout adv = card();
-            int w = Prefs.dexW(this), h = Prefs.dexH(this);
-            adv.addView(optionRow(getString(R.string.settings_resolution),
-                    getString(R.string.settings_resolution_desc),
-                    Prefs.dexResolutionAuto(this) ? getString(R.string.settings_resolution_auto) : w + " × " + h,
-                    v -> chooseResolution()));
-            if (Prefs.dexCustom(this)) {
-                adv.addView(optionRow(getString(R.string.settings_custom_width),
-                        getString(R.string.settings_custom_width_desc),
-                        String.valueOf(w), v -> chooseCustomDim(true)));
-                adv.addView(optionRow(getString(R.string.settings_custom_height),
-                        getString(R.string.settings_custom_height_desc),
-                        String.valueOf(h), v -> chooseCustomDim(false)));
-            }
-            adv.addView(optionRow(getString(R.string.settings_quality_profile),
-                    getString(R.string.settings_quality_profile_desc),
-                    dexQualityLabel(Prefs.dexQualityProfile(this)), v -> chooseQualityProfile()));
-            adv.addView(switchRow(getString(R.string.settings_debug_dump),
-                    getString(R.string.settings_debug_dump_desc),
-                    Prefs.dexDumpEnabled(this),
-                    (sw, on) -> Prefs.setDexDumpEnabled(this, on)));
-            adv.addView(optionRow(getString(R.string.settings_dpi),
-                    getString(R.string.settings_dpi_desc),
-                    String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
-            content.addView(adv);
-            animateExpansion(adv, dexDisplayExpansionAnim);
-            dexDisplayExpansionAnim = false;
+        target.addView(behaviour);
+        sectionLabel(target, getString(R.string.settings_dex_display_section));
+        LinearLayout display = card();
+        int w = Prefs.dexW(this), h = Prefs.dexH(this);
+        display.addView(optionRow(getString(R.string.settings_resolution),
+                getString(R.string.settings_resolution_desc),
+                Prefs.dexResolutionAuto(this) ? getString(R.string.settings_resolution_auto) : w + " × " + h,
+                v -> chooseResolution()));
+        if (Prefs.dexCustom(this)) {
+            display.addView(optionRow(getString(R.string.settings_custom_width),
+                    getString(R.string.settings_custom_width_desc),
+                    String.valueOf(w), v -> chooseCustomDim(true)));
+            display.addView(optionRow(getString(R.string.settings_custom_height),
+                    getString(R.string.settings_custom_height_desc),
+                    String.valueOf(h), v -> chooseCustomDim(false)));
         }
+        display.addView(optionRow(getString(R.string.settings_quality_profile),
+                getString(R.string.settings_quality_profile_desc),
+                dexQualityLabel(Prefs.dexQualityProfile(this)), v -> chooseQualityProfile()));
+        display.addView(switchRow(getString(R.string.settings_debug_dump),
+                getString(R.string.settings_debug_dump_desc),
+                Prefs.dexDumpEnabled(this),
+                (sw, on) -> Prefs.setDexDumpEnabled(this, on)));
+        display.addView(optionRow(getString(R.string.settings_dpi),
+                getString(R.string.settings_dpi_desc),
+                String.valueOf(Prefs.dexDpi(this)), v -> chooseDpi()));
+        target.addView(display);
     }
 
-    private void refreshInput() {
-        content.addView(advancedHeader(getString(R.string.settings_group_input),
-                inputAdvancedExpanded, () -> {
-                    inputAdvancedExpanded = !inputAdvancedExpanded;
-                    if (inputAdvancedExpanded) inputExpansionAnim = true;
-                    refresh();
-                }));
-        if (!inputAdvancedExpanded) return;
+    private void refreshInput(LinearLayout target) {
         LinearLayout card = card();
         card.addView(optionRow(getString(R.string.settings_touchpad_sensitivity),
                 getString(R.string.settings_touchpad_sensitivity_desc),
@@ -458,42 +708,10 @@ public final class SettingsActivity extends Activity {
         card.addView(optionRow(getString(R.string.settings_touchpad_keyboard_phone),
                 getString(R.string.settings_touchpad_keyboard_phone_desc),
                 null, v -> { startActivity(new Intent(this, ControlModeActivity.class)); Ui.fade(this); }));
-        content.addView(card);
-        animateExpansion(card, inputExpansionAnim);
-        inputExpansionAnim = false;
+        target.addView(card);
     }
 
-    /** A collapsible group header (48 dp, chevron + title with the option count). */
-    private LinearLayout advancedHeader(String title, boolean expanded, Runnable toggle) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(48));
-        row.setPadding(dp(8), dp(8), dp(8), dp(8));
-        ImageView chevron = new ImageView(this);
-        chevron.setImageDrawable(Ui.icon(this,
-                expanded ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right,
-                Ui.accent(this)));
-        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
-        TextView t = Ui.text(this, title, 14, true, Ui.text(this));
-        // One line on narrow screens: a long Polish title must ellipsize,
-        // not wrap to a second line under the chevron.
-        t.setSingleLine(true);
-        t.setEllipsize(TextUtils.TruncateAt.END);
-        t.setPadding(dp(12), 0, 0, 0);
-        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, dp(24), 0, 0);
-        row.setLayoutParams(lp);
-        row.setContentDescription(title);
-        row.setOnClickListener(v -> toggle.run());
-        return row;
-    }
-
-    private void refreshInCar() {
-        content.addView(groupHeader(getString(R.string.home_section_in_car)));
+    private void refreshInCar(LinearLayout target) {
         LinearLayout card = card();
         if (Prefs.last(this) == null) {
             // nothing has run on the car screen yet: say where to go (spec item 4)
@@ -532,7 +750,7 @@ public final class SettingsActivity extends Activity {
                 Prefs.keyboardOnCar(this)
                         ? getString(R.string.settings_keyboard_on_car) : getString(R.string.settings_keyboard_on_phone),
                 v -> chooseKeyboard()));
-        content.addView(card);
+        target.addView(card);
     }
 
     private void chooseKeyboard() {
@@ -571,8 +789,7 @@ public final class SettingsActivity extends Activity {
                 });
     }
 
-    private void refreshUpdates() {
-        content.addView(groupHeader(getString(R.string.settings_updates_support)));
+    private void refreshUpdates(LinearLayout target) {
         LinearLayout card = card();
         card.addView(switchRow(getString(R.string.settings_check_updates_auto),
                 getString(R.string.settings_check_updates_auto_desc),
@@ -596,19 +813,17 @@ public final class SettingsActivity extends Activity {
                     Prefs.resetOnboarding(this);
                     Toast.makeText(this, getString(R.string.settings_checklist_will_show), Toast.LENGTH_SHORT).show();
                 }));
-        content.addView(card);
+        target.addView(card);
     }
 
 
     // ------------------------------------------------------------------ building blocks
 
-    /** Animate a just-expanded sub-group card in (200 ms, Decelerate); instant under reduced motion. */
-    private void animateExpansion(LinearLayout card, boolean expanding) {
-        if (!expanding || Ui.reducedMotion(this)) return;
-        card.setAlpha(0f);
-        card.setTranslationY(dp(8));
-        card.animate().alpha(1f).translationY(0f).setDuration(200)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    /** A 14 sp medium section label above a card (only the DeX category needs one). */
+    private void sectionLabel(LinearLayout target, String label) {
+        TextView h = Ui.label(this, label);
+        h.setPadding(0, dp(16), 0, dp(8));
+        target.addView(h);
     }
 
     /** A named group title on the single Settings screen: 17 sp medium (Ui.title), onSurface. */
@@ -951,17 +1166,29 @@ public final class SettingsActivity extends Activity {
 
     /**
      * The one setup checklist (spec items 3+4): Shizuku running, AnyAuto allowed in it,
-     * DeX mode (when the phone has DeX), the car connected once. Shown until all work.
+     * DeX mode (when the phone has DeX), the car connected once. Returns {done, total};
+     * the hub shows the attention card while done &lt; total.
      */
-    private void refreshSetup() {
+    private int[] setupProgress() {
         Shell.State shell = Shell.state();
         boolean running = shell == Shell.State.READY || shell == Shell.State.CONNECTING;
         boolean allowed = shell == Shell.State.READY;
         boolean dexSupported = DexSession.dexSupported();
         boolean dexOn = Prefs.displayModeIsDex(this);
         boolean carEver = Prefs.last(this) != null;
-        if (running && allowed && (!dexSupported || dexOn) && carEver) return;
-        content.addView(groupHeader(getString(R.string.settings_finish_setup)));
+        int done = (running ? 1 : 0) + (allowed ? 1 : 0) + (dexSupported && dexOn ? 1 : 0) + (carEver ? 1 : 0);
+        int total = dexSupported ? 4 : 3;
+        return new int[]{done, total};
+    }
+
+    /** The Finish-setup checklist as a category screen (same rows and actions as before). */
+    private void refreshSetupInto(LinearLayout target) {
+        Shell.State shell = Shell.state();
+        boolean running = shell == Shell.State.READY || shell == Shell.State.CONNECTING;
+        boolean allowed = shell == Shell.State.READY;
+        boolean dexSupported = DexSession.dexSupported();
+        boolean dexOn = Prefs.displayModeIsDex(this);
+        boolean carEver = Prefs.last(this) != null;
         LinearLayout card = card();
         setupRow(card, getString(R.string.settings_setup_shizuku),
                 running ? getString(R.string.settings_status_running) : shell == Shell.State.NO_SHIZUKU ? getString(R.string.settings_status_not_installed) : getString(R.string.settings_status_not_running),
@@ -971,7 +1198,7 @@ public final class SettingsActivity extends Activity {
         if (dexSupported)
             setupRow(card, getString(R.string.settings_setup_dex_mode), dexOn ? getString(R.string.settings_status_on) : getString(R.string.settings_status_off), dexOn ? null : v -> selectMode("dex"));
         setupRow(card, getString(R.string.settings_setup_connected), carEver ? getString(R.string.settings_status_yes) : getString(R.string.settings_status_not_yet), null);
-        content.addView(card);
+        target.addView(card);
     }
 
     private void setupRow(LinearLayout card, String title, String value, View.OnClickListener fix) {
@@ -1084,8 +1311,7 @@ public final class SettingsActivity extends Activity {
      * What AnyAuto does with the shell rights (spec item 6): the user should be able to answer
      * "what is this app doing in Shizuku?" without reading the README.
      */
-    private void refreshTrust() {
-        content.addView(groupHeader(getString(R.string.settings_group_privacy)));
+    private void refreshTrust(LinearLayout target) {
         LinearLayout card = card();
         String[] lines = {
                 getString(R.string.settings_trust_1),
@@ -1100,7 +1326,7 @@ public final class SettingsActivity extends Activity {
             t.setPadding(0, dp(2), 0, dp(2));
             card.addView(t);
         }
-        content.addView(card);
+        target.addView(card);
     }
 
     /** The app that is on the DeX display now, back with one tap (spec item 7). */
