@@ -66,10 +66,6 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private static final String TAG = "AnyAuto";
     // the car sends the visible and the stable area one after the other: resize once
     private static final long CONTENT_SETTLE_MS = 150;
-    // a gap between the stable area and the screen's edge this small is only the margin (12 px
-    // on the desktop head unit), not room for Android Auto's button (a column of 100 px, a band of
-    // 88 px) or the other card (far wider); in a card, a gap this small at the top is that band
-    private static final int MARGIN_DP = 32, CARD_BAND_DP = 128;
     // while the car shows AnyAuto: how often to ask whether the phone refused to stay dark
     private static final long FIGHT_CHECK_MS = 10_000;
 
@@ -1034,12 +1030,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * the band. Without full screen the view is the stable area, which the button stays out of.
      */
     private int navSkip(Rect r, boolean right) {
-        if (stable.isEmpty()) return right ? Math.round(80 * dpi / 160f) : 0;
-        int margin = Math.round(MARGIN_DP * dpi / 160f);
-        int column = right ? r.right - stable.right : stable.left - r.left;
-        if (column > margin) return column;
-        int band = stable.top - r.top;
-        return right && band > margin ? band : 0;
+        return ContentRect.navSkip(stable.isEmpty(),
+                new int[]{stable.left, stable.top, stable.right, stable.bottom},
+                new int[]{r.left, r.top, r.right, r.bottom}, right, dpi);
     }
 
     /**
@@ -1051,8 +1044,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * dashboard or launcher card see {@link #cardScreen(Rect)}.
      */
     private Rect fullScreen(Rect s) {
-        if (s.width() < screenW * 0.8f) return cardScreen(s);
-        return new Rect(0, 0, screenW, screenH);
+        int[] r = ContentRect.fullScreen(
+                new int[]{s.left, s.top, s.right, s.bottom}, screenW, screenH, dpi);
+        return new Rect(r[0], r[1], r[2], r[3]);
     }
 
     /**
@@ -1065,20 +1059,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * Google Maps' card ends too).
      */
     private Rect cardScreen(Rect s) {
-        int margin = Math.round(MARGIN_DP * dpi / 160f);
-        int left = s.left, right = screenW - s.right;
-        Rect r = new Rect(s);
-        if (left <= margin) {
-            r.left = 0;
-            if (right > margin) r.right = s.right + left;
-        }
-        if (right <= margin) {
-            r.right = screenW;
-            if (left > margin) r.left = s.left - right;
-        }
-        if (screenH - s.bottom <= margin) r.bottom = screenH;
-        if (s.top <= Math.round(CARD_BAND_DP * dpi / 160f)) r.top = 0;
-        return r;
+        int[] r = ContentRect.cardScreen(
+                new int[]{s.left, s.top, s.right, s.bottom}, screenW, screenH, dpi);
+        return new Rect(r[0], r[1], r[2], r[3]);
     }
 
     /**
