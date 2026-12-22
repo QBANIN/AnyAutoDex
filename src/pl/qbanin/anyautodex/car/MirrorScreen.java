@@ -23,6 +23,7 @@ import androidx.lifecycle.LifecycleOwner;
 
 import pl.qbanin.anyautodex.DexSession;
 import pl.qbanin.anyautodex.Mirror;
+import pl.qbanin.anyautodex.MirrorProblem;
 import pl.qbanin.anyautodex.Prefs;
 import pl.qbanin.anyautodex.R;
 
@@ -153,7 +154,7 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
 
     /** Problems only: a title and one sentence with the fix. */
     private void problem(NavigationTemplate.Builder b) {
-        Mirror.Problem p = mirror.problem();
+        MirrorProblem p = mirror.problem();
         if (p != null) {
             b.setNavigationInfo(new MessageInfo.Builder(p.title).setText(p.text)
                     .setImage(icon(R.drawable.ic_phone_alert)).build());
