@@ -96,7 +96,6 @@ public final class TouchMath {
     public static float fit(float v, float lo, float hi) {
         return lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v));
     }
-    }
 
     /**
      * The first drag move: {@code slop} px along {@code (dx, dy)}, so the app's own slop

@@ -152,6 +152,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private Runnable dexChanged;
     // a car Mirror has the display right now; the phone preview stays out of its way
     static volatile Mirror carShowing;
+    // the newest Mirror (the preview's when no car shows AnyAuto), for Headless's test gestures
+    private static volatile Mirror newest;
     private static final CopyOnWriteArrayList<Runnable> carListeners = new CopyOnWriteArrayList<>();
 
     public Mirror(Context context, Listener listener, boolean car) {
@@ -167,6 +169,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         touch = new Touch(io, this);
         Shell.addListener(this);
         DexSession.get().addListener(dexChanged);
+        newest = this;
     }
 
     /** A new or changed screen surface (size or dpi), from the main thread. */
@@ -500,6 +503,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         return carShowing;
     }
 
+    /** The Mirror a headless gesture goes to: the car, or the preview if none is showing. */
+    static Mirror forTests() {
+        return carShowing != null ? carShowing : newest;
+    }
+
     /**
      * A finger distance on the phone's touchpad, as fractions of the pad's size (main thread):
      * the pointer crosses the same fraction of the screen's content, times the sensitivity
@@ -566,6 +574,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         Shell.removeListener(this);
         DexSession.get().removeListener(dexChanged);
         if (carShowing == this) setCarShowing(null);
+        if (newest == this) newest = null;
         io.post(() -> {
             touch.cancel();
             IDisplayService s = pushedTo;
@@ -601,6 +610,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         Shell.removeListener(this);
         compositor.release();
         DexSession.get().removeListener(dexChanged);
+        if (newest == this) newest = null;
         thread.quitSafely();
     }
 

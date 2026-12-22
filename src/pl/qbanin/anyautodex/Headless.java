@@ -50,6 +50,59 @@ public final class Headless extends BroadcastReceiver {
             Log.i(TAG, "headless: virtual height " + Prefs.virtualHeight(c));
             return;
         }
+        // --es gesture <script>: play a gesture script ("tap x y", "scroll dx dy",
+        // "fling vx vy", "scale x y factor", "scalescroll x y factor dx dy" (scale then
+        // scroll by the focus's movement), separated by ';'; spaces after the verb are
+        // required, a script is one line). Played on a new thread, so onReceive returns at once.
+        // A gesture never needs the display service.
+        // --ei gesture <n>: play gesture n of the built-in set
+        // (0: pinch out, 1: pinch in, 2: scroll, 3: tap).
+        if (intent.hasExtra("gesture")) {
+            new Thread(() -> {
+                String script = intent.getStringExtra("gesture");
+                if (script == null && intent.hasExtra("gesture")) {
+                    int n = intent.getIntExtra("gesture", 0);
+                    script = n == 1 ? "scale 400 400 0.5" : n == 2 ? "scroll 0 200" : n == 3 ? "tap 400 400" : "scale 400 400 2.0";
+                }
+                if (script == null || script.isEmpty()) return;
+                for (String w : script.split(";")) {
+                    String[] a = w.trim().split("\\s+");
+                    if (a.length == 0 || a[0].isEmpty()) continue;
+                    Mirror m = Mirror.forTests();
+                    if (m == null) {
+                        Log.w(TAG, "headless gesture: no mirror");
+                        return;
+                    }
+                    float[] f = new float[7];
+                    for (int i = 1; i < a.length && i <= 6; i++) {
+                        try { f[i - 1] = Float.parseFloat(a[i]); } catch (NumberFormatException e) { f[i - 1] = 0; }
+                    }
+                    switch (a[0]) {
+                        case "tap":
+                            m.click(f[0], f[1]);
+                            break;
+                        case "scroll":
+                            m.scroll(f[0], f[1]);
+                            break;
+                        case "fling":
+                            m.fling(f[0], f[1]);
+                            break;
+                        case "scale":
+                            m.scale(f[0], f[1], f[2]);
+                            break;
+                        case "scalescroll":
+                            m.scale(f[0], f[1], f[2]);
+                            if (f[3] != 0 || f[4] != 0) m.scroll(f[3], f[4]);
+                            break;
+                        default:
+                            Log.w(TAG, "headless gesture: unknown verb " + a[0]);
+                    }
+                    try { Thread.sleep(120); } catch (InterruptedException e) { return; }
+                }
+                Log.i(TAG, "headless gesture done: " + script);
+            }).start();
+            return;
+        }
         }
         Shell.init(c);
         PendingResult result = goAsync();
