@@ -51,6 +51,7 @@ public final class Touch {
     private int width = 1, height = 1;
     private float slop = 10, cx, cy; // slop in px; centre of the visible area
     private float sx = 1f, sy = 1f; // input space (the car's content rect) -> display space
+    private float ox, oy; // display-space shift for absolute points (letterbox fit); deltas use sx/sy only
     private int mode = IDLE;
     private int gen; // gesture number, so stale fling steps stop
     private long downTime;
@@ -79,24 +80,55 @@ public final class Touch {
     /** Display size and dpi, and the part of it the car does not cover with its own buttons. */
     void area(int w, int hgt, int dpi, Rect visible, int srcW, int srcH) {
         h.post(() -> {
-            endNow();
-            dragStart.clear();
-            width = Math.max(1, w);
-            height = Math.max(1, hgt);
+            beginArea(w, hgt, dpi, visible);
+            ox = 0;
+            oy = 0;
             sx = srcW > 0 ? (float) width / srcW : 1f;
             sy = srcH > 0 ? (float) height / srcH : 1f;
-            slop = 10f * dpi / 160f; // a bit over ViewConfiguration's 8 dp touch slop
-            Rect r = visible != null && !visible.isEmpty() ? visible : new Rect(0, 0, width, height);
-            cx = clampX(r.exactCenterX());
-            cy = clampY(r.exactCenterY());
         });
+    }
+
+    /**
+     * DeX mode: {@code w}/{@code hgt} is the display touch lands on, but the video in
+     * {@code srcW}/{@code srcH} is a fit of that display into the {@code streamW}x{@code streamH}
+     * stream (letterboxed), so absolute points undo the fit like {@link FitMap} while deltas
+     * only scale. Without this a tap lands shifted by the letterbox bars.
+     */
+    void areaFit(int w, int hgt, int streamW, int streamH, int dpi, int srcW, int srcH) {
+        h.post(() -> {
+            beginArea(w, hgt, dpi, null);
+            float[] f = FitMap.affine(srcW, srcH, streamW, streamH, width, height);
+            sx = f[0];
+            ox = f[1];
+            sy = f[2];
+            oy = f[3];
+        });
+    }
+
+    private void beginArea(int w, int hgt, int dpi, Rect visible) {
+        endNow();
+        dragStart.clear();
+        width = Math.max(1, w);
+        height = Math.max(1, hgt);
+        slop = 10f * dpi / 160f; // a bit over ViewConfiguration's 8 dp touch slop
+        Rect r = visible != null && !visible.isEmpty() ? visible : new Rect(0, 0, width, height);
+        cx = clampX(r.exactCenterX());
+        cy = clampY(r.exactCenterY());
+    }
+
+    private float toX(float px) {
+        return clampX(px * sx + ox);
+    }
+
+    private float toY(float py) {
+        return clampY(py * sy + oy);
     }
 
     public void click(float px, float py) {
         h.post(() -> {
             endNow();
-            x = clampX(px * sx);
-            y = clampY(py * sy);
+            x = toX(px);
+            y = toY(py);
             dragStart.record(x, y);
             begin(TAP);
             h.postDelayed(end, TAP_MS);
@@ -107,8 +139,8 @@ public final class Touch {
     public void longClick(float px, float py) {
         h.post(() -> {
             endNow();
-            x = clampX(px * sx);
-            y = clampY(py * sy);
+            x = toX(px);
+            y = toY(py);
             dragStart.record(x, y);
             h.postDelayed(end, LONG_CLICK_MS);
         });
@@ -162,13 +194,13 @@ public final class Touch {
             if (mode != PINCH) {
                 endNow();
                 dragStart.clear();
-                x = clampX(fx * sx);
-                y = clampY(fy * sy);
+                x = toX(fx);
+                y = toY(fy);
                 span = Math.max(slop * 4, Math.min(width, height) / 8f);
                 begin(PINCH);
             }
-            x = clampX(fx * sx);
-            y = clampY(fy * sy);
+            x = toX(fx);
+            y = toY(fy);
             span = Math.max(slop, Math.min(span * factor, Math.max(width, height) / 2f));
             emit2(MotionEvent.ACTION_MOVE);
             h.removeCallbacks(end);
@@ -230,8 +262,8 @@ public final class Touch {
     /** A drag from an explicit press point, in input space (scaled and clamped like a tap). */
     private void startDrag(float dirX, float dirY, float ox, float oy) {
         endNow();
-        x = clampX(ox * sx);
-        y = clampY(oy * sy);
+        x = toX(ox);
+        y = toY(oy);
         gripActive = false;
         beginDrag(dirX, dirY);
     }

@@ -277,6 +277,22 @@ public final class PureLogicTest {
         check(Math.abs(FitMap.mapX(1000, 2000, 1000, 2000, 1000, 1600, 900) - 800f) < 1,
                 "fit x undoes pillarbox (" + FitMap.mapX(1000, 2000, 1000, 2000, 1000, 1600, 900) + ")");
         check(FitMap.mapX(0, 0, 1080, 1280, 800, 1600, 900) == 0, "fit returns 0 on bad size");
+        // affine: the Touch form of the same map — points via p*s+o, deltas via s alone.
+        // Car case: 1678x853 content, 1774x853 stream, 1920x1080 Desktop display.
+        float[] f = FitMap.affine(1678, 853, 1774, 853, 1920, 1080);
+        for (float px : new float[]{0f, 400f, 836f, 1677f}) {
+            check(Math.abs(Math.max(0f, Math.min(1919f, px * f[0] + f[1]))
+                    - FitMap.mapX(px, 1678, 853, 1774, 853, 1920, 1080)) < 2,
+                    "affine x matches mapX at " + px);
+            check(Math.abs(Math.max(0f, Math.min(1079f, px * f[2] + f[3]))
+                    - FitMap.mapY(px, 1678, 853, 1774, 853, 1920, 1080)) < 2,
+                    "affine y matches mapY at " + px);
+        }
+        check(f[1] < -100 && Math.abs(f[3]) < 1, "affine carries the pillarbox shift in x only: ox=" + f[1] + " oy=" + f[3]);
+        float[] id = FitMap.affine(1600, 900, 1600, 900, 1600, 900);
+        check(id[0] == 1f && id[1] == 0f && id[2] == 1f && id[3] == 0f, "affine identity when all sizes match");
+        float[] bad = FitMap.affine(0, 853, 1774, 853, 1920, 1080);
+        check(bad[0] == 1f && bad[1] == 0f && bad[2] == 1f && bad[3] == 0f, "affine identity on bad size");
     }
     private static void check(boolean cond, String name) {
         checks++;

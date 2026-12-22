@@ -1240,7 +1240,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             if (dexAttachedW == dw && dexAttachedH == dh) {
                 compositor.nav(navBar, navSkip, navRight, true);
                 int[] touchSize = dexTouchSize(s, dw, dh);
-                touch.area(touchSize[0], touchSize[1], Prefs.dexDpi(context), null, content.width(), content.height());
+                touch.areaFit(touchSize[0], touchSize[1], dw, dh, Prefs.dexDpi(context), content.width(), content.height());
                 setProblem(null);
                 return;
             }
@@ -1285,7 +1285,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
         compositor.nav(navBar, navSkip, navRight, true);
         int[] touchSize = dexTouchSize(s, dw, dh);
-        touch.area(touchSize[0], touchSize[1], Prefs.dexDpi(context), null, content.width(), content.height());
+        touch.areaFit(touchSize[0], touchSize[1], dw, dh, Prefs.dexDpi(context), content.width(), content.height());
         setProblem(null);
     }
 
@@ -1293,8 +1293,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * The size touch is scaled to in DeX mode: the display the input actually lands on
      * ({@link DisplayService#inputSize()} — the DeX "Desktop" display), not the WFD size the
      * video stream was made for. The compositor stretches that stream to fill {@code content},
-     * so touch must map {@code content} onto the input display the same way. Falls back to
-     * the WFD size when the service has no input display yet ({@code -1}) or cannot be asked.
+     * and {@link Touch#areaFit} undoes the fit of the input display inside the stream, so
+     * touch lands where the car shows it. Falls back to the WFD size when the service has
+     * no input display yet ({@code -1}) or cannot be asked.
      */
     private static int[] dexTouchSize(IDisplayService s, int fallbackW, int fallbackH) {
         try {

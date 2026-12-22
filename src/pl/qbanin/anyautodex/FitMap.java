@@ -15,6 +15,22 @@ package pl.qbanin.anyautodex;
 public final class FitMap {
     private FitMap() {}
 
+    /**
+     * The affine form of {@link #mapX}/{@link #mapY} for a point {@code p} in input space:
+     * {@code {sx, ox, sy, oy}} with {@code target = clamp(p * s + o)}. A delta in input space
+     * scales by {@code s} alone, so a drag can reuse the same factors without the offset.
+     * Returns identity factors when any size is not positive.
+     */
+    public static float[] affine(int srcW, int srcH, int streamW, int streamH, int targetW, int targetH) {
+        if (srcW <= 0 || srcH <= 0 || streamW <= 0 || streamH <= 0 || targetW <= 0 || targetH <= 0)
+            return new float[]{1f, 0f, 1f, 0f};
+        float scale = Math.min((float) streamW / targetW, (float) streamH / targetH); // fit inside stream
+        float offsetX = (streamW - targetW * scale) / 2f;
+        float offsetY = (streamH - targetH * scale) / 2f;
+        return new float[]{(streamW / (float) srcW) / scale, -offsetX / scale,
+                (streamH / (float) srcH) / scale, -offsetY / scale};
+    }
+
     /** Target x for a view x. Returns 0 when any size is not positive. */
     public static float mapX(float viewX, int viewW, int viewH, int streamW, int streamH,
                              int targetW, int targetH) {
