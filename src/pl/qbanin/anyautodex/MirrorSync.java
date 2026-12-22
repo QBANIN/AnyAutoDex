@@ -70,7 +70,7 @@ final class MirrorSync {
                 setProblem(MirrorProblems.dexProblem(host.context, ds.state(), ds.errorReason()));
                 return;
             }
-            if (host.dexActive) stopDex(s); // the DeX session ended: the virtual display takes back the host.screen
+            if (host.dexActive) { stopDex(s); host.applyContent(); } // the DeX session ended: the virtual display takes back the host.screen, and the bar returns to the user's pref
             // before the display is made: Android reads it only then. A change while the display
             // is up makes a new one, and the host.app moved to the phone with the old one: open it again
             Boolean stretch = Prefs.stretchPortrait(host.context);

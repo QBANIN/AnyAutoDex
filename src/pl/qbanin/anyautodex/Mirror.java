@@ -263,8 +263,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Android Auto's own button: shows or hides the navigation bar. */
     public void toggleNav() {
-        Prefs.setNavBar(context, !Prefs.navBar(context));
         io.post(() -> {
+            // In DeX the bar is auto-hidden while the pref still says shown: flip the
+            // effective state (not the raw pref), so one tap shows it, not two.
+            boolean effective = dexActive && !dexNavManual ? false : Prefs.navBar(context);
+            Prefs.setNavBar(context, !effective);
             if (dexActive) dexNavManual = true; // a manual show/hide in DeX beats the auto-hide
             applyContent();
         });
@@ -681,11 +684,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         int skip = 0;
         boolean right = Prefs.navRight(context);
         // full-width view only; with no app open there is nothing to cover, so the bar stays
-        // full-width view only; with no app open there is nothing to cover, so the bar stays.
+        // (outside DeX: in DeX only the pref counts, so Hide can hide it with app == null).
         // In DeX the bar auto-hides once on entry (full width for the stream); a manual
         // toggle/Hide during the session wins until the session ends. The auto-hide never
         // writes the navBar pref, so leaving DeX restores the user's pref as it was.
-        if (car && (Prefs.navBar(context) || app == null) && !(dexActive && !dexNavManual) && r.width() >= screenW * 0.8f) {
+        if (car && (Prefs.navBar(context) || (app == null && !dexActive)) && !(dexActive && !dexNavManual) && r.width() >= screenW * 0.8f) {
             int bw = Compositor.navWidth(screenW, dpi);
             // the bar itself goes to the top; its buttons start below Android Auto's button
             skip = MirrorGeometry.navSkip(r, right, stable, dpi);
