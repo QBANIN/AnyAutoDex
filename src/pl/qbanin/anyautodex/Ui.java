@@ -35,23 +35,19 @@ final class Ui {
     }
 
     static int accent(Context c) {
-        return night(c) ? sys(c, android.R.color.system_accent1_200, 0xFFADC6FF)
-                : sys(c, android.R.color.system_accent1_600, 0xFF1F5FBF);
+        return night(c) ? 0xFFADC6FF : 0xFF1F5FBF; // blue, not the device's Material You accent
     }
 
     static int onAccent(Context c) {
-        return night(c) ? sys(c, android.R.color.system_accent1_800, 0xFF002F67)
-                : sys(c, android.R.color.system_accent1_0, 0xFFFFFFFF);
+        return night(c) ? 0xFF002F67 : 0xFFFFFFFF;
     }
 
     static int accentContainer(Context c) {
-        return night(c) ? sys(c, android.R.color.system_accent1_700, 0xFF274A80)
-                : sys(c, android.R.color.system_accent1_100, 0xFFD8E3FF);
+        return night(c) ? 0xFF274A80 : 0xFFD8E3FF;
     }
 
     static int onAccentContainer(Context c) {
-        return night(c) ? sys(c, android.R.color.system_accent1_100, 0xFFD8E3FF)
-                : sys(c, android.R.color.system_accent1_900, 0xFF0B2D6B);
+        return night(c) ? 0xFFD8E3FF : 0xFF0B2D6B;
     }
 
     static int card(Context c) {

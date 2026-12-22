@@ -67,7 +67,10 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout sec = new LinearLayout(this);
         sec.setOrientation(LinearLayout.HORIZONTAL);
         sec.setPadding(dp(16), dp(16), dp(16), dp(4));
-        section = Ui.text(this, getString(R.string.home_section_in_car), 14, true, Ui.accent(this));
+        sec.addView(iconBox(R.drawable.ic_car, Ui.primaryContainer(this), Ui.onPrimaryContainer(this), 32, 8),
+                new LinearLayout.LayoutParams(dp(32), dp(32)));
+        section = Ui.text(this, getString(R.string.home_section_in_car), 14, true, Ui.onSurface(this));
+        section.setPadding(dp(12), 0, 0, 0);
         sec.addView(section, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         sectionCount = Ui.text(this, "", 14, false, Ui.text2(this));
         sec.addView(sectionCount);
@@ -82,13 +85,16 @@ public final class MainActivity extends Activity implements Shell.Listener {
         // above make the header taller than the screen.
         LinearLayout.LayoutParams emptyLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        emptyLp.bottomMargin = dp(72);
+        emptyLp.bottomMargin = dp(88); // 64 dp floating bar + its 12 dp margins + 12 dp gap
         header.addView(empty, emptyLp);
 
         list = new ListView(this);
         list.addHeaderView(header, null, false);
         list.setAdapter(adapter);
-        list.setDivider(null);
+        list.setDivider(new android.graphics.drawable.InsetDrawable(
+                new android.graphics.drawable.ColorDrawable(Ui.outlineVariant(this)),
+                dp(72), 0, dp(16), 0));
+        list.setDividerHeight(dp(1));
         list.setClipToPadding(false);
         list.setOnItemClickListener((parent, view, pos, id) -> {
             Apps.App a = (Apps.App) parent.getItemAtPosition(pos);
@@ -100,6 +106,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
         LinearLayout bottomBar = new LinearLayout(this);
         bottomBar.setOrientation(LinearLayout.HORIZONTAL);
         bottomBar.setGravity(Gravity.CENTER_VERTICAL);
+        bottomBar.setBackground(Ui.round(Ui.surface(this), dp(24)));
+        bottomBar.setPadding(dp(8), dp(8), dp(8), dp(8));
         Button settingsB = Ui.textButton(this, getString(R.string.common_settings));
         settingsB.setOnClickListener(v -> { startActivity(new Intent(this, SettingsActivity.class)); Ui.fade(this); });
         bottomBar.addView(settingsB, new LinearLayout.LayoutParams(
@@ -118,7 +126,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         root.addView(list, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48), Gravity.BOTTOM);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64), Gravity.BOTTOM);
         root.addView(bottomBar, bp);
         // the bar sits 12 dp above the navigation bar; the list can scroll its last row clear of it
         // the button sits 12 dp above the navigation bar; the list can scroll its last row clear of it
@@ -135,7 +143,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
             }
             bp.setMargins(dp(16), 0, dp(16), bottom + dp(12));
             bottomBar.setLayoutParams(bp);
-            list.setPadding(0, top, 0, bottom + dp(12 + 48 + 12));
+            list.setPadding(0, top, 0, bottom + dp(12 + 64 + 12));
             return insets;
         });
         setContentView(root);
@@ -622,10 +630,12 @@ public final class MainActivity extends Activity implements Shell.Listener {
         int tint = item.state == ChecklistState.OK || item.state == ChecklistState.RESOLVED
                 ? Ui.accent(this)
                 : item.state == ChecklistState.WAITING ? Ui.text2(this) : Ui.text(this);
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Ui.icon(this, item.icon, tint));
-        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        top.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        top.addView(iconBox(item.icon,
+                item.state == ChecklistState.OK || item.state == ChecklistState.RESOLVED
+                        ? Ui.primaryContainer(this) : Ui.surfaceContainer(this),
+                item.state == ChecklistState.OK || item.state == ChecklistState.RESOLVED
+                        ? Ui.onPrimaryContainer(this) : Ui.onSurfaceVariant(this), 40, 12),
+                new LinearLayout.LayoutParams(dp(40), dp(40)));
         if (item.state == ChecklistState.LOADING) {
             ProgressBar p = new ProgressBar(this);
             p.setIndeterminate(true);
@@ -716,13 +726,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
         c.setLayoutParams(lp);
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Ui.icon(this,
-                state == DexSession.ACTIVE ? R.drawable.ic_car
+        top.addView(iconBox(state == DexSession.ACTIVE ? R.drawable.ic_car
                         : error ? R.drawable.ic_phone_alert : R.drawable.ic_shell,
-                state == DexSession.ACTIVE ? Ui.primary(this) : error ? fg : Ui.onSurfaceVariant(this)));
-        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        top.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+                error ? Ui.errorContainer(this) : Ui.primaryContainer(this),
+                error ? Ui.onErrorContainer(this) : Ui.onPrimaryContainer(this), 40, 12),
+                new LinearLayout.LayoutParams(dp(40), dp(40)));
         TextView t = Ui.text(this, DexSession.label(this, state, reason), 16, true, fg);
         t.setPadding(dp(12), 0, 0, 0);
         top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -809,12 +817,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Ui.icon(this, icon, Ui.text(this)));
-        top.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        top.addView(iconBox(icon, Ui.primaryContainer(this), Ui.onPrimaryContainer(this), 40, 12),
+                new LinearLayout.LayoutParams(dp(40), dp(40)));
         TextView t = Ui.text(this, title, 16, true, Ui.text(this));
         t.setPadding(dp(12), 0, 0, 0);
-        top.addView(t);
+        top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         c.addView(top);
         TextView bt = Ui.text(this, body, 14, false, Ui.text2(this));
         bt.setPadding(0, dp(8), 0, 0);
@@ -859,9 +866,8 @@ public final class MainActivity extends Activity implements Shell.Listener {
         // the bar's height (48 dp + its 12 dp margins) below, like the list padding
         // does for the last row, so the state can also be scrolled clear of it.
         e.setPadding(dp(32), dp(16), dp(32), dp(24 + 12 + 48 + 12));
-        ImageView iv = new ImageView(this);
-        iv.setImageDrawable(Ui.icon(this, R.drawable.ic_car, Ui.text2(this)));
-        e.addView(iv, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        e.addView(iconBox(R.drawable.ic_car, Ui.primaryContainer(this), Ui.onPrimaryContainer(this), 64, 16),
+                new LinearLayout.LayoutParams(dp(64), dp(64)));
         TextView t = Ui.text(this, getString(R.string.home_no_apps_yet), 18, true, Ui.text(this));
         t.setPadding(0, dp(16), 0, dp(8));
         t.setGravity(Gravity.CENTER);
@@ -960,7 +966,11 @@ public final class MainActivity extends Activity implements Shell.Listener {
                 r = new Row();
                 LinearLayout row = new LinearLayout(MainActivity.this);
                 row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setMinimumHeight(dp(56));
                 row.setPadding(dp(16), dp(8), dp(8), dp(8));
+                row.setBackground(new android.graphics.drawable.RippleDrawable(
+                        android.content.res.ColorStateList.valueOf(Ui.primary(MainActivity.this) & 0x1AFFFFFF),
+                        null, Ui.round(0x00000000, 0)));
                 r.icon = new ImageView(MainActivity.this);
                 row.addView(r.icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
                 r.label = Ui.text(MainActivity.this, "", 16, false, Ui.text(MainActivity.this));
@@ -988,6 +998,18 @@ public final class MainActivity extends Activity implements Shell.Listener {
         ImageView icon;
         TextView label;
         Button tryIt;
+    }
+
+    /** A rounded icon container (hub language): tinted icon centred in a coloured box. */
+    private LinearLayout iconBox(int iconRes, int bg, int tint, int sizeDp, int radiusDp) {
+        LinearLayout box = new LinearLayout(this);
+        box.setBackground(Ui.round(bg, dp(radiusDp)));
+        box.setGravity(Gravity.CENTER);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(Ui.icon(this, iconRes, tint));
+        iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(iv, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        return box;
     }
 
     private int dp(float v) {
