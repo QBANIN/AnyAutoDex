@@ -497,8 +497,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         MotionEvent copy = MotionEvent.obtain(e);
         copy.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
         io.post(() -> {
-            copy.offsetLocation(-content.left, -content.top);
-            if (contentScale != 1f) copy.scale(contentScale, contentScale);
+            if (contentScale != 1f) {
+                android.graphics.Matrix m = new android.graphics.Matrix();
+                m.setTranslate(-content.left, -content.top);
+                m.postScale(contentScale, contentScale);
+                copy.transform(m);
+            } else {
+                copy.offsetLocation(-content.left, -content.top);
+            }
             inject(copy);
         });
     }

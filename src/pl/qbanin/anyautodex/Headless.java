@@ -43,6 +43,7 @@ public final class Headless extends BroadcastReceiver {
             Mirror.settingsChanged();
             Log.i(TAG, "headless: navigation bar on the " + (Prefs.navRight(c) ? "right" : "left"));
             return;
+        }
         // --ei vheight <px>: the setting "Display resolution" (0 = car native)
         if (intent.hasExtra("vheight")) {
             Prefs.setVirtualHeight(c, intent.getIntExtra("vheight", 0));
@@ -102,7 +103,6 @@ public final class Headless extends BroadcastReceiver {
                 Log.i(TAG, "headless gesture done: " + script);
             }).start();
             return;
-        }
         }
         Shell.init(c);
         PendingResult result = goAsync();
