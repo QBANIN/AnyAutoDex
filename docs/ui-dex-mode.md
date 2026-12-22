@@ -116,7 +116,7 @@ Warianty:
 ## 7. Ekran auta w trybie DeX
 
 - **Powierzchnia**: pełny, full-bleed stream DeX (scrcpy/MediaCodec) zamiast siatki aplikacji — tak samo, jak `MirrorScreen` robi to dziś dla lustra.
-- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): pasek **zawsze rysuje 5 ikon** (`Back`, `Apps`, `Keyboard`, `Close`, `Hide`) — geometria paska jest stała między trybami, pozycje ikon nie przeskakują (rozstrzygnięcie §14, pkt 2). W trybie DeX znaczenie przycisków:
+- **Nawigacja AnyAuto** (istniejący pionowy pasek; domyślnie lewa krawędź): przy wejściu do aktywnej sesji DeX pasek jest **automatycznie ukrywany** (stream DeX dostaje pełną szerokość, bez rezerwowanych 72 dp) — ukrycie jest jednorazowe na wejście, bez zapisu do prefa `navBar`; ręczne pokazanie przyciskiem Android Auto (`Mirror.toggleNav()`) w tej samej sesji działa i nie jest przy kolejnych syncach chowane, przycisk `Hide` chowa go z powrotem. Po wyjściu z DeX pasek wraca do stanu z prefa sprzed wejścia (chyba że zmieniono go ręcznie w trakcie DeX). Gdy pasek jest ręcznie pokazany, rysuje 5 ikon (`Back`, `Apps`, `Keyboard`, `Close`, `Hide`) — geometria paska jest stała między trybami, pozycje ikon nie przeskakują (rozstrzygnięcie §14, pkt 2). W trybie DeX znaczenie przycisków:
   | Przycisk | Znaczenie w trybie DeX |
   |---|---|
   | `Back` | `KEYCODE_BACK` na displayu DeX |

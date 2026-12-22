@@ -70,7 +70,7 @@ final class MirrorSync {
                 setProblem(MirrorProblems.dexProblem(host.context, ds.state(), ds.errorReason()));
                 return;
             }
-            if (host.dexActive) stopDex(s); // the DeX session ended: the virtual display takes back the host.screen
+            if (host.dexActive) { stopDex(s); host.applyContent(); } // the DeX session ended: the virtual display takes back the host.screen, and the bar returns to the user's pref
             // before the display is made: Android reads it only then. A change while the display
             // is up makes a new one, and the host.app moved to the phone with the old one: open it again
             Boolean stretch = Prefs.stretchPortrait(host.context);
@@ -152,6 +152,7 @@ final class MirrorSync {
         // the host.car shows DeX from here on: the phone preview gives its decoder the video socket
         // back (its onCarShowingChanged stops the preview stream), the retry below picks it up
         Mirror.setCarShowing(host);
+        boolean wasDexActive = host.dexActive; // a refit reattaches inside one session; only a fresh entry resets the manual override
         if (host.dexActive) {
             if (host.dexAttachedW == dw && host.dexAttachedH == dh) {
                 host.compositor.nav(host.navBar, host.navSkip, host.navRight, true);
@@ -200,7 +201,8 @@ final class MirrorSync {
             setProblem(new MirrorProblem(host.context.getString(R.string.car_cant_start_dex_video), String.valueOf(e)));
             return;
         }
-        host.compositor.nav(host.navBar, host.navSkip, host.navRight, true);
+        if (!wasDexActive) host.dexNavManual = false; // entering DeX: the bar auto-hides again
+        host.applyContent(); // recomputes the bar (auto-hidden in DeX) and re-syncs with the full-width content
         int[] touchSize = MirrorGeometry.dexTouchSize(s, dw, dh);
         int[] streamSize = MirrorGeometry.dexStreamSize(s, dw, dh);
         host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1], Prefs.dexDpi(host.context), host.content.width(), host.content.height());
@@ -341,6 +343,7 @@ final class MirrorSync {
                 }
                 break;
             case Compositor.NAV_HIDE:
+                if (host.dexActive) host.dexNavManual = true; // manual Hide in DeX beats the auto-hide
                 Prefs.setNavBar(host.context, false);
                 host.applyContent();
                 host.main.post(host.listener::onMirrorChanged);

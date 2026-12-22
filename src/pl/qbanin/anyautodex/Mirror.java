@@ -136,7 +136,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     // DeX mode: the DeX session (its own display) feeds the compositor through its WFD stream
      DexStream dexStream;
      Surface dexSurface;
-     boolean dexActive;
+    boolean dexActive;
+    boolean dexNavManual; // the user showed/hid the bar during this DeX session: the auto-hide stops winning
      int dexAttachedW, dexAttachedH; // size the DeX decoder was attached for; 0 = none attached
      int dexRetries; // review M1: retries while the phone preview holds the video socket
      boolean vdPaused; // the virtual display is paused, its surface given to the decoder
@@ -262,8 +263,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Android Auto's own button: shows or hides the navigation bar. */
     public void toggleNav() {
-        Prefs.setNavBar(context, !Prefs.navBar(context));
-        io.post(this::applyContent);
+        io.post(() -> {
+            // In DeX the bar is auto-hidden while the pref still says shown: flip the
+            // effective state (not the raw pref), so one tap shows it, not two.
+            boolean effective = dexActive && !dexNavManual ? false : Prefs.navBar(context);
+            Prefs.setNavBar(context, !effective);
+            if (dexActive) dexNavManual = true; // a manual show/hide in DeX beats the auto-hide
+            applyContent();
+        });
         main.post(listener::onMirrorChanged);
     }
 
@@ -677,7 +684,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         int skip = 0;
         boolean right = Prefs.navRight(context);
         // full-width view only; with no app open there is nothing to cover, so the bar stays
-        if (car && (Prefs.navBar(context) || app == null) && r.width() >= screenW * 0.8f) {
+        // (outside DeX: in DeX only the pref counts, so Hide can hide it with app == null).
+        // In DeX the bar auto-hides once on entry (full width for the stream); a manual
+        // toggle/Hide during the session wins until the session ends. The auto-hide never
+        // writes the navBar pref, so leaving DeX restores the user's pref as it was.
+        if (car && (Prefs.navBar(context) || (app == null && !dexActive)) && !(dexActive && !dexNavManual) && r.width() >= screenW * 0.8f) {
             int bw = Compositor.navWidth(screenW, dpi);
             // the bar itself goes to the top; its buttons start below Android Auto's button
             skip = MirrorGeometry.navSkip(r, right, stable, dpi);
@@ -750,7 +761,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     void call(Call c) {
         IDisplayService s = pushedTo;
-        if (s == null || displayId < 0) return;
+        if (s == null || (displayId < 0 && !dexActive)) return; // in DeX no virtual display exists; DisplayService routes to the DeX display
         try {
             c.call(s);
         } catch (RemoteException e) {
