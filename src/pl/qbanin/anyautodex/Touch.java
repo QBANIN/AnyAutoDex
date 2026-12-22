@@ -249,7 +249,6 @@ public final class Touch {
         advanceGrip();
         if (done) endNow();
         else h.postDelayed(() -> flingStep(g, vx, vy, i + 1), FLING_STEP_MS);
-        }
     }
 
     /** A grip drag moved the window: the title bar moved with the finger, so the grip follows. */
