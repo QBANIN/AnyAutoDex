@@ -103,6 +103,9 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     // worker thread state
      Surface screen;           // the car's (or the preview's) surface, or null
      int screenW, screenH, dpi;
+    private boolean owner; // this Mirror drew into the screen last (surface handoffs race)
+    private android.os.IBinder screenId; // what tells the car's surfaces apart (surfaceId), or null
+    private final java.util.HashSet<android.os.IBinder> olderIds = new java.util.HashSet<>(); // surfaces already let go
     private final Rect stable = new Rect(), visible = new Rect();
     private Rect forced;              // the preview's simulated dashboard card
     final Rect content = new Rect();
@@ -175,20 +178,53 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     /** A new or changed screen surface (size or dpi), from the main thread. */
     public void surface(Surface s, int w, int h, int d) {
         io.post(() -> {
-            if (screen != s) {
-                compositor.detach();
-                drop(screen);
+            android.os.IBinder id = car ? surfaceId(s) : null;
+            if (id != null && olderIds.contains(id)) return; // a surface already let go
+            if (screen != s) letGo();
+            if (id != screenId) {
+                if (screenId != null) olderIds.add(screenId);
+                if (id != null) olderIds.remove(id); // the car may give an earlier one again
             }
             screen = s;
+            screenId = id;
             screenW = w;
             screenH = h;
             dpi = d;
-            compositor.attach(s, w, h);
-            io.removeCallbacks(applyContent);
-            applyContent();
-            // back from the apps grid with the pointer buttons still on: the ring comes back too
-            if (stepping) pointer.showPointer(true);
+            if (compositor.attach(s, w, h)) {
+                owner = true;
+                io.removeCallbacks(applyContent);
+                applyContent();
+                // back from the apps grid with the pointer buttons still on: the ring comes back too
+                if (stepping) pointer.showPointer(true);
+            } else if (owner) {
+                // A swap failed for the previous surface too: the display will not
+                // draw into it any more, so the next surface is the only way back.
+                io.removeCallbacks(applyContent);
+                applyContent();
+            }
         });
+    }
+
+    /**
+     * The buffer queue behind a surface: the same object for every copy of one surface that the
+     * car sends (Surface itself has no public identity). Null when it can't be read; the layout is
+     * Surface.writeToParcel's: name, single-buffered flag, a marker, the queue's binder.
+     */
+    static android.os.IBinder surfaceId(Surface s) {
+        if (s == null || !s.isValid()) return null;
+        android.os.Parcel p = android.os.Parcel.obtain();
+        try {
+            s.writeToParcel(p, 0);
+            p.setDataPosition(0);
+            p.readString();
+            p.readInt();
+            p.readInt();
+            return p.readStrongBinder();
+        } catch (RuntimeException e) {
+            return null;
+        } finally {
+            p.recycle();
+        }
     }
 
     /** The car's visible area (not covered right now) changed. */
@@ -223,12 +259,21 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      * have let go of it, because the host may destroy it as soon as this returns.
      */
     public void surfaceGone() {
+        surfaceGone(null);
+    }
+
+    /** As {@link #surfaceGone()}, for the surface that is going away (null: any). */
+    public void surfaceGone(Surface gone) {
         touch.cancel();
         CountDownLatch done = new CountDownLatch(1);
         io.post(() -> {
-            compositor.detach();
-            drop(screen);
+            if (gone != null && gone != screen) {
+                done.countDown(); // an older surface is gone: the new one stays
+                return;
+            }
+            letGo();
             screen = null;
+            screenId = null;
             // the template is gone, and pan mode with it: no tap at the pointer
             panning = false;
             io.removeCallbacks(pointer.pointerClickTask);
@@ -242,6 +287,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** Lets go of the screen surface (if this Mirror drew into it) and releases it. */
+    private void letGo() {
+        if (!compositor.detach()) return;
+        owner = false;
+        if (screenId != null) olderIds.add(screenId);
+        drop(screen);
     }
 
     /** The car shows AnyAuto's apps grid: AnyAuto is still in use, keep the phone dark. */

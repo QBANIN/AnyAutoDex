@@ -166,8 +166,9 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         return new Surface(texIn);
     }
 
-    /** Draws into this screen surface from now on (waits until done). */
-    void attach(Surface s, int w, int h) {
+    /** Draws into this screen surface from now on (waits until done); false if no EGL surface came up. */
+    boolean attach(Surface s, int w, int h) {
+        boolean[] ok = {false};
         runSync(() -> {
             dropWindow();
             try {
@@ -184,13 +185,16 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             surfaceW = w;
             surfaceH = h;
             renderOverlay();
-            draw();
+            ok[0] = draw();
         });
+        return ok[0];
     }
 
     /** Stops drawing into the screen surface and lets go of it (waits until done). */
-    void detach() {
-        runSync(this::dropWindow);
+    boolean detach() {
+        boolean[] ok = {false};
+        runSync(() -> ok[0] = dropWindow());
+        return ok[0];
     }
 
     /** Where in the screen surface the display goes, and so the size of {@link #input()}'s buffers. */
@@ -407,8 +411,9 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         return EGL14.eglChooseConfig(dpy, attrs, 0, out, 0, 1, n, 0) && n[0] > 0 ? out[0] : null;
     }
 
-    private void draw() {
-        if (window == EGL14.EGL_NO_SURFACE) return;
+    /** Draws one frame; false if the first swap failed (the surface is not ready yet). */
+    private boolean draw() {
+        if (window == EGL14.EGL_NO_SURFACE) return false;
         makeCurrent(window);
         GLES20.glViewport(0, 0, surfaceW, surfaceH);
         GLES20.glClearColor(0, 0, 0, 1);
@@ -435,7 +440,17 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, cursorDown ? cursorDownTex : cursorTex, FLIP_Y);
             GLES20.glDisable(GLES20.GL_BLEND);
         }
-        EGL14.eglSwapBuffers(dpy, window);
+        boolean ok = EGL14.eglSwapBuffers(dpy, window);
+        if (!ok) {
+            int e = EGL14.eglGetError();
+            if (e != EGL14.EGL_SUCCESS) {
+                // The surface is not ready yet (or is going away): let go of it, the
+                // caller re-attaches when the next surface arrives.
+                Log.w(TAG, "compositor: swap failed (0x" + Integer.toHexString(e) + ")");
+                dropWindow();
+            }
+        }
+        return ok;
     }
 
     private void quadWith(int prog, int pos, int tex, int texMatrix, int target, int textureId, float[] m) {
@@ -615,11 +630,13 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         cursorDpi = dpi;
     }
 
-    private void dropWindow() {
-        if (window == EGL14.EGL_NO_SURFACE) return;
+    /** Drops the window surface; true when there was one (so a caller knows it changed). */
+    private boolean dropWindow() {
+        if (window == EGL14.EGL_NO_SURFACE) return false;
         makeCurrent(pbuffer);
         EGL14.eglDestroySurface(dpy, window);
         window = EGL14.EGL_NO_SURFACE;
+        return true;
     }
 
     private void makeCurrent(EGLSurface s) {

@@ -203,8 +203,8 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
 
     @Override
     public void onSurfaceDestroyed(@NonNull SurfaceContainer s) {
-        Log.i(TAG, "surface destroyed");
-        mirror.surfaceGone();
+        Log.i(TAG, "surface destroyed" + (s.getSurface() == null ? " (the car doesn't say which)" : ""));
+        mirror.surfaceGone(s.getSurface());
     }
 
     @Override
