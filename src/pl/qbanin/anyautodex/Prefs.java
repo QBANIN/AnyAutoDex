@@ -311,7 +311,7 @@ public final class Prefs {
     }
 
     public static void setVirtualHeight(Context c, int h) {
-        p(c).edit().putInt(VIRTUAL_HEIGHT, Math.max(0, h)).apply();
+        p(c).edit().putInt(VIRTUAL_HEIGHT, h == 0 || h == 360 || h == 480 || h == 720 || h == 1080 || h == 1440 ? h : 0).apply();
     }
 
     // ---- DeX mode (spec: docs/ui-dex-mode.md) ----

@@ -106,6 +106,13 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     private boolean owner; // this Mirror drew into the screen last (surface handoffs race)
     private android.os.IBinder screenId; // what tells the car's surfaces apart (surfaceId), or null
     private final java.util.HashSet<android.os.IBinder> olderIds = new java.util.HashSet<>(); // surfaces already let go
+    // a surface that can't be drawn into yet is tried again
+    private static final long ATTACH_AGAIN_MS = 500;
+    private static final int ATTACH_TRIES = 20;
+    private final Runnable attach = this::attach;
+    private int attachTries;
+    private static final long OLD_GONE_MS = 2000;
+    private long replacedAt = -OLD_GONE_MS; // when the current surface took the place of another
     private final Rect stable = new Rect(), visible = new Rect();
     private Rect forced;              // the preview's simulated dashboard card
     final Rect content = new Rect();
@@ -185,24 +192,29 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                 if (screenId != null) olderIds.add(screenId);
                 if (id != null) olderIds.remove(id); // the car may give an earlier one again
             }
+            if (screen != null && (id == null || id != screenId)) replacedAt = SystemClock.uptimeMillis();
             screen = s;
             screenId = id;
             screenW = w;
             screenH = h;
             dpi = d;
-            if (compositor.attach(s, w, h)) {
-                owner = true;
-                io.removeCallbacks(applyContent);
-                applyContent();
-                // back from the apps grid with the pointer buttons still on: the ring comes back too
-                if (stepping) pointer.showPointer(true);
-            } else if (owner) {
-                // A swap failed for the previous surface too: the display will not
-                // draw into it any more, so the next surface is the only way back.
-                io.removeCallbacks(applyContent);
-                applyContent();
-            }
+            attachTries = 0;
+            attach();
+            io.removeCallbacks(applyContent);
+            applyContent();
+            if (stepping) pointer.showPointer(true);
         });
+    }
+
+    /** Draws into the screen surface; tried again for a while when that isn't possible yet. */
+    private void attach() {
+        io.removeCallbacks(attach);
+        if (screen == null || compositor.attach(screen, screenW, screenH)) {
+            if (screen != null) owner = true;
+            return;
+        }
+        if (++attachTries < ATTACH_TRIES) io.postDelayed(attach, ATTACH_AGAIN_MS);
+        else Log.w(TAG, "the screen surface can't be drawn into: given up");
     }
 
     /**
@@ -267,7 +279,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         touch.cancel();
         CountDownLatch done = new CountDownLatch(1);
         io.post(() -> {
-            if (gone != null && gone != screen) {
+            if (replaced(gone)) {
                 done.countDown(); // an older surface is gone: the new one stays
                 return;
             }
@@ -289,12 +301,30 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
     }
 
+    /**
+     * True when the surface reported gone is not the one in use but one from before it. A surface
+     * that can't be told (none given, or an unknown id) counts as the one in use, unless that one
+     * has only just taken the place of another. Wrongly ignoring the car here would leave the
+     * display running, and the phone dark, for nobody.
+     */
+    private boolean replaced(Surface gone) {
+        if (!car || screen == null) return false;
+        android.os.IBinder id = surfaceId(gone);
+        if (id != null && id == screenId) return false;
+        boolean justReplaced = SystemClock.uptimeMillis() - replacedAt < OLD_GONE_MS;
+        replacedAt = -OLD_GONE_MS;
+        return id != null && olderIds.contains(id) || justReplaced;
+    }
+
     /** Lets go of the screen surface (if this Mirror drew into it) and releases it. */
     private void letGo() {
-        if (!compositor.detach()) return;
+        io.removeCallbacks(attach);
+        boolean detached = compositor.detach();
+        // a stuck drawing thread is handled the same way: remember the surface we
+        // dropped so a returning one is not taken for a new surface
         owner = false;
         if (screenId != null) olderIds.add(screenId);
-        drop(screen);
+        if (detached) drop(screen);
     }
 
     /** The car shows AnyAuto's apps grid: AnyAuto is still in use, keep the phone dark. */
@@ -499,8 +529,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         io.post(() -> {
             if (contentScale != 1f) {
                 android.graphics.Matrix m = new android.graphics.Matrix();
-                m.setTranslate(-content.left, -content.top);
-                m.postScale(contentScale, contentScale);
+                m.setScale(contentScale, contentScale);
+                m.postTranslate(-content.left * contentScale, -content.top * contentScale);
                 copy.transform(m);
             } else {
                 copy.offsetLocation(-content.left, -content.top);
