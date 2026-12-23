@@ -138,19 +138,20 @@ fi
 mv build/javac.stamp.new build/javac.stamp
 
 # ---- 5. dex: app classes + every library jar
-# --no-desugaring: minSdk 29 already has lambdas/streams natively (API 26+),
-# so d8 only generated $$ExternalSyntheticLambda* helpers. Dropping them:
-# 5740 -> 5290 classes, 6068772 -> 5949048 dex bytes, same behaviour.
+# Keep d8 desugaring on: --no-desugaring saved 450 classes but broke
+# rikka.shizuku.Shizuku.<clinit> on the phone (NoSuchMethodError:
+# LambdaMetafactory.metafactory) -- the AAR's lambdas relied on the
+# desugared synthetic methods. Desugaring is not free, it is correct.
 # Reuse build/dex when classes.jar + jars are unchanged (d8 is deterministic).
 {
-    echo "d8 --release --min-api $MIN_SDK --no-desugaring"
+    echo "d8 --release --min-api $MIN_SDK"
     hash_files build/classes.jar "$JAR" $LIB_JARS
 } > build/d8.stamp.new
 if cmp -s build/d8.stamp.new build/d8.stamp 2>/dev/null && [ -n "$(ls build/dex/classes*.dex 2>/dev/null)" ]; then
     echo "d8: inputs unchanged, reusing build/dex"
 else
     rm -rf build/dex && mkdir -p build/dex
-    $BT/d8 --release --min-api $MIN_SDK --no-desugaring --lib $JAR --output build/dex build/classes.jar $LIB_JARS
+    $BT/d8 --release --min-api $MIN_SDK --lib $JAR --output build/dex build/classes.jar $LIB_JARS
 fi
 mv build/d8.stamp.new build/d8.stamp
 
