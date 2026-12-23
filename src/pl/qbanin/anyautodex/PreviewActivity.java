@@ -123,8 +123,14 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
                     if (ds[0] <= 0 || ds[1] <= 0) return true;
                     // The stream fills the whole view (stretch), but inside the
                     // stream the desktop letterboxes (fit): undo both stages.
-                    // Stream size is the same Prefs.dexW/H passed to DexStream.
-                    int streamW = Prefs.dexW(this), streamH = Prefs.dexH(this);
+                    // The live stream size wins over Prefs.dexW/H: on One UI 7
+                    // the WFD display stays at its 1920x1080 default even when
+                    // the pref asks for 1280x800, so mapping from the pref
+                    // invents a letterbox that is not on screen. Prefs are only
+                    // the fallback when the service reports no size yet (<= 0).
+                    int[] live = svc.streamSize();
+                    int streamW = live != null && live.length >= 2 && live[0] > 0 ? live[0] : Prefs.dexW(this);
+                    int streamH = live != null && live.length >= 2 && live[1] > 0 ? live[1] : Prefs.dexH(this);
                     int vw = v.getWidth(), vh = v.getHeight();
                     if (vw <= 0 || vh <= 0) return true;
                     MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[e.getPointerCount()];

@@ -264,6 +264,21 @@ final class MirrorSync {
         host.dexActive = false;
         host.dexAttachedW = 0;
         host.dexAttachedH = 0;
+        // The fit was for the DeX stream: a re-entry at the same sizes must
+        // re-apply it instead of fitChanged() seeing the stale values and
+        // keeping the Apps-era mapping (PRIV-117).
+        resetFit();
+        if (s != null && host.virtualW > 0 && !host.content.isEmpty()) {
+            // True exit: drop the DeX fit now, even if applyContent() below
+            // finds the content unchanged (nav bar off) and skips its area().
+            host.touch.area(host.virtualW, host.virtualH, host.virtualDpi, null,
+                    host.content.width(), host.content.height());
+        }
+    }
+
+    private void resetFit() {
+        lastFitTouchW = lastFitTouchH = lastFitStreamW = lastFitStreamH = 0;
+        lastFitSrcW = lastFitSrcH = 0;
     }
 
     void tellDark(IDisplayService s) throws RemoteException {
@@ -308,6 +323,7 @@ final class MirrorSync {
         host.dexActive = false;
         host.dexAttachedW = 0;
         host.dexAttachedH = 0;
+        resetFit(); // the service is gone: a re-entry must re-apply the fit (PRIV-117)
         host.vdPaused = false;
         Shell.lost(s);
         setProblem(MirrorProblems.shellProblem(host.context, Shell.state()));

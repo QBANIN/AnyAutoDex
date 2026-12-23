@@ -23,7 +23,18 @@ public final class DexDisplayCache {
     }
 
     /** Whether a throttled refresh is due at {@code now} (last <= 0 = never run). */
+    /** Whether a throttled refresh is due at {@code now} (last <= 0 = never run). */
     public static boolean due(long now, long last, long intervalMs) {
         return last <= 0 || now - last >= intervalMs;
+    }
+
+    /** First live "Desktop" wins in a scan: keep {@code current} when it is still
+     *  in {@code liveIds}, else take {@code candidate} (a new display, or the first
+     *  one found when none is cached yet). */
+    public static int desktop(int current, int candidate, int[] liveIds) {
+        if (current >= 0 && liveIds != null) {
+            for (int id : liveIds) if (id == current) return current;
+        }
+        return candidate;
     }
 }

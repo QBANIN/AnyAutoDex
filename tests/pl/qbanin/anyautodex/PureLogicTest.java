@@ -374,6 +374,14 @@ public final class PureLogicTest {
         check(DexDisplayCache.due(1000, 0, 500), "due: never refreshed");
         check(!DexDisplayCache.due(1200, 1000, 500), "due: inside 500 ms throttle");
         check(DexDisplayCache.due(1500, 1000, 500), "due: throttle elapsed");
+        // desktop (PRIV-117): first live Desktop wins in a scan; a stale
+        // current or no cache takes the candidate, a listener (null list)
+        // always takes the new display.
+        eq(2, DexDisplayCache.desktop(2, 71, live), "desktop: current live wins over a second Desktop");
+        eq(71, DexDisplayCache.desktop(9, 71, live), "desktop: stale current takes the candidate");
+        eq(71, DexDisplayCache.desktop(-1, 71, live), "desktop: no cache takes the candidate");
+        eq(71, DexDisplayCache.desktop(2, 71, null), "desktop: listener (no list) takes the new display");
+        eq(71, DexDisplayCache.desktop(71, 71, live), "desktop: same display stays");
     }
     // ---- Settings group titles (PRIV-82) ----
     // The collapsible advanced headers sit next to a chevron with 8 dp of
