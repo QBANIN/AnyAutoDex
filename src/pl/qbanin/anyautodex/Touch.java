@@ -453,7 +453,10 @@ public final class Touch {
     private void beginDrag(float dirX, float dirY) {
         begin(DRAG);
         float[] step = TouchMath.slopStep(dirX, dirY, slop);
-        if (step != null) moveBy(step[0], step[1]);
+        if (step != null) {
+            moveBy(step[0], step[1]);
+            advanceGrip(); // the grip follows even this first slop step
+        }
     }
 
     private void flingStep(int g, float vx, float vy, int i) {

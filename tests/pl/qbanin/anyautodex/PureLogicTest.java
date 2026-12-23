@@ -305,6 +305,17 @@ public final class PureLogicTest {
         check(TouchFit.isCarFitSize(1920, 1080) && !TouchFit.isCarFitSize(1080, 1920)
                 && !TouchFit.isCarFitSize(479, 320) && !TouchFit.isCarFitSize(3841, 1080),
                 "isCarFitSize: landscape within the Auto ranges only");
+        // fitChanged (PRIV-114): an unchanged fit must not re-apply, or the drag
+        // grip is cleared on every sync; any component changing counts.
+        int[] fit = {1920, 1080, 1920, 1080, 1678, 853};
+        check(!TouchFit.fitChanged(fit, fit.clone()), "fitChanged: identical fit is unchanged");
+        check(TouchFit.fitChanged(fit, null), "fitChanged: nothing applied yet is changed");
+        check(TouchFit.fitChanged(fit, new int[]{0, 0, 0, 0, 0, 0}), "fitChanged: first application is changed");
+        for (int i = 0; i < 6; i++) {
+            int[] other = fit.clone();
+            other[i] += 1;
+            check(TouchFit.fitChanged(fit, other), "fitChanged: component " + i + " changed");
+        }
 
         // Remap on a resolution change: the same relative point lands on the same
         // relative DeX content under the new fit, not the old cached one. With the

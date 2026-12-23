@@ -227,19 +227,22 @@ final class MirrorSync {
         int[] touchSize = MirrorGeometry.dexTouchSize(s, effective[0], effective[1]);
         int[] streamSize = MirrorGeometry.dexStreamSize(s, effective[0], effective[1]);
         int srcW = host.content.width(), srcH = host.content.height();
-        if (touchSize[0] != lastFitTouchW || touchSize[1] != lastFitTouchH
-                || streamSize[0] != lastFitStreamW || streamSize[1] != lastFitStreamH
-                || srcW != lastFitSrcW || srcH != lastFitSrcH) {
-            Log.i(Mirror.TAG, "touch fit " + touchSize[0] + "x" + touchSize[1]
-                    + " from stream " + streamSize[0] + "x" + streamSize[1]
-                    + " for content " + srcW + "x" + srcH);
-            lastFitTouchW = touchSize[0];
-            lastFitTouchH = touchSize[1];
-            lastFitStreamW = streamSize[0];
-            lastFitStreamH = streamSize[1];
-            lastFitSrcW = srcW;
-            lastFitSrcH = srcH;
-        }
+        int[] fit = {touchSize[0], touchSize[1], streamSize[0], streamSize[1], srcW, srcH};
+        int[] last = {lastFitTouchW, lastFitTouchH, lastFitStreamW, lastFitStreamH,
+                lastFitSrcW, lastFitSrcH};
+        // Only a real change re-applies: areaFit clears the drag grip, and sync()
+        // runs on every area re-report, so re-fitting unconditionally lost the
+        // title bar between drags within one session (PRIV-114).
+        if (!TouchFit.fitChanged(fit, last)) return;
+        Log.i(Mirror.TAG, "touch fit " + touchSize[0] + "x" + touchSize[1]
+                + " from stream " + streamSize[0] + "x" + streamSize[1]
+                + " for content " + srcW + "x" + srcH);
+        lastFitTouchW = touchSize[0];
+        lastFitTouchH = touchSize[1];
+        lastFitStreamW = streamSize[0];
+        lastFitStreamH = streamSize[1];
+        lastFitSrcW = srcW;
+        lastFitSrcH = srcH;
         host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1],
                 Prefs.dexDpi(host.context), srcW, srcH);
     }
