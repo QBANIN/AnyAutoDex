@@ -357,6 +357,11 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
     @Override
     protected void onResume() {
         super.onResume();
+        // The mode may have changed in Settings while this preview was open:
+        // re-assert where its events belong, or input keeps going to the
+        // display of the previous mode.
+        dexMode = Prefs.displayModeIsDex(this);
+        assertInputDisplay();
         // Returning from another app destroys the DeX surface: surfaceDestroyed()
         // -> stopDexPreview() sets the view GONE and hands the socket back. A GONE
         // view gets no surfaceCreated, and the session state did not change, so the

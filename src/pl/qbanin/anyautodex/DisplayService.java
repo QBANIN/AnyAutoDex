@@ -922,6 +922,12 @@ public final class DisplayService extends IDisplayService.Stub {
             int id = dex.start(w, h, d, videoPort);
             dexW = w;
             dexH = h;
+            // A new DeX session owns the input: drop a stale uiInput=0 left by an
+            // "Apps" preview, or every touch keeps going to the virtual display
+            // (paused in DeX) instead of the Desktop. PreviewActivity re-asserts
+            // its own mode on surfaceChanged, so an Apps preview opened after
+            // this still wins.
+            uiInput = -1;
             Log.i(TAG, "startDeX: display " + id);
             return id;
         } catch (Throwable t) {
