@@ -26,6 +26,7 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/DexAutoScale.java \
       src/pl/qbanin/anyautodex/TouchFit.java \
       src/pl/qbanin/anyautodex/DexInputSize.java \
+      src/pl/qbanin/anyautodex/DexDisplayCache.java \
       src/pl/qbanin/anyautodex/DexQualityDefaults.java \
       src/pl/qbanin/anyautodex/ContentRect.java \
       src/pl/qbanin/anyautodex/TouchMath.java \

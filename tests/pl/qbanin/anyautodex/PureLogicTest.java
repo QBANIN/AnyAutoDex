@@ -34,6 +34,7 @@ public final class PureLogicTest {
         touchMath();
         sps();
         annexBScanner();
+        dexDisplayCache();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -304,6 +305,17 @@ public final class PureLogicTest {
         check(TouchFit.isCarFitSize(1920, 1080) && !TouchFit.isCarFitSize(1080, 1920)
                 && !TouchFit.isCarFitSize(479, 320) && !TouchFit.isCarFitSize(3841, 1080),
                 "isCarFitSize: landscape within the Auto ranges only");
+        // fitChanged (PRIV-114): an unchanged fit must not re-apply, or the drag
+        // grip is cleared on every sync; any component changing counts.
+        int[] fit = {1920, 1080, 1920, 1080, 1678, 853};
+        check(!TouchFit.fitChanged(fit, fit.clone()), "fitChanged: identical fit is unchanged");
+        check(TouchFit.fitChanged(fit, null), "fitChanged: nothing applied yet is changed");
+        check(TouchFit.fitChanged(fit, new int[]{0, 0, 0, 0, 0, 0}), "fitChanged: first application is changed");
+        for (int i = 0; i < 6; i++) {
+            int[] other = fit.clone();
+            other[i] += 1;
+            check(TouchFit.fitChanged(fit, other), "fitChanged: component " + i + " changed");
+        }
 
         // Remap on a resolution change: the same relative point lands on the same
         // relative DeX content under the new fit, not the old cached one. With the
@@ -347,6 +359,22 @@ public final class PureLogicTest {
                 "inputSize: no target is unknown");
     }
 
+
+    // ---- DexDisplayCache (PRIV-114) ----
+    private static void dexDisplayCache() {
+        int[] live = {0, 2, 71}; // phone, recreated Desktop, WFD stream
+        eq(2, DexDisplayCache.live(2, live), "live: current Desktop id kept");
+        eq(-1, DexDisplayCache.live(9, live), "live: stale Desktop id (recreated as 2) dropped");
+        eq(-1, DexDisplayCache.live(-1, live), "live: unset stays unset");
+        eq(71, DexDisplayCache.live(71, live), "live: stream id kept");
+        eq(-1, DexDisplayCache.live(82, live), "live: previous stream id dropped");
+        eq(2, DexDisplayCache.onRemoved(2, 71), "onRemoved: other display removed, keep");
+        eq(-1, DexDisplayCache.onRemoved(2, 2), "onRemoved: cached display removed, clear");
+        eq(-1, DexDisplayCache.onRemoved(-1, 2), "onRemoved: unset stays unset");
+        check(DexDisplayCache.due(1000, 0, 500), "due: never refreshed");
+        check(!DexDisplayCache.due(1200, 1000, 500), "due: inside 500 ms throttle");
+        check(DexDisplayCache.due(1500, 1000, 500), "due: throttle elapsed");
+    }
     // ---- Settings group titles (PRIV-82) ----
     // The collapsible advanced headers sit next to a chevron with 8 dp of
     // padding, leaving ~248 dp at 14 sp on a 320 dp screen: a title that

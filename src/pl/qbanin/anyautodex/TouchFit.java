@@ -43,4 +43,14 @@ public final class TouchFit {
                                  int touchW, int touchH) {
         return FitMap.affine(srcW, srcH, streamW, streamH, touchW, touchH);
     }
+
+    /** Whether a touch fit {@code {touchW, touchH, streamW, streamH, srcW, srcH}} differs
+     *  from the one last applied. An unchanged fit must not re-apply: {@code Touch.areaFit}
+     *  clears the drag grip, so re-fitting on every sync lost the title bar between drags
+     *  (PRIV-114). A null/short {@code last} (nothing applied yet) always counts as changed. */
+    public static boolean fitChanged(int[] fit, int[] last) {
+        if (fit == null || fit.length < 6 || last == null || last.length < 6) return true;
+        for (int i = 0; i < 6; i++) if (fit[i] != last[i]) return true;
+        return false;
+    }
 }

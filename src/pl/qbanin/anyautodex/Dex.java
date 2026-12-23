@@ -534,7 +534,10 @@ public final class Dex {
 
     // The DeX display is caught as it appears (display listener) or by polling the display ids.
     private void startWatching() {
-        if (checkExisting()) return;
+        checkExisting(); // seed the caches, but always register the listener below:
+        // returning here left a session whose WFD display was already present
+        // without one, so a later "Desktop" appearance was never caught (PRIV-114)
+        if (watchThread != null) return;
         watchThread = new HandlerThread("AnyDex-watch");
         watchThread.start();
         Handler handler = new Handler(watchThread.getLooper());
@@ -542,7 +545,10 @@ public final class Dex {
             Class<?> listenerClass = Class.forName("android.hardware.display.DisplayManager$DisplayListener");
             listenerProxy = Proxy.newProxyInstance(listenerClass.getClassLoader(),
                     new Class<?>[]{listenerClass}, (proxy, method, args) -> {
-                        if (("onDisplayAdded".equals(method.getName()) || "onDisplayChanged".equals(method.getName()))
+                        if (args != null && "onDisplayRemoved".equals(method.getName())) {
+                            forgetDisplay((Integer) args[0]);
+                        } else if (("onDisplayAdded".equals(method.getName())
+                                || "onDisplayChanged".equals(method.getName()))
                                 && args != null) {
                             inspect((Integer) args[0]);
                         }
@@ -587,6 +593,9 @@ public final class Dex {
                 for (int id : ids) {
                     if (inspect(id)) found = true;
                 }
+                // A recreated "Desktop"/WFD display has a new id: drop cached
+                // ids that vanished, or the stale one wins every tap (PRIV-114).
+                pruneCache(ids);
             }
         } catch (Exception e) {
             Log.w(TAG, "dex: getDisplayIds: " + e.getMessage());
@@ -594,12 +603,30 @@ public final class Dex {
         return found;
     }
 
+    private synchronized void pruneCache(int[] liveIds) {
+        int ui = DexDisplayCache.live(uiDisplayId, liveIds);
+        if (ui != uiDisplayId) {
+            Log.i(TAG, "dex: cached desktop display " + uiDisplayId + " gone, cleared");
+            uiDisplayId = ui;
+        }
+        int stream = DexDisplayCache.live(displayId, liveIds);
+        if (stream != displayId) {
+            Log.i(TAG, "dex: cached WFD display " + displayId + " gone, cleared");
+            displayId = stream;
+        }
+    }
+
+    private synchronized void forgetDisplay(int id) {
+        uiDisplayId = DexDisplayCache.onRemoved(uiDisplayId, id);
+        displayId = DexDisplayCache.onRemoved(displayId, id);
+    }
+
     /** Re-scan for the WFD and "Desktop" displays (e.g. before routing input to one). */
     public synchronized void refreshDisplays() {
         int before = uiDisplayId;
         checkExisting();
-        if (before < 0 && uiDisplayId >= 0) {
-            Log.i(TAG, "dex: desktop display " + uiDisplayId + " found on refresh");
+        if (uiDisplayId != before) {
+            Log.i(TAG, "dex: desktop display " + before + " -> " + uiDisplayId + " on refresh");
         }
     }
 
