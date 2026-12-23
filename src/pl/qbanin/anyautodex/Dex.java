@@ -575,18 +575,32 @@ public final class Dex {
         }
     }
 
+    // Scan every display, not just up to the first match: the WFD pipe
+    // (inspect() == true) may precede the "Desktop" display in getDisplayIds,
+    // and returning there would leave uiDisplayId unset (touch then falls back
+    // to the window-less WFD pipe and the stream size instead of 1600x900).
     private boolean checkExisting() {
+        boolean found = false;
         try {
             int[] ids = (int[]) dmg.getClass().getMethod("getDisplayIds").invoke(dmg);
             if (ids != null) {
                 for (int id : ids) {
-                    if (inspect(id)) return true;
+                    if (inspect(id)) found = true;
                 }
             }
         } catch (Exception e) {
             Log.w(TAG, "dex: getDisplayIds: " + e.getMessage());
         }
-        return false;
+        return found;
+    }
+
+    /** Re-scan for the WFD and "Desktop" displays (e.g. before routing input to one). */
+    public synchronized void refreshDisplays() {
+        int before = uiDisplayId;
+        checkExisting();
+        if (before < 0 && uiDisplayId >= 0) {
+            Log.i(TAG, "dex: desktop display " + uiDisplayId + " found on refresh");
+        }
     }
 
     private synchronized boolean inspect(int id) {

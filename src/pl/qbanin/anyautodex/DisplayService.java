@@ -804,12 +804,20 @@ public final class DisplayService extends IDisplayService.Stub {
     public synchronized int[] inputSize() {
         int id = inputTarget();
         if (id < 0) return new int[]{-1, -1};
-        if (dex != null && Dex.ACTIVE.equals(dex.state()) && (dex.displayId() == id || dex.uiDisplayId() == id)) {
-            // the DeX desktop UI lives on the "Desktop" display: scale touch to its actual
-            // size, not the configurable WFD size (dexW/dexH), which can differ
+        if (dex != null && Dex.ACTIVE.equals(dex.state())) {
+            // The "Desktop" display and the WFD pipe are different displays:
+            // each takes its real logical size, never the configured dexW/dexH
+            // (the stream's requested size, matching neither reliably).
+            // {-1, -1} when not known yet: MirrorGeometry falls back to the
+            // effective size instead of a stale Prefs value.
             int[] ui = dex.uiDisplaySize();
-            if (ui[0] > 0 && ui[1] > 0) return ui;
-            return new int[]{dexW, dexH};
+            int[] stream = dex.streamDisplaySize();
+            int[] picked = DexInputSize.pick(id, dex.uiDisplayId(), dex.displayId(),
+                    ui, stream, width, height);
+            Log.i(TAG, "inputSize: target " + id + " desktop " + dex.uiDisplayId()
+                    + " " + ui[0] + "x" + ui[1] + " stream " + dex.displayId()
+                    + " " + stream[0] + "x" + stream[1] + " -> " + picked[0] + "x" + picked[1]);
+            return picked;
         }
         return new int[]{width, height};
     }
@@ -834,6 +842,14 @@ public final class DisplayService extends IDisplayService.Stub {
             // touch lands on the "Desktop" display (where the DeX UI lives), not on the WFD
             // video pipe (dex.displayId()), which hosts no windows and drops the events
             int ui = dex.uiDisplayId();
+            if (ui < 0) {
+                // The "Desktop" display may have appeared after the last scan
+                // (startWatching only polls for the WFD pipe): re-scan before
+                // falling back to the window-less WFD pipe, or every tap
+                // before the next scan lands where no window can take it.
+                dex.refreshDisplays();
+                ui = dex.uiDisplayId();
+            }
             if (ui >= 0) return ui;
             if (dex.displayId() >= 0) return dex.displayId();
         }

@@ -68,6 +68,7 @@ public final class Touch {
     private final Handler h;
     private final Sink sink;
     private int width = 1, height = 1;
+    private boolean areaSet; // no area()/areaFit() yet: gestures drop, not clamp to (0, 0)
     private float dp = 1, slop = 10, cx, cy; // px per dp; slop in px; centre of the visible area
     private float sx = 1f, sy = 1f; // input space (the car's content rect) -> display space
     private float ox, oy; // display-space shift for absolute points (letterbox fit); deltas use sx/sy only
@@ -133,6 +134,7 @@ public final class Touch {
     }
 
     private void beginArea(int w, int hgt, int dpi, Rect visible) {
+        areaSet = true;
         endNow();
         dragStart.clear();
         width = Math.max(1, w);
@@ -154,6 +156,7 @@ public final class Touch {
 
     public void click(float px, float py) {
         h.post(() -> {
+            if (!areaSet) return;
             endNow();
             x = toX(px);
             y = toY(py);
@@ -166,6 +169,7 @@ public final class Touch {
     /** A press held long enough for the app's long-press (its context menu) at the point. */
     public void longClick(float px, float py) {
         h.post(() -> {
+            if (!areaSet) return;
             endNow();
             x = toX(px);
             y = toY(py);
@@ -185,6 +189,7 @@ public final class Touch {
 
     private void scroll(float dx, float dy, boolean hasOrigin, float ox, float oy) {
         h.post(() -> {
+            if (!areaSet) return;
             // Android Auto can scroll by the focus of a pinch: the pinch already moves with it
             if (pinchSteps()) return;
             if (mode != DRAG) {
@@ -209,6 +214,7 @@ public final class Touch {
 
     private void fling(float vx, float vy, boolean hasOrigin, float ox, float oy) {
         h.post(() -> {
+            if (!areaSet) return;
             if (pinchSteps()) return; // the last finger leaving a pinch
             if (mode != DRAG) {
                 if (hasOrigin) startDrag(vx * sx, vy * sy, ox, oy);
@@ -221,6 +227,7 @@ public final class Touch {
 
     public void scale(float focusX, float focusY, float factor) {
         h.post(() -> {
+            if (!areaSet) return;
             if (!(factor > 0) || Float.isInfinite(factor)) return;
             long now = SystemClock.uptimeMillis();
             if (mode != PINCH && now - lastScale > PINCH_END_MS) pending = 0; // a new pinch

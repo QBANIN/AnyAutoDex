@@ -326,6 +326,25 @@ public final class PureLogicTest {
         check(Math.abs(Math.max(0f, Math.min(1599f, 960f * boxed[0] + boxed[1])) - 799.5f) < 2
                 && Math.abs(Math.max(0f, Math.min(899f, 540f * boxed[2] + boxed[3])) - 449.5f) < 2,
                 "letterboxed touch fit keeps the centre centred");
+        // DexInputSize (PRIV-106): Desktop (1600x900) and the WFD pipe
+        // (1920x1080) take their own real sizes; dexW/dexH (1280x800) is
+        // neither. Unknown Desktop size -> {-1, -1}, not the Prefs value.
+        int[] desktop = {1600, 900}, stream = {1920, 1080};
+        eq(new int[]{1600, 900},
+                DexInputSize.pick(2, 2, 60, desktop, stream, 1416, 720),
+                "inputSize: Desktop target uses the real Desktop size");
+        eq(new int[]{1920, 1080},
+                DexInputSize.pick(60, 2, 60, desktop, stream, 1416, 720),
+                "inputSize: WFD target uses the real stream size, not dexW/dexH");
+        eq(new int[]{-1, -1},
+                DexInputSize.pick(2, 2, 60, new int[]{-1, -1}, stream, 1416, 720),
+                "inputSize: unknown Desktop size stays unknown");
+        eq(new int[]{1416, 720},
+                DexInputSize.pick(59, 2, 60, desktop, stream, 1416, 720),
+                "inputSize: non-DeX target keeps the virtual display size");
+        eq(new int[]{-1, -1},
+                DexInputSize.pick(-1, 2, 60, desktop, stream, 1416, 720),
+                "inputSize: no target is unknown");
     }
 
     // ---- Settings group titles (PRIV-82) ----
