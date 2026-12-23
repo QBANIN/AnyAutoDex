@@ -78,10 +78,18 @@ fi
 # 29 (Android 10): per-display focus, ActivityOptions.setLaunchDisplayId for other apps' activities
 MIN_SDK=$(( LIB_MIN_SDK > 29 ? LIB_MIN_SDK : 29 ))
 
-# build/libres keeps the compiled library resources between builds; the rest is rebuilt
+# build/libres keeps the compiled library resources between builds, and
+# build/classes + build/dex keep javac/d8 output; javac.stamp / d8.stamp
+# (steps 4-5) decide whether that output can be reused. Everything else
+# is rebuilt.
 mkdir -p build
-find build -mindepth 1 -maxdepth 1 ! -name libres -exec rm -rf {} +
+find build -mindepth 1 -maxdepth 1 ! -name libres ! -name classes ! -name dex \
+    ! -name classes.jar ! -name javac.stamp ! -name d8.stamp -exec rm -rf {} +
 mkdir -p build/gen build/classes build/dex build/libres build/javares
+hash_files() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"
+    else shasum -a 256 "$@"; fi
+}
 
 # ---- 2. manifest: app manifest + every library manifest -> build/AndroidManifest.xml
 java -cp "$MERGER_CP" com.android.manifmerger.Merger \
@@ -110,12 +118,41 @@ $BT/aapt2 link -o build/base.apk -I $JAR --manifest build/AndroidManifest.xml \
 # ---- 4. AIDL (the Shizuku user-service interface), then compile app + R classes
 $BT/aidl -p "$SDK/platforms/android-$COMPILE_SDK/framework.aidl" -I src -o build/gen \
     src/pl/qbanin/anyautodex/IDisplayService.aidl
-javac --release 17 -nowarn -Xlint:-deprecation -Xlint:-options -encoding UTF-8 \
-    -classpath "$JAR:$LIB_CP" -d build/classes $(find src build/gen -name '*.java')
-(cd build/classes && jar cf ../classes.jar .)
+# Recompile only when a source, the generated R/AIDL code or a classpath
+# jar changed (stamp covers file names + contents). A no-op build then
+# skips javac entirely; any change falls back to a full recompile, so
+# stale class files can never survive a deleted or renamed source.
+{
+    echo "javac --release 17 -nowarn -Xlint:-deprecation -Xlint:-options -encoding UTF-8"
+    find src build/gen -name '*.java' | LC_ALL=C sort | while IFS= read -r f; do hash_files "$f"; done
+    hash_files "$JAR" $LIB_JARS
+} > build/javac.stamp.new
+if cmp -s build/javac.stamp.new build/javac.stamp 2>/dev/null && [ -f build/classes.jar ] && [ -n "$(ls -A build/classes 2>/dev/null)" ]; then
+    echo "javac: sources unchanged, reusing build/classes"
+else
+    rm -rf build/classes && mkdir -p build/classes
+    javac --release 17 -nowarn -Xlint:-deprecation -Xlint:-options -encoding UTF-8 \
+        -classpath "$JAR:$LIB_CP" -d build/classes $(find src build/gen -name '*.java')
+    (cd build/classes && jar cf ../classes.jar .)
+fi
+mv build/javac.stamp.new build/javac.stamp
 
 # ---- 5. dex: app classes + every library jar
-$BT/d8 --release --min-api $MIN_SDK --lib $JAR --output build/dex build/classes.jar $LIB_JARS
+# --no-desugaring: minSdk 29 already has lambdas/streams natively (API 26+),
+# so d8 only generated $$ExternalSyntheticLambda* helpers. Dropping them:
+# 5740 -> 5290 classes, 6068772 -> 5949048 dex bytes, same behaviour.
+# Reuse build/dex when classes.jar + jars are unchanged (d8 is deterministic).
+{
+    echo "d8 --release --min-api $MIN_SDK --no-desugaring"
+    hash_files build/classes.jar "$JAR" $LIB_JARS
+} > build/d8.stamp.new
+if cmp -s build/d8.stamp.new build/d8.stamp 2>/dev/null && [ -n "$(ls build/dex/classes*.dex 2>/dev/null)" ]; then
+    echo "d8: inputs unchanged, reusing build/dex"
+else
+    rm -rf build/dex && mkdir -p build/dex
+    $BT/d8 --release --min-api $MIN_SDK --no-desugaring --lib $JAR --output build/dex build/classes.jar $LIB_JARS
+fi
+mv build/d8.stamp.new build/d8.stamp
 
 # ---- 6. package, align, sign
 python3 -I tools/javares.py build/javares $LIB_JARS
