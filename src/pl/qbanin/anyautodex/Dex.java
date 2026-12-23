@@ -591,7 +591,7 @@ public final class Dex {
             int[] ids = (int[]) dmg.getClass().getMethod("getDisplayIds").invoke(dmg);
             if (ids != null) {
                 for (int id : ids) {
-                    if (inspect(id)) found = true;
+                    if (inspect(id, ids)) found = true;
                 }
                 // A recreated "Desktop"/WFD display has a new id: drop cached
                 // ids that vanished, or the stale one wins every tap (PRIV-114).
@@ -631,6 +631,14 @@ public final class Dex {
     }
 
     private synchronized boolean inspect(int id) {
+        return inspect(id, null);
+    }
+
+    // {@code liveIds} is the scan's list: when a scan meets two "Desktop"
+    // displays (old and new coexisting) the first live one wins instead of
+    // the last in getDisplayIds order (PRIV-117). A single-id listener call
+    // passes null and always takes the new display.
+    private synchronized boolean inspect(int id, int[] liveIds) {
         try {
             Object info = dmg.getClass().getMethod("getDisplayInfo", int.class).invoke(dmg, id);
             if (info == null) return false;
@@ -647,8 +655,11 @@ public final class Dex {
             // the DeX desktop UI lives on system_server's "Desktop" display, not on the WFD
             // video pipe (DISPLAY_NAME), which hosts no windows and drops the touch events
             if (DESKTOP_NAME.equals(n) || desktopUniqueId(cls, info)) {
-                uiDisplayId = id;
-                Log.i(TAG, "dex desktop display " + id + " (" + n + ")");
+                int picked = DexDisplayCache.desktop(uiDisplayId, id, liveIds);
+                if (picked != uiDisplayId) {
+                    uiDisplayId = picked;
+                    Log.i(TAG, "dex desktop display " + id + " (" + n + ")");
+                }
             }
             return false;
         } catch (Exception ignored) {

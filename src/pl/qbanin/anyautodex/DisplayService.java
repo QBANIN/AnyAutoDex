@@ -928,6 +928,7 @@ public final class DisplayService extends IDisplayService.Stub {
             // its own mode on surfaceChanged, so an Apps preview opened after
             // this still wins.
             uiInput = -1;
+            lastDexRefreshMs = 0; // a new session re-scans on its first inputTarget() anyway (Dex.start() resets uiDisplayId to -1); reset for clarity
             Log.i(TAG, "startDeX: display " + id);
             return id;
         } catch (Throwable t) {
