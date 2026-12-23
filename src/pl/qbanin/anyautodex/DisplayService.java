@@ -101,6 +101,8 @@ public final class DisplayService extends IDisplayService.Stub {
     // 0 = this service's own virtual display (the phone preview showing its content
     // while a DeX session is active)
     private int uiInput = -1;
+    // last throttled re-scan of the DeX displays in inputTarget() (uptime ms)
+    private long lastDexRefreshMs;
     // the setting "Keep the phone's screen on"
     private boolean keepPhoneOn;
     // the car shows AnyAuto (keepRunning)
@@ -842,12 +844,13 @@ public final class DisplayService extends IDisplayService.Stub {
             // touch lands on the "Desktop" display (where the DeX UI lives), not on the WFD
             // video pipe (dex.displayId()), which hosts no windows and drops the events
             int ui = dex.uiDisplayId();
-            if (ui < 0) {
-                // The "Desktop" display may have appeared after the last scan
-                // (startWatching only polls for the WFD pipe): re-scan before
-                // falling back to the window-less WFD pipe, or every tap
-                // before the next scan lands where no window can take it.
+            long now = SystemClock.uptimeMillis();
+            if (ui < 0 || DexDisplayCache.due(now, lastDexRefreshMs, 500)) {
+                // The cached "Desktop" id can be stale after a session restart
+                // (recreated display, new id): re-scan at most every 500 ms,
+                // not only when the cache is empty, and re-read it (PRIV-114).
                 dex.refreshDisplays();
+                lastDexRefreshMs = now;
                 ui = dex.uiDisplayId();
             }
             if (ui >= 0) return ui;
