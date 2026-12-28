@@ -420,9 +420,9 @@ public final class Prefs {
         p(c).edit().putString("dex_snap_ratio", DexSnap.Ratio.fromKey(ratio).key()).apply();
     }
 
-    /** Last snap attempt used mechanism (c) resizing (default true: unproven yet). */
+    /** Last snap attempt used mechanism (c) resizing (default false: unproven until a snap succeeds). */
     public static boolean dexSnapResizeProven(Context c) {
-        return p(c).getBoolean("dex_snap_resize_proven", true);
+        return p(c).getBoolean("dex_snap_resize_proven", false);
     }
 
     public static void setDexSnapResizeProven(Context c, boolean proven) {

@@ -893,8 +893,7 @@ public final class PureLogicTest {
         eq(DexSnap.Side.NONE, tr.update(145, 800, 1920, 240), "snap: tracker releases past band");
         eq(DexSnap.Side.RIGHT, tr.update(500, 1900, 1920, 240), "snap: tracker arms right");
         tr.reset();
-        eq(DexSnap.Side.NONE, tr.update(500, 1900, 1920, 240) == DexSnap.Side.RIGHT
-                ? DexSnap.Side.NONE : DexSnap.Side.NONE, "snap: reset clears (re-arms on next update)");
+        eq(DexSnap.Side.RIGHT, tr.update(500, 1900, 1920, 240), "snap: after reset, re-arms from scratch");
         // D3: state matrix.
         check(!DexSnap.shouldSnap(false, false, true, DexSnap.Side.LEFT), "snap: disabled never snaps");
         check(!DexSnap.shouldSnap(true, true, true, DexSnap.Side.LEFT), "snap: fullscreen never snaps");

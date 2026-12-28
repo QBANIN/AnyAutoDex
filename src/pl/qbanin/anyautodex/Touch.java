@@ -97,11 +97,14 @@ public final class Touch {
     private float movedX, movedY; // actual (clamped) delta of the last moveBy
     private static final String TAG = "AnyAuto.touch";
     private DragListener dragListener;
-    private final Runnable end = () -> {
+    private final Runnable end = () -> endDrag();
+
+    /** Lifts the gesture and reports a drag end (edge hit, fling end, or DRAG_END_MS). */
+    private void endDrag() {
         boolean wasDrag = mode == DRAG;
         endNow();
         if (wasDrag && dragListener != null) dragListener.onDragEnd();
-    };
+    }
     private final MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties(),
             new MotionEvent.PointerProperties()};
     private final MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords(),
@@ -215,7 +218,7 @@ public final class Touch {
                 else startDrag(-dx * sx, -dy * sy);
             }
             h.removeCallbacks(end);
-            if (moveBy(-dx * sx, -dy * sy)) endNow();
+            if (moveBy(-dx * sx, -dy * sy)) endDrag(); // edge hit: drag ends here, not at DRAG_END_MS
             else h.postDelayed(end, DRAG_END_MS);
             advanceGrip();
             if (mode == DRAG && dragListener != null) dragListener.onDragMove(x, y);
@@ -483,7 +486,8 @@ public final class Touch {
         float dt = FLING_STEP_MS / 1000f;
         boolean done = moveBy(vx * dt, vy * dt) || i + 1 >= FLING_STEPS;
         advanceGrip();
-        if (done) endNow();
+        if (dragListener != null && mode == DRAG) dragListener.onDragMove(x, y);
+        if (done) endDrag();
         else h.postDelayed(() -> flingStep(g, vx, vy, i + 1), FLING_STEP_MS);
     }
 
@@ -559,7 +563,9 @@ public final class Touch {
         MotionEvent e = MotionEvent.obtain(downTime, now, action, pointers,
                 props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
-            Log.d(TAG, "send action=" + action + " t=" + now + " queue=" + (now - downTime) + "ms");
+            // gestureLen = whole gesture so far (UP) / 0 (DOWN); queue latency is the
+            // scroll-in log above, the frame timestamp is DexStream/Compositor's (D9)
+            Log.d(TAG, "send action=" + action + " t=" + now + " gestureLen=" + (now - downTime) + "ms");
         }
         sink.inject(e);
     }

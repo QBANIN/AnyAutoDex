@@ -1055,6 +1055,11 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
+    public synchronized String clampDexWindow(int dpi) {
+        return dex != null ? dex.clampWindowTop(dpi) : "";
+    }
+
+    @Override
     public synchronized String dexTopApp() {
         int id = dexDisplayId();
         if (id < 0) return "";

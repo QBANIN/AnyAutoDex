@@ -214,16 +214,16 @@ public final class Dex {
                 }
                 Object result = m.invoke(atm, args);
                 if (!(result instanceof java.util.List) || ((java.util.List<?>) result).isEmpty()) continue;
-                Object info = ((java.util.List<?>) result).get(0);
-                int disp = intField(info, "displayId", id);
-                if (disp != id) continue;
-                Object b = info.getClass().getDeclaredField("bounds").get(info);
-                if (!(b instanceof android.graphics.Rect)) continue;
-                android.graphics.Rect r = (android.graphics.Rect) b;
-                int[] sz = displaySize(id);
-                Log.i(TAG, "dex: window bounds " + r + " on display " + id);
-                return r.left + "," + r.top + "," + r.right + "," + r.bottom + ","
-                        + (sz[0] > 0 ? sz[0] : r.width()) + "," + (sz[1] > 0 ? sz[1] : r.height());
+                for (Object task : (java.util.List<?>) result) {
+                    if (intField(task, "displayId", id) != id) continue;
+                    Object b = task.getClass().getDeclaredField("bounds").get(task);
+                    if (!(b instanceof android.graphics.Rect)) continue;
+                    android.graphics.Rect r = (android.graphics.Rect) b;
+                    int[] sz = displaySize(id);
+                    Log.i(TAG, "dex: window bounds " + r + " on display " + id);
+                    return r.left + "," + r.top + "," + r.right + "," + r.bottom + ","
+                            + (sz[0] > 0 ? sz[0] : r.width()) + "," + (sz[1] > 0 ? sz[1] : r.height());
+                }
             }
         } catch (Throwable t) {
             Log.w(TAG, "dex: dexWindowBounds: " + t.getMessage());
@@ -291,7 +291,8 @@ public final class Dex {
             }
         }
         // Fallback (a): move only — drag the caption to the slot edge, width unchanged.
-        int fromX = l + (r - l) / 2, toX = slot[0] + (slot[2] - slot[0]) / 2;
+        int[] moveSlot = DexSnap.slotBounds(w, ratio, s, t, b, true, l, r - l);
+        int fromX = l + (r - l) / 2, toX = moveSlot[0] + (moveSlot[2] - moveSlot[0]) / 2;
         int captionY = t + Math.min(40, Math.max(10, (b - t) / 4));
         try {
             Process proc = Runtime.getRuntime().exec(new String[]{"input", "-d", String.valueOf(id),
@@ -303,6 +304,49 @@ public final class Dex {
         } catch (Exception e) {
             return "error: swipe " + e.getMessage();
         }
+    }
+
+    /**
+     * Clamps the top window so at least 48 dp stays on the display (spec §5: independent
+     * of snapping). Mechanism (c) only; returns "clamped" or "" (already inside, or resize
+     * unavailable — the window may still go off-screen on a move-only device).
+     */
+    public synchronized String clampWindowTop(int dpi) {
+        int id = uiDisplayId;
+        if (id < 0) return "";
+        String text = dexWindowBounds();
+        if (text.isEmpty()) return "";
+        String[] p = text.split(",");
+        if (p.length != 6) return "";
+        try {
+            int[] b = new int[6];
+            for (int i = 0; i < 6; i++) b[i] = Integer.parseInt(p[i]);
+            int[] c = DexSnap.clampWindow(b[0], b[1], b[2], b[3], b[4], b[5], dpi);
+            if (c[0] == b[0] && c[1] == b[1]) return "";
+            return tryResize(new android.graphics.Rect(c[0], c[1], c[2], c[3])) ? "clamped" : "";
+        } catch (NumberFormatException e) {
+            return "";
+        }
+    }
+
+    private boolean tryResize(android.graphics.Rect target) {
+        try {
+            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            Object[] tasks = getTasks(atm, uiDisplayId);
+            if (tasks == null || tasks.length == 0) return false;
+            int taskId = intField(tasks[0], "taskId", -1);
+            if (taskId < 0) return false;
+            for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
+                if ("resizeTask".equals(m.getName()) && tryInvoke(m, atm, taskId, target)) return true;
+            }
+            if (wm != null) {
+                for (java.lang.reflect.Method m : allMethods(wm.getClass())) {
+                    if (m.getName().startsWith("setTaskBounds") && tryInvoke(m, wm, taskId, target)) return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private Object[] getTasks(Object atm, int id) throws Exception {

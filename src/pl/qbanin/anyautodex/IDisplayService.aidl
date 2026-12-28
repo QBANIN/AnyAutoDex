@@ -142,4 +142,7 @@ interface IDisplayService {
     // Snaps the top DeX window to the slot for ratio ("2:1"/"1:2"/"1:1") and side
     // (0 = left, 1 = right): "ok" (resized), "move-only", "fullscreen" or "error: ...".
     String snapDexWindow(String ratio, int side) = 30;
+
+    // Clamps the top DeX window so at least 48 dp stays on the display: "clamped" or "".
+    String clampDexWindow(int dpi) = 31;
 }

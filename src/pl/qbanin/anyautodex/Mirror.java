@@ -479,10 +479,16 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** Snap (PRIV-294): re-query the top DeX window at most every 120 ms during a drag. */
     private void onSnapDragMove() {
-        if (!dexActive || !Prefs.dexSnapEnabled(context)) return;
+        if (!dexActive) return;
         long now = SystemClock.uptimeMillis();
         if (now - snapLastQuery < 120) return;
         snapLastQuery = now;
+        if (!Prefs.dexSnapEnabled(context)) {
+            // §5 clamp is snap-independent: keep 48 dp of the window on the display.
+            String c = callString(s -> s.clampDexWindow(Prefs.dexDpi(context)));
+            if ("clamped".equals(c)) Log.i("AnyAuto", "dex: clamped window to display");
+            return;
+        }
         String text = callString(s -> s.dexWindowBounds());
         snapBounds = parseSnapBounds(text);
         if (snapBounds == null) return;
@@ -507,6 +513,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
         DexSnap.Side side = snapTracker.update(snapBounds[0], snapBounds[2], snapBounds[4], Prefs.dexDpi(context));
         snapArmed = side;
+        // pastSlop is true by construction: onDragEnd only fires from a DRAG, which
+        // beginDrag entered only after the touch slop step (TouchMath.slopStep).
         if (!DexSnap.shouldSnap(true, DexSnap.isFullscreen(snapBounds[0], snapBounds[1], snapBounds[2],
                 snapBounds[3], snapBounds[4], snapBounds[5]), true, side)) {
             snapTracker.reset();
@@ -520,12 +528,31 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Prefs.setDexSnapResizeProven(context, "ok".equals(result));
             Log.i("AnyAuto", "dex: snap " + ratio + " " + side + " -> " + result);
         }
-        showSnapGhost(); // dashed until the confirm timeout, then cleared
+        // committed ghost: animate from the window's rect to the slot, dashed, 150 ms ease-out
+        int[] slot = DexSnap.slotBounds(snapBounds[4], DexSnap.Ratio.fromKey(ratio), side, snapBounds[1],
+                snapBounds[3], "move-only".equals(result), snapBounds[0], snapBounds[2] - snapBounds[0]);
+        if (!content.isEmpty() && snapBounds[4] > 0 && snapBounds[5] > 0) {
+            compositor.snapGhostAnim(
+                    displayToContent(snapBounds[0], snapBounds[1], snapBounds[2], snapBounds[3]),
+                    displayToContent(slot[0], slot[1], slot[2], slot[3]),
+                    ratio + " " + DexSnap.Ratio.fromKey(ratio).slotLabel(side));
+        } else {
+            showSnapGhost();
+        }
         io.postDelayed(() -> {
             snapTracker.reset();
             snapArmed = DexSnap.Side.NONE;
             compositor.snapGhost(new Rect(), "");
         }, DexSnap.CONFIRM_TIMEOUT_MS);
+    }
+
+    /** Display px -> content px (the stream fills the content rect). */
+    private Rect displayToContent(int l, int t, int r, int b) {
+        return new Rect(
+                content.left + Math.round(l * content.width() / (float) snapBounds[4]),
+                content.top + Math.round(t * content.height() / (float) snapBounds[5]),
+                content.left + Math.round(r * content.width() / (float) snapBounds[4]),
+                content.top + Math.round(b * content.height() / (float) snapBounds[5]));
     }
 
     private void showSnapGhost() {
@@ -536,13 +563,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         DexSnap.Ratio ratio = DexSnap.Ratio.fromKey(Prefs.dexSnapRatio(context));
         int[] slot = DexSnap.slotBounds(snapBounds[4], ratio, snapArmed, snapBounds[1], snapBounds[3],
                 false, snapBounds[0], snapBounds[2] - snapBounds[0]);
-        if (content.isEmpty() || snapBounds[4] <= 0 || snapBounds[5] <= 0) return;
-        // display px -> content px: the stream fills the content rect
-        int left = content.left + Math.round(slot[0] * content.width() / (float) snapBounds[4]);
-        int top = content.top + Math.round(slot[1] * content.height() / (float) snapBounds[5]);
-        int right = content.left + Math.round(slot[2] * content.width() / (float) snapBounds[4]);
-        int bottom = content.top + Math.round(slot[3] * content.height() / (float) snapBounds[5]);
-        compositor.snapGhost(new Rect(left, top, right, bottom),
+        if (content.isEmpty() || snapBounds[4] <= 0 || snapBounds[5] <= 0) {
+            compositor.snapGhost(new Rect(), "");
+            return;
+        }
+        compositor.snapGhost(displayToContent(slot[0], slot[1], slot[2], slot[3]),
                 ratio.key + " " + ratio.slotLabel(snapArmed));
     }
 
