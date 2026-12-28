@@ -201,34 +201,69 @@ public final class Dex {
     public synchronized String dexWindowBounds() {
         int id = uiDisplayId;
         if (id < 0) return "";
+        Object atm;
         try {
-            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
-            for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
-                if (!"getTasks".equals(m.getName())) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                Object[] args = new Object[pt.length];
-                for (int i = 0; i < pt.length; i++) {
-                    if (pt[i] == int.class) args[i] = i == 0 ? 1 : (i == pt.length - 1 ? id : 0);
-                    else if (pt[i] == boolean.class) args[i] = false;
-                    else args[i] = null;
-                }
-                Object result = m.invoke(atm, args);
-                if (!(result instanceof java.util.List) || ((java.util.List<?>) result).isEmpty()) continue;
-                for (Object task : (java.util.List<?>) result) {
-                    if (intField(task, "displayId", id) != id) continue;
-                    Object b = task.getClass().getDeclaredField("bounds").get(task);
-                    if (!(b instanceof android.graphics.Rect)) continue;
-                    android.graphics.Rect r = (android.graphics.Rect) b;
-                    int[] sz = displaySize(id);
-                    Log.i(TAG, "dex: window bounds " + r + " on display " + id);
-                    return r.left + "," + r.top + "," + r.right + "," + r.bottom + ","
-                            + (sz[0] > 0 ? sz[0] : r.width()) + "," + (sz[1] > 0 ? sz[1] : r.height());
-                }
-            }
+            atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
         } catch (Throwable t) {
             Log.w(TAG, "dex: dexWindowBounds: " + t.getMessage());
+            return "";
+        }
+        // Every getTasks overload is tried, and a list without a usable bounds
+        // (or with no task on this display) falls through to the next overload:
+        // the first overload the binder proxy returns is the one whose elements
+        // carry no bounds of their own, and an exception here used to abort the
+        // whole scan and return "" (PRIV-296).
+        for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
+            if (!"getTasks".equals(m.getName())) continue;
+            Object result;
+            try {
+                result = m.invoke(atm, taskArgs(m.getParameterTypes(), id));
+            } catch (Throwable t) {
+                Log.d(TAG, "dex: dexWindowBounds getTasks: " + t.getMessage());
+                continue;
+            }
+            if (!(result instanceof java.util.List)) continue;
+            Object task = TaskFields.firstOnDisplay((java.util.List<?>) result, id);
+            if (task == null) continue;
+            android.graphics.Rect r = taskBounds(atm, TaskFields.intValue(task, "taskId", -1));
+            if (r == null) {
+                Object b = TaskFields.value(task, "bounds");
+                if (b instanceof android.graphics.Rect) r = (android.graphics.Rect) b;
+            }
+            if (r == null) continue;
+            int[] sz = displaySize(id);
+            Log.i(TAG, "dex: window bounds " + r + " on display " + id);
+            return r.left + "," + r.top + "," + r.right + "," + r.bottom + ","
+                    + (sz[0] > 0 ? sz[0] : r.width()) + "," + (sz[1] > 0 ? sz[1] : r.height());
         }
         return "";
+    }
+
+    /** {@code IActivityTaskManager.getTaskBounds(taskId)}, or null when absent/failed. */
+    private static android.graphics.Rect taskBounds(Object atm, int taskId) {
+        if (taskId < 0) return null;
+        for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
+            if (!"getTaskBounds".equals(m.getName())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            if (pt.length != 1 || pt[0] != int.class) continue;
+            try {
+                Object r = m.invoke(atm, taskId);
+                if (r instanceof android.graphics.Rect) return (android.graphics.Rect) r;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** getTasks arguments: first int is the task limit, the last int the display. */
+    private static Object[] taskArgs(Class<?>[] pt, int id) {
+        Object[] args = new Object[pt.length];
+        for (int i = 0; i < pt.length; i++) {
+            if (pt[i] == int.class) args[i] = i == 0 ? 1 : (i == pt.length - 1 ? id : 0);
+            else if (pt[i] == boolean.class) args[i] = false;
+            else args[i] = null;
+        }
+        return args;
     }
 
     /**
@@ -352,15 +387,17 @@ public final class Dex {
     private Object[] getTasks(Object atm, int id) throws Exception {
         for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
             if (!"getTasks".equals(m.getName())) continue;
-            Class<?>[] pt = m.getParameterTypes();
-            Object[] args = new Object[pt.length];
-            for (int i = 0; i < pt.length; i++) {
-                if (pt[i] == int.class) args[i] = i == 0 ? 1 : (i == pt.length - 1 ? id : 0);
-                else if (pt[i] == boolean.class) args[i] = false;
-                else args[i] = null;
+            Object result = m.invoke(atm, taskArgs(m.getParameterTypes(), id));
+            if (!(result instanceof java.util.List)) continue;
+            // Only tasks on this display: callers take tasks[0] blindly, and an
+            // overload without a display argument can return the phone's tasks.
+            java.util.List<Object> onDisplay = new java.util.ArrayList<>();
+            for (Object task : (java.util.List<?>) result) {
+                if (task != null && TaskFields.intValue(task, "displayId", -1) == id) {
+                    onDisplay.add(task);
+                }
             }
-            Object result = m.invoke(atm, args);
-            return result instanceof java.util.List ? ((java.util.List<?>) result).toArray() : null;
+            if (!onDisplay.isEmpty()) return onDisplay.toArray();
         }
         return null;
     }
@@ -399,15 +436,9 @@ public final class Dex {
     }
 
     private static int intField(Object o, String name, int def) {
-        if (o == null) return def;
-        try {
-            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
-            f.setAccessible(true);
-            Object v = f.get(o);
-            return v instanceof Integer ? (Integer) v : def;
-        } catch (Throwable ignored) {
-            return def;
-        }
+        // taskId/displayId are declared on TaskInfo, not on the RunningTaskInfo
+        // the binder returns, so this walks the superclass chain (TaskFields).
+        return TaskFields.intValue(o, name, def);
     }
 
     /** The WFD display's logical size (width, height) in pixels, or {-1, -1} when unknown.

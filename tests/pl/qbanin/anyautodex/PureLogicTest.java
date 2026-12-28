@@ -36,6 +36,7 @@ public final class PureLogicTest {
         annexBScanner();
         dexDisplayCache();
         dexSnap();
+        taskFields();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -921,6 +922,62 @@ public final class PureLogicTest {
         check(DexSnap.easeOut(0) == 0 && DexSnap.easeOut(150) == 1 && DexSnap.easeOut(999) == 1,
                 "snap: easeOut endpoints");
         check(Math.abs(DexSnap.easeOut(75) - 0.75) < 1e-9, "snap: easeOut mid is 0.75");
+    }
+
+    // ---- TaskFields (PRIV-296) ----
+    // TaskInfo declares taskId/displayId/bounds; the binder returns the
+    // RunningTaskInfo subclass, so getDeclaredField on it threw NoSuchField.
+    private static void taskFields() {
+        TaskInfoLike base = new TaskInfoLike(11, 2, "bounds");
+        RunningTaskInfoLike sub = new RunningTaskInfoLike(42, 2, "sub-bounds");
+        eq(42, TaskFields.intValue(sub, "taskId", -1), "taskFields: taskId from superclass");
+        eq(2, TaskFields.intValue(sub, "displayId", -1), "taskFields: displayId from superclass");
+        eq("sub-bounds", TaskFields.value(sub, "bounds"), "taskFields: bounds from superclass");
+        eq(11, TaskFields.intValue(base, "taskId", -1), "taskFields: base taskId");
+        eq(-1, TaskFields.intValue(sub, "missing", -1), "taskFields: missing int is default");
+        eq(null, TaskFields.value(sub, "missing"), "taskFields: missing value is null");
+        eq(null, TaskFields.value(null, "bounds"), "taskFields: null object value is null");
+        eq(7, TaskFields.intValue(null, "taskId", 7), "taskFields: null object int is default");
+        check(TaskFields.hasField(sub, "bounds"), "taskFields: hasField finds superclass field");
+        check(!TaskFields.hasField(sub, "missing"), "taskFields: hasField missing");
+        check(!TaskFields.hasField(new NoBounds(), "bounds"), "taskFields: hasField false without bounds");
+        // firstOnDisplay: skips other displays, keeps order, null when none match.
+        NoBounds phone = new NoBounds();
+        phone.displayId = 0;
+        check(TaskFields.firstOnDisplay(java.util.List.of(phone, sub), 2) == sub,
+                "taskFields: firstOnDisplay skips phone task");
+        check(TaskFields.firstOnDisplay(java.util.List.of(phone), 2) == null,
+                "taskFields: firstOnDisplay none on display is null");
+        check(TaskFields.firstOnDisplay(java.util.List.of(sub, base), 2) == sub,
+                "taskFields: firstOnDisplay keeps list order");
+        check(TaskFields.firstOnDisplay(null, 2) == null, "taskFields: firstOnDisplay null list");
+    }
+
+    /** Stand-in for android.app.TaskInfo: the hidden fields live here. */
+    private static class TaskInfoLike {
+        int taskId;
+        int displayId;
+        Object bounds;
+
+        TaskInfoLike(int taskId, int displayId, Object bounds) {
+            this.taskId = taskId;
+            this.displayId = displayId;
+            this.bounds = bounds;
+        }
+    }
+
+    /** Stand-in for ActivityManager.RunningTaskInfo: declares no TaskInfo fields. */
+    private static final class RunningTaskInfoLike extends TaskInfoLike {
+        String description;
+
+        RunningTaskInfoLike(int taskId, int displayId, Object bounds) {
+            super(taskId, displayId, bounds);
+        }
+    }
+
+    /** A task type with no bounds field at all (the first getTasks overload's shape). */
+    private static final class NoBounds {
+        int displayId;
     }
 
     private static void check(boolean cond, String name) {

@@ -31,6 +31,7 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/ContentRect.java \
       src/pl/qbanin/anyautodex/TouchMath.java \
       src/pl/qbanin/anyautodex/DexSnap.java \
+      src/pl/qbanin/anyautodex/TaskFields.java \
       src/pl/qbanin/anyautodex/Sps.java \
       src/pl/qbanin/anyautodex/AnnexBScanner.java"
 rm -rf build/test-classes
