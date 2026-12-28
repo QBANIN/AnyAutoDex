@@ -154,6 +154,15 @@
                 android:resource="@xml/dex_spike_accessibility" />
         </service>
 
+        <!-- Spike-only: triggers DexSpikeAccessibilityService.setFocusedField(text). -->
+        <receiver
+            android:name=".DexSpikeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT" />
+            </intent-filter>
+        </receiver>
+
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"

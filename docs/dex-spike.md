@@ -31,7 +31,9 @@ Display map (measured, not assumed):
   `dexResizeWindow(taskId, bounds)` / `dexMoveWindow` to `IDisplayService`;
   caption/corner drags stay only as a fallback for unlocked devices, pending
   the re-test above.
-- **Input: always target display 2 (DeX `uiDisplayId`), never the default.**
+- **Input: always target the DeX `uiDisplayId` (display 2 on this device;
+  ids are not stable across devices/restarts — production must discover it
+  via `Dex.uiDisplayId()`), never the default.**
   `input -d <id>` and Binder `injectInputEvent` both route correctly.
 - **Text: two paths** — `input text` for ASCII, Accessibility
   `ACTION_SET_TEXT` for Polish (UHID keyboard as a third option).
@@ -43,6 +45,8 @@ Display map (measured, not assumed):
 
 - `DexSpike.java` — pure geometry/command builders + `Rect(l, t - r, b)`
   parsing; tests in `PureLogicTest.dexSpike()` (416 checks green).
-- `DexSpikeAccessibilityService.java` + manifest/xml — `ACTION_SET_TEXT` proof.
+- `DexSpikeAccessibilityService.java` + manifest/xml — `ACTION_SET_TEXT` proof,
+  invoked by `am broadcast -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'`
+  via `DexSpikeReceiver` (live instance from `onServiceConnected()`).
 - `tools/dex-spike.sh` — device driver, prints PASS/FAIL/INCONCLUSIVE.
 - No `PhoneVoiceService`, no bridge, no UI, no AIDL change.

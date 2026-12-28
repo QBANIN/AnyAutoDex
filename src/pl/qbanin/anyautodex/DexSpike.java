@@ -25,15 +25,24 @@ public final class DexSpike {
     /** Inset from a corner when grabbing it (the tested corner point). */
     public static final int CORNER_INSET_PX = 6;
 
-    /** "left,top,right,bottom[,W,H]" or Rect form "left, top - right, bottom" -&gt; {l,t,r,b}, or null. */
+    private static final java.util.regex.Pattern BOUNDS_RE = java.util.regex.Pattern.compile(
+            "^\\s*([-\\d]+)\\s*,\\s*([-\\d]+)\\s*-\\s*([-\\d]+)\\s*,\\s*([-\\d]+)");
+    private static final java.util.regex.Pattern BOUNDS_PLAIN_RE = java.util.regex.Pattern.compile(
+            "^\\s*([-\\d]+)\\s*,\\s*([-\\d]+)\\s*,\\s*([-\\d]+)\\s*,\\s*([-\\d]+)");
+
+    /** "left, top - right, bottom" (Rect) or "left,top,right,bottom" -&gt; {l,t,r,b}, or null. */
     public static int[] parseBounds(String text) {
         if (text == null) return null;
-        String clean = text.trim().replace(" - ", ",").replace("-", ",");
-        String[] p = clean.split(",");
-        if (p.length < 4) return null;
+        java.util.regex.Matcher m = BOUNDS_RE.matcher(text);
+        boolean found = m.find();
+        if (!found) {
+            m = BOUNDS_PLAIN_RE.matcher(text);
+            found = m.find();
+        }
+        if (!found) return null;
         try {
-            return new int[]{Integer.parseInt(p[0].trim()), Integer.parseInt(p[1].trim()),
-                    Integer.parseInt(p[2].trim()), Integer.parseInt(p[3].trim())};
+            return new int[]{Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4))};
         } catch (NumberFormatException e) {
             return null;
         }
@@ -44,8 +53,10 @@ public final class DexSpike {
         if (dump == null || pkg == null) return null;
         String[] lines = dump.split("\n");
         for (int i = 0; i < lines.length; i++) {
-            if (!lines[i].contains("Task{") || !lines[i].contains(":" + pkg) || !lines[i].contains("mode=freeform")) continue;
-            for (int j = i + 1; j < Math.min(lines.length, i + 3); j++) {
+            // Boundary after the package: "pkg U=" / "pkg " — "pkg2" must not match.
+            if (!lines[i].contains("Task{") || !lines[i].contains("mode=freeform")) continue;
+            if (!lines[i].contains(":" + pkg + " ") && !lines[i].endsWith(":" + pkg)) continue;
+            for (int j = i + 1; j < Math.min(lines.length, i + 7); j++) {
                 java.util.regex.Matcher m = java.util.regex.Pattern.compile("mBounds=Rect\\(([^)]+)\\)").matcher(lines[j]);
                 if (m.find()) return parseBounds(m.group(1));
             }
@@ -99,15 +110,18 @@ public final class DexSpike {
         return true;
     }
 
-    /** Escapes for {@code input text}: % -&gt; %%, space -&gt; %s. Null when non-ASCII. */
+    /** Escapes for {@code input text} itself: % -&gt; %%, space -&gt; %s. Null when non-ASCII. */
     public static String escapeInputText(String text) {
         if (!isAsciiOnly(text)) return null;
         return text.replace("%", "%%").replace(" ", "%s");
     }
 
+    /** {@code input -d id text '<escaped>'}; single-quoted so shell metacharacters
+     *  ({@code ; $ & ' …}) cannot inject. Null when empty or non-ASCII. */
     public static String textCmd(int displayId, String text) {
         String escaped = escapeInputText(text);
-        return escaped == null ? null : "input -d " + displayId + " text " + escaped;
+        if (escaped == null || escaped.isEmpty()) return null;
+        return "input -d " + displayId + " text '" + escaped.replace("'", "'\\''") + "'";
     }
 
     public static boolean moved(int[] before, int[] after) {
