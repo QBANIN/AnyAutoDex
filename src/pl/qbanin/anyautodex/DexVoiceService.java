@@ -91,7 +91,6 @@ public final class DexVoiceService extends Service {
     }
 
     private void capture() {
-        if (rec != null) rec.stopListening();
         status = "nagrywa";
         try {
             AudioRecord ar = new AudioRecord(MediaRecorder.AudioSource.MIC, SR,
