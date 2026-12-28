@@ -43,7 +43,7 @@ check() { # name kind(move|resize|both) before after
 }
 
 say "== launch $ACT on display $DEX_ID =="
-"$ADB" shell am start --display $DEX_ID -n "$ACT" >/dev/null 2>&1; sleep 2
+"$ADB" shell am start --display $DEX_ID -n "$ACT" >/dev/null 2>&1; sleep 3
 B=$(bounds); TID=$(taskid)
 ORIG_B=$B
 say "initial bounds: ${B:-none} task=${TID:-?}"

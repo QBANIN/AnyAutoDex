@@ -46,7 +46,7 @@ Display map (measured, not assumed):
 - `DexSpike.java` — pure geometry/command builders + `Rect(l, t - r, b)`
   parsing; tests in `PureLogicTest.dexSpike()` (437 checks green).
 - `DexSpikeAccessibilityService.java` + manifest/xml — `ACTION_SET_TEXT` proof,
-  invoked by `am broadcast -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'`
+  invoked by `am broadcast --receiver-foreground -n pl.qbanin.anyautodex/.DexSpikeReceiver -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'`
   via `DexSpikeReceiver` (live instance from `onServiceConnected()`).
   The receiver has no `android:permission` at all — a `normal` one still
   blocks `adb shell` uid 2000 (it cannot hold it), and a signature one

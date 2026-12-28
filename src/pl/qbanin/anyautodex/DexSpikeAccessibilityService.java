@@ -11,7 +11,7 @@ import android.view.accessibility.AccessibilityWindowInfo;
  * Spike-only (PRIV-298): proves {@code AccessibilityNodeInfo.ACTION_SET_TEXT}
  * can fill a focused text field on a DeX display without touch.
  * Enable it in Settings &gt; Accessibility, focus a field on DeX, then:
- * <pre>am broadcast -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'</pre>
+ * <pre>am broadcast --receiver-foreground -n pl.qbanin.anyautodex/.DexSpikeReceiver -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'</pre>
  * ({@link DexSpikeReceiver} calls {@link #setFocusedField(String)} on the
  * live instance; the result is in {@link #lastResult} / logcat).
  * Prefers a non-default display (DeX) over the phone's display 0.
