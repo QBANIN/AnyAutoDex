@@ -36,6 +36,7 @@ public final class PureLogicTest {
         annexBScanner();
         dexDisplayCache();
         dexSnap();
+        dexSpike();
         taskFields();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -927,6 +928,64 @@ public final class PureLogicTest {
     // ---- TaskFields (PRIV-296) ----
     // TaskInfo declares taskId/displayId/bounds; the binder returns the
     // RunningTaskInfo subclass, so getDeclaredField on it threw NoSuchField.
+
+    // ---- DexSpike (PRIV-298) ----
+    private static void dexSpike() {
+        int[] b = DexSpike.parseBounds("789, 0 - 1741, 1024");
+        eq(789, b[0], "spike bounds left"); eq(0, b[1], "spike bounds top");
+        eq(1741, b[2], "spike bounds right"); eq(1024, b[3], "spike bounds bottom");
+        int[] dash = DexSpike.parseBounds("789,0-1741,1024");
+        eq(1741, dash[2], "spike dash bounds no spaces");
+        int[] neg = DexSpike.parseBounds("-10, -20 - 1741, 1024");
+        eq(-10, neg[0], "spike negative left"); eq(-20, neg[1], "spike negative top");
+        eq(null, DexSpike.parseBounds("nope"), "spike bad bounds");
+        eq(null, DexSpike.parseBounds(null), "spike null bounds");
+        String dump = "  * Task{23691ed #8925 type=standard A=10378:io.github.forkmaintainers.iceraven U=0 mode=freeform\n"
+                + "    mBounds=Rect(789, 0 - 1741, 1024)\n"
+                + "  * Task{abc #1 A=1000:com.other U=0 mode=fullscreen\n    mBounds=Rect(0, 0 - 1920, 1080)";
+        int[] found = DexSpike.freeformBounds(dump, "io.github.forkmaintainers.iceraven");
+        check(found != null, "spike freeform bounds found");
+        if (found != null) eq(789, found[0], "spike freeform bounds");
+        eq(null, DexSpike.freeformBounds(dump, "com.other"), "spike fullscreen task skipped");
+        eq(null, DexSpike.freeformBounds(dump, "io.github.forkmaintainers.iceraven2"), "spike pkg boundary");
+        eq(null, DexSpike.freeformBounds(null, "x"), "spike null dump");
+        eq(null, DexSpike.freeformBounds(dump, null), "spike null pkg");
+        eq(8925, DexSpike.parseTaskId("Task{23691ed #8925 type=standard"), "spike task id");
+        eq(-1, DexSpike.parseTaskId("no id"), "spike no task id");
+        eq(1265, DexSpike.captionPoint(b)[0], "spike caption x centre");
+        eq(5, DexSpike.captionPoint(b)[1], "spike caption y top+5");
+        eq(null, DexSpike.captionPoint(null), "spike caption null");
+        eq(5, DexSpike.captionPoint(new int[]{0, 0, 100, 20})[1], "spike caption small height top+5");
+        eq(1735, DexSpike.cornerPoint(b)[0], "spike corner x inset");
+        eq(1018, DexSpike.cornerPoint(b)[1], "spike corner y inset");
+        eq(null, DexSpike.cornerPoint(null), "spike corner null");
+        eq("cmd activity task resize 8925 400 100 1400 900",
+                DexSpike.resizeCmd(8925, new int[]{400, 100, 1400, 900}), "spike resize cmd");
+        eq(null, DexSpike.resizeCmd(-1, b), "spike resize bad task");
+        eq(null, DexSpike.resizeCmd(1, null), "spike resize null bounds");
+        eq("input -d 2 swipe 1265 40 965 40 400", DexSpike.swipeCmd(2, 1265, 40, 965, 40, 400), "spike swipe cmd");
+        eq("input -d 2 tap 960 540", DexSpike.tapCmd(2, 960, 540), "spike tap cmd");
+        check(DexSpike.isAsciiOnly("spik 123"), "spike ascii ok");
+        check(!DexSpike.isAsciiOnly("zażółć"), "spike polish not ascii");
+        check(!DexSpike.isAsciiOnly(null), "spike ascii null");
+        check(DexSpike.isAsciiOnly(""), "spike ascii empty");
+        check(!DexSpike.isAsciiOnly("\t"), "spike ascii tab");
+        eq("spik%%%s123", DexSpike.escapeInputText("spik% 123"), "spike text escape");
+        eq(null, DexSpike.escapeInputText("zażółć"), "spike polish text null");
+        eq("input -d 2 text 'spik%s123'", DexSpike.textCmd(2, "spik 123"), "spike text cmd quoted");
+        eq(null, DexSpike.textCmd(2, null), "spike text null");
+        eq(null, DexSpike.textCmd(2, ""), "spike text empty");
+        check(!DexSpike.moved(b, b), "spike no move");
+        check(DexSpike.moved(b, new int[]{589, 0, 1541, 1024}), "spike moved 200px");
+        check(DexSpike.moved(b, new int[]{789, 100, 1741, 1124}), "spike moved Y only");
+        check(!DexSpike.moved(null, b), "spike moved null");
+        check(!DexSpike.moved(b, new int[]{1, 2}), "spike moved short");
+        check(!DexSpike.resized(b, new int[]{589, 0, 1541, 1024}), "spike same size not resized");
+        check(DexSpike.resized(b, new int[]{789, 0, 1541, 1024}), "spike resized narrower");
+        check(DexSpike.resized(b, new int[]{789, 0, 1741, 900}), "spike resized height only");
+        check(!DexSpike.resized(null, b), "spike resized null");
+    }
+
     private static void taskFields() {
         TaskInfoLike base = new TaskInfoLike(11, 2, "bounds");
         RunningTaskInfoLike sub = new RunningTaskInfoLike(42, 2, "sub-bounds");

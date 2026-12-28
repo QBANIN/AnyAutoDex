@@ -140,6 +140,29 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Spike-only (PRIV-298): ACTION_SET_TEXT into a DeX text field, no touch. -->
+        <service
+            android:name=".DexSpikeAccessibilityService"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/dex_spike_accessibility" />
+        </service>
+
+        <!-- Spike-only: triggers DexSpikeAccessibilityService.setFocusedField(text). -->
+        <receiver
+            android:name=".DexSpikeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT" />
+            </intent-filter>
+        </receiver>
+
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
