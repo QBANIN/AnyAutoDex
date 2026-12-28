@@ -184,7 +184,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         touch = new Touch(io, this);
         touch.setDragListener(new Touch.DragListener() {
             @Override public void onDragMove(float x, float y) { Mirror.this.onSnapDragMove(); }
-            @Override public void onDragEnd() { Mirror.this.onSnapDragEnd(); }
+            @Override public void onDragEnd(boolean pastSlop) { Mirror.this.onSnapDragEnd(pastSlop); }
         });
         Shell.addListener(this);
         DexSession.get().addListener(dexChanged);
@@ -489,6 +489,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             if ("clamped".equals(c)) Log.i("AnyAuto", "dex: clamped window to display");
             return;
         }
+        // clamp before reading bounds, so the snap decision uses the clamped window
+        callString(s -> s.clampDexWindow(Prefs.dexDpi(context)));
         String text = callString(s -> s.dexWindowBounds());
         snapBounds = parseSnapBounds(text);
         if (snapBounds == null) return;
@@ -496,7 +498,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         showSnapGhost();
     }
 
-    private void onSnapDragEnd() {
+    private void onSnapDragEnd(boolean pastSlop) {
         if (!dexActive || !Prefs.dexSnapEnabled(context)) {
             compositor.snapGhost(new Rect(), "");
             snapTracker.reset();
@@ -513,10 +515,8 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
         DexSnap.Side side = snapTracker.update(snapBounds[0], snapBounds[2], snapBounds[4], Prefs.dexDpi(context));
         snapArmed = side;
-        // pastSlop is true by construction: onDragEnd only fires from a DRAG, which
-        // beginDrag entered only after the touch slop step (TouchMath.slopStep).
         if (!DexSnap.shouldSnap(true, DexSnap.isFullscreen(snapBounds[0], snapBounds[1], snapBounds[2],
-                snapBounds[3], snapBounds[4], snapBounds[5]), true, side)) {
+                snapBounds[3], snapBounds[4], snapBounds[5]), pastSlop, side)) {
             snapTracker.reset();
             snapArmed = DexSnap.Side.NONE;
             compositor.snapGhost(new Rect(), "");

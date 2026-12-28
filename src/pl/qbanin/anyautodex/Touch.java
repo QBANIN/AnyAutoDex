@@ -49,7 +49,7 @@ public final class Touch {
     /** Called on the handler thread when a drag (window move) moves / lifts. */
     interface DragListener {
         void onDragMove(float x, float y);
-        void onDragEnd();
+        void onDragEnd(boolean pastSlop);
     }
 
     static final long TAP_MS = 40;
@@ -97,13 +97,14 @@ public final class Touch {
     private float movedX, movedY; // actual (clamped) delta of the last moveBy
     private static final String TAG = "AnyAuto.touch";
     private DragListener dragListener;
+    private boolean pastSlop; // a slop step moved this drag (beginDrag sets mode=DRAG even below slop)
     private final Runnable end = () -> endDrag();
 
     /** Lifts the gesture and reports a drag end (edge hit, fling end, or DRAG_END_MS). */
     private void endDrag() {
         boolean wasDrag = mode == DRAG;
         endNow();
-        if (wasDrag && dragListener != null) dragListener.onDragEnd();
+        if (wasDrag && dragListener != null) dragListener.onDragEnd(pastSlop);
     }
     private final MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties(),
             new MotionEvent.PointerProperties()};
@@ -474,8 +475,10 @@ public final class Touch {
 
     private void beginDrag(float dirX, float dirY) {
         begin(DRAG);
+        pastSlop = false;
         float[] step = TouchMath.slopStep(dirX, dirY, slop);
         if (step != null) {
+            pastSlop = true;
             moveBy(step[0], step[1]);
             advanceGrip(); // the grip follows even this first slop step
         }
