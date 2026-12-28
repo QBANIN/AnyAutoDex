@@ -930,7 +930,7 @@ public final class PureLogicTest {
     // TaskInfo declares taskId/displayId/bounds; the binder returns the
     // RunningTaskInfo subclass, so getDeclaredField on it threw NoSuchField.
 
-    // ---- DexSpike (PRIV-298) ----
+    // ---- DexVoice (PRIV-298) ----
     private static void dexVoice() {
         eq(true, DexVoice.isWake("Hej Jarvis"), "voice wake");
         eq(true, DexVoice.isWake("hej, dżarwis"), "voice wake alt");
@@ -952,6 +952,22 @@ public final class PureLogicTest {
         eq("RIFF", new String(h, 0, 4, java.nio.charset.StandardCharsets.US_ASCII), "voice wav magic");
         int riffSize = (h[4] & 255) | ((h[5] & 255) << 8) | ((h[6] & 255) << 16) | ((h[7] & 255) << 24);
         eq(46, riffSize, "voice wav riff size");
+        int dataSize = (h[40] & 255) | ((h[41] & 255) << 8);
+        eq(10, dataSize, "voice wav data size");
+        String uniJson = "{\"reply\":\"za" + "\\" + "u017c" + "\\" + "u00f3" + "\\" + "u0142" + "\\" + "u0107\"}";
+        eq("zażółć", DexVoice.jsonString(uniJson, "reply"), "voice unicode");
+        eq("a/b", DexVoice.jsonString("{\"reply\":\"a\\/b\"}", "reply"), "voice slash");
+        eq(DexVoice.CLOSE, DexVoice.parseUtterance("Zamknij Firefox")[0], "voice close");
+        eq("firefox", DexVoice.argOf("Zamknij Firefox", DexVoice.parseUtterance("Zamknij Firefox")), "voice close arg");
+        eq(DexVoice.RESIZE_BIG, DexVoice.parseUtterance("Powiększ okno")[0], "voice resize big");
+        eq(DexVoice.BACK, DexVoice.parseUtterance("Wróć")[0], "voice back");
+        eq(DexVoice.CANCEL, DexVoice.parseUtterance("Nie")[0], "voice cancel");
+        eq(true, DexVoice.isWake("Hej Jarvis!"), "voice punctuation");
+        eq("a\\nb", DexVoice.jsonEscape("a\nb"), "voice newline escape");
+        eq(String.valueOf(DexVoice.TYPE), DexVoice.resolve(null, null, "Napisz hi")[0], "voice resolve fallback");
+        eq("hi", DexVoice.resolve(null, null, "Napisz hi")[1], "voice resolve arg");
+        eq(String.valueOf(DexVoice.LAUNCH), DexVoice.resolve("launch", "firefox", "Napisz hi")[0], "voice resolve hermes");
+        eq(String.valueOf(DexVoice.UNKNOWN), DexVoice.resolve("???", null, "blablabla")[0], "voice resolve unknown");
     }
 
     private static void dexSpike() {

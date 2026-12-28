@@ -53,11 +53,13 @@ public final class DexVoiceBridge {
         try (InputStream in = h.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             in.transferTo(out);
             return out.toByteArray();
-        }
+        } finally { h.disconnect(); }
     }
 
     private static HttpURLConnection open(Context c, String path) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(Prefs.dexVoiceUrl(c) + path).openConnection();
+        String base = Prefs.dexVoiceUrl(c);
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        HttpURLConnection h = (HttpURLConnection) new URL(base + path).openConnection();
         String token = Prefs.dexVoiceToken(c);
         if (token != null && !token.isEmpty()) h.setRequestProperty("Authorization", "Bearer " + token);
         h.setConnectTimeout(3000);
@@ -70,6 +72,6 @@ public final class DexVoiceBridge {
         try (InputStream in = h.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             in.transferTo(out);
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        }
+        } finally { h.disconnect(); }
     }
 }

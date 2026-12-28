@@ -1062,7 +1062,8 @@ public final class DisplayService extends IDisplayService.Stub {
     // ---- PRIV-298 voice ----
     private static String shell(String... cmd) {
         try {
-            java.lang.Process p = Runtime.getRuntime().exec(cmd);
+            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+            java.lang.Process p = pb.start();
             StringBuilder sb = new StringBuilder();
             java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream()));
             String line;
@@ -1072,21 +1073,42 @@ public final class DisplayService extends IDisplayService.Stub {
         } catch (Exception e) { return ""; }
     }
 
+    private static boolean shellOk(String... cmd) {
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd).redirectErrorStream(true);
+            java.lang.Process p = pb.start();
+            p.getInputStream().transferTo(new java.io.ByteArrayOutputStream());
+            p.waitFor();
+            return p.exitValue() == 0;
+        } catch (Exception e) { return false; }
+    }
+
+    /** Only lines inside "Display #<dexId>:" sections count. */
+    private static String dexSection(String dump, int dexId) {
+        int i = dump.indexOf("Display #" + dexId + ":");
+        if (i < 0) return "";
+        String section = dump.substring(i);
+        int j = section.indexOf("Display #", 8);
+        return j > 0 ? section.substring(0, j) : section;
+    }
+
     @Override
     public synchronized String dexTasks() {
-        String dump = shell("dumpsys", "activity", "activities");
+        int id = dexDisplayId();
+        if (id < 0) return "";
+        String dump = dexSection(shell("dumpsys", "activity", "activities"), id);
         StringBuilder out = new StringBuilder();
         String[] lines = dump.split("\n");
         for (int i = 0; i < lines.length; i++) {
             if (!lines[i].contains("Task{") || !lines[i].contains("mode=freeform")) continue;
             java.util.regex.Matcher m = java.util.regex.Pattern.compile(":(\\S+) U=").matcher(lines[i]);
             if (!m.find()) continue;
-            int id = DexSpike.parseTaskId(lines[i]);
+            int tid = DexSpike.parseTaskId(lines[i]);
             for (int j = i + 1; j < Math.min(lines.length, i + 7); j++) {
                 java.util.regex.Matcher b = java.util.regex.Pattern.compile("mBounds=Rect\\(([^)]+)\\)").matcher(lines[j]);
                 if (b.find()) {
                     if (out.length() > 0) out.append(';');
-                    out.append(m.group(1)).append('|').append(id).append('|').append(b.group(1));
+                    out.append(m.group(1)).append('|').append(tid).append('|').append(b.group(1));
                     break;
                 }
             }
@@ -1103,17 +1125,15 @@ public final class DisplayService extends IDisplayService.Stub {
     public synchronized String dexTap(int x, int y) {
         int id = dexDisplayId();
         if (id < 0) return "no DeX display";
-        shell("input", "-d", String.valueOf(id), "tap", String.valueOf(x), String.valueOf(y));
-        return "ok";
+        return shellOk("input", "-d", String.valueOf(id), "tap", String.valueOf(x), String.valueOf(y)) ? "ok" : "tap failed";
     }
 
     @Override
     public synchronized String dexSwipe(int x1, int y1, int x2, int y2, int durationMs) {
         int id = dexDisplayId();
         if (id < 0) return "no DeX display";
-        shell("input", "-d", String.valueOf(id), "swipe", String.valueOf(x1), String.valueOf(y1),
-                String.valueOf(x2), String.valueOf(y2), String.valueOf(durationMs));
-        return "ok";
+        return shellOk("input", "-d", String.valueOf(id), "swipe", String.valueOf(x1), String.valueOf(y1),
+                String.valueOf(x2), String.valueOf(y2), String.valueOf(durationMs)) ? "ok" : "swipe failed";
     }
 
     @Override
@@ -1123,13 +1143,11 @@ public final class DisplayService extends IDisplayService.Stub {
         if (DexSpike.isAsciiOnly(text)) {
             String escaped = DexSpike.escapeInputText(text);
             if (escaped == null) return "bad text";
-            shell("input", "-d", String.valueOf(id), "text", escaped);
-            return "ok";
+            return shellOk("input", "-d", String.valueOf(id), "text", escaped) ? "ok" : "text failed";
         }
         // Polish: Accessibility ACTION_SET_TEXT via the spike receiver (foreground explicit).
-        shell("am", "broadcast", "--receiver-foreground", "-n", "pl.qbanin.anyautodex/.DexSpikeReceiver",
-                "-a", "pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT", "--es", "text", text);
-        return "ok";
+        return shellOk("am", "broadcast", "--receiver-foreground", "-n", "pl.qbanin.anyautodex/.DexSpikeReceiver",
+                "-a", "pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT", "--es", "text", text) ? "ok" : "broadcast failed";
     }
 
     @Override
@@ -1149,13 +1167,20 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
+    public synchronized String dexForeground() {
+        return dexTopApp();
+    }
+
+    @Override
     public synchronized String dexResizeWindow(int left, int top, int right, int bottom) {
-        String dump = shell("dumpsys", "activity", "activities");
+        int id = dexDisplayId();
+        if (id < 0) return "no DeX display";
+        String dump = dexSection(shell("dumpsys", "activity", "activities"), id);
         for (String line : dump.split("\n")) {
             if (line.contains("Task{") && line.contains("mode=freeform")) {
-                int id = DexSpike.parseTaskId(line);
-                if (id >= 0) {
-                    shell("cmd", "activity", "task", "resize", String.valueOf(id),
+                int tid = DexSpike.parseTaskId(line);
+                if (tid >= 0) {
+                    shell("cmd", "activity", "task", "resize", String.valueOf(tid),
                             String.valueOf(left), String.valueOf(top), String.valueOf(right), String.valueOf(bottom));
                     return "ok";
                 }

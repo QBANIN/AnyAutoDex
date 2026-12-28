@@ -54,7 +54,35 @@ public final class DexVoice {
         return action == CLOSE || action == CLOSE_ALL;
     }
 
-    /** Extract a JSON string field, unescaping \" \\ \n. Null when absent. */
+    /** Hermes action name -> local action code. */
+    public static int actionOf(String s) {
+        if (s == null) return UNKNOWN;
+        switch (s) {
+            case "launch": return LAUNCH;
+            case "close": return CLOSE;
+            case "close_all": return CLOSE_ALL;
+            case "type": return TYPE;
+            case "move_left": return MOVE_LEFT;
+            case "move_right": return MOVE_RIGHT;
+            case "resize_small": return RESIZE_SMALL;
+            case "resize_big": return RESIZE_BIG;
+            case "back": return BACK;
+            default: return UNKNOWN;
+        }
+    }
+
+    /** Resolve Hermes action + local fallback: when Hermes gives no usable
+     *  action (null/unknown), parse the utterance locally. Returns
+     *  {action, arg}; arg is Hermes's when usable, else the parsed word. */
+    public static String[] resolve(String hermesAction, String hermesArg, String text) {
+        int a = actionOf(hermesAction);
+        if (a != UNKNOWN) return new String[]{String.valueOf(a), hermesArg == null ? "" : hermesArg};
+        int[] p = parseUtterance(text);
+        if (p[0] == UNKNOWN) return new String[]{String.valueOf(UNKNOWN), ""};
+        return new String[]{String.valueOf(p[0]), argOf(text, p)};
+    }
+
+    /** Extract a JSON string field, unescaping quote, backslash, n, uXXXX, slash, b, f, r. Null when absent. */
     public static String jsonString(String json, String key) {
         if (json == null || key == null) return null;
         String pat = "\"" + key + "\"";
@@ -69,7 +97,23 @@ public final class DexVoice {
             char c = json.charAt(j);
             if (c == '\\' && j + 1 < json.length()) {
                 char e = json.charAt(++j);
-                sb.append(e == 'n' ? '\n' : e == 't' ? '\t' : e);
+                switch (e) {
+                    case 'n': sb.append('\n'); break;
+                    case 't': sb.append('\t'); break;
+                    case 'r': sb.append('\r'); break;
+                    case 'b': sb.append('\b'); break;
+                    case 'f': sb.append('\f'); break;
+                    case '/': sb.append('/'); break;
+                    case 'u':
+                        if (j + 4 < json.length()) {
+                            try {
+                                sb.append((char) Integer.parseInt(json.substring(j + 1, j + 5), 16));
+                                j += 4;
+                            } catch (NumberFormatException ignored) { sb.append('u'); }
+                        } else sb.append('u');
+                        break;
+                    default: sb.append(e);
+                }
             } else if (c == '"') {
                 return sb.toString();
             } else {

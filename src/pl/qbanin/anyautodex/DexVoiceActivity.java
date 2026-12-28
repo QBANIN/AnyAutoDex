@@ -32,6 +32,19 @@ public final class DexVoiceActivity extends Activity {
         root.addView(confirm);
         toggle = new Button(this); toggle.setText("Start słuchania");
         toggle.setOnClickListener(v -> {
+            if (!"off".equals(DexVoiceService.status)) {
+                stopService(new Intent(this, DexVoiceService.class));
+                DexVoiceService.status = "off";
+                toggle.setText("Start słuchania");
+                status.setText("status: off");
+                return;
+            }
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
+                status.setText("status: zezwól na mikrofon");
+                return;
+            }
             Prefs.setDexVoiceUrl(this, url.getText().toString().trim());
             Prefs.setDexVoiceToken(this, token.getText().toString().trim());
             startForegroundService(new Intent(this, DexVoiceService.class));

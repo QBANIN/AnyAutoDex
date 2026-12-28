@@ -24,8 +24,10 @@ replies. No local STT/TTS.
      Accessibility `ACTION_SET_TEXT` (spike receiver, explicit `-n` +
      `--receiver-foreground`).
    - `dexCloseApp` — `am force-stop` ("*" = every freeform DeX task).
-   - State read: `dexForeground` (existing), `dexTasks`, Accessibility tree
-     (spike service).
+   - State read: `dexForeground` (39, resumed activity), `dexTasks` (32),
+     Accessibility tree (spike service) — read before move/resize actions.
+   - Default URL is cleartext `http://…:8080` with a Bearer token — LAN-only;
+     use https when Hermes leaves the home network.
 5. `POST /tts {"text": reply, "lang": "pl"}` → WAV → `MediaPlayer`.
    Destructive actions (close / close_all) ask first ("Potwierdzić?
    Powiedz tak.") and run only on a following "tak" (Prefs toggle, default on).

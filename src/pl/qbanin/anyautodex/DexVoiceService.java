@@ -27,7 +27,7 @@ public final class DexVoiceService extends Service {
     private Handler h;
     private SpeechRecognizer rec;
     private MediaPlayer player;
-    private int[] pending; // {action, argStart} awaiting confirmation
+    private int[] pending; // {action} awaiting confirmation; pendingArg holds the arg
     private String pendingArg = "";
 
     @Override
@@ -63,7 +63,9 @@ public final class DexVoiceService extends Service {
 
     private void listen() {
         status = "słucha";
-        SpeechRecognizer r = SpeechRecognizer.createSpeechRecognizer(this);
+        SpeechRecognizer r;
+        if (rec != null) { try { rec.destroy(); } catch (Exception ignored) {} }
+        r = SpeechRecognizer.createSpeechRecognizer(this);
         rec = r;
         r.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle p) {}
@@ -104,7 +106,7 @@ public final class DexVoiceService extends Service {
             ar.stop(); ar.release();
             byte[] wav = new byte[DexVoice.wavHeader(new byte[0], SR).length + pcm.size()];
             System.arraycopy(DexVoice.wavHeader(pcm.toByteArray(), SR), 0, wav, 0, 44);
-            pcm.toByteArray(); System.arraycopy(pcm.toByteArray(), 0, wav, 44, pcm.size());
+            System.arraycopy(pcm.toByteArray(), 0, wav, 44, pcm.size());
             h.post(() -> handle(wav));
         } catch (Exception e) {
             speak("Nie udało się nagrać");
@@ -123,8 +125,9 @@ public final class DexVoiceService extends Service {
                 pending = null; h.postDelayed(this::listen, 300); return;
             }
             String[] a = DexVoiceBridge.act(this, text);
-            int action = actionOf(a[0]);
-            String arg = a[1] == null ? "" : a[1];
+            String[] r = DexVoice.resolve(a[0], a[1], text);
+            int action = Integer.parseInt(r[0]);
+            String arg = r[1];
             if (DexVoice.isDestructive(action) && Prefs.dexVoiceConfirmDestructive(this)) {
                 pending = new int[]{action}; pendingArg = arg;
                 speak("Potwierdzić? Powiedz tak."); h.postDelayed(this::listen, 300); return;
@@ -137,29 +140,13 @@ public final class DexVoiceService extends Service {
         }
     }
 
-    private int actionOf(String s) {
-        if (s == null) return DexVoice.UNKNOWN;
-        switch (s) {
-            case "launch": return DexVoice.LAUNCH;
-            case "close": return DexVoice.CLOSE;
-            case "close_all": return DexVoice.CLOSE_ALL;
-            case "type": return DexVoice.TYPE;
-            case "move_left": return DexVoice.MOVE_LEFT;
-            case "move_right": return DexVoice.MOVE_RIGHT;
-            case "resize_small": return DexVoice.RESIZE_SMALL;
-            case "resize_big": return DexVoice.RESIZE_BIG;
-            case "back": return DexVoice.BACK;
-            default: return DexVoice.UNKNOWN;
-        }
-    }
-
     private void execute(int action, String arg, String reply) {
         IDisplayService svc = Shell.service();
         String result = "brak DeX";
         if (svc != null) {
             try {
                 switch (action) {
-                    case DexVoice.LAUNCH: result = svc.launchDexApp(arg); break;
+                    case DexVoice.LAUNCH: result = svc.launchDexApp(resolveComponent(arg)); break;
                     case DexVoice.CLOSE: result = svc.dexCloseApp(arg); break;
                     case DexVoice.CLOSE_ALL: result = svc.dexCloseApp("*"); break;
                     case DexVoice.TYPE: result = svc.dexTypeText(arg); break;
@@ -176,7 +163,27 @@ public final class DexVoiceService extends Service {
         h.postDelayed(this::listen, 300);
     }
 
+    /** "firefox" -> first launcher activity whose label/package matches; a
+     *  "pkg/.Activity" arg passes through unchanged. */
+    private String resolveComponent(String arg) {
+        if (arg == null || arg.isEmpty() || arg.contains("/")) return arg == null ? "" : arg;
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (android.content.pm.ResolveInfo ri : getPackageManager().queryIntentActivities(i, 0)) {
+                if (ri.activityInfo == null) continue;
+                String label = ri.loadLabel(getPackageManager()).toString().toLowerCase(java.util.Locale.ROOT);
+                if (label.contains(arg.toLowerCase(java.util.Locale.ROOT))
+                        || ri.activityInfo.packageName.toLowerCase(java.util.Locale.ROOT).contains(arg.toLowerCase(java.util.Locale.ROOT))) {
+                    return ri.activityInfo.packageName + "/" + ri.activityInfo.name;
+                }
+            }
+        } catch (Exception ignored) {}
+        return arg;
+    }
+
     private String moveWindow(int dx) throws Exception {
+        String fg = Shell.service().dexForeground(); // state read before acting
+        if (fg.isEmpty()) fg = Shell.service().dexTasks();
         String b = Shell.service().dexWindowBounds();
         if (b.isEmpty()) return "no window";
         int[] p = DexSpike.parseBounds(b);
@@ -185,6 +192,7 @@ public final class DexVoiceService extends Service {
     }
 
     private String resizeWindow(float f) throws Exception {
+        Shell.service().dexTasks(); // state read before acting
         String b = Shell.service().dexWindowBounds();
         int[] p = DexSpike.parseBounds(b);
         if (p == null) return "no window";
@@ -202,6 +210,7 @@ public final class DexVoiceService extends Service {
             try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { o.write(wav); }
             player = new MediaPlayer();
             player.setDataSource(f.getAbsolutePath());
+            player.setOnCompletionListener(p -> { p.release(); if (player == p) player = null; });
             player.prepare(); player.start();
         } catch (Exception e) {
             Log.w(TAG, "tts: " + e.toString());

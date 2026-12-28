@@ -160,4 +160,6 @@ interface IDisplayService {
     String dexCloseApp(String pkg) = 37;
     // PRIV-298: resize/move the top freeform DeX window: "ok" or reason.
     String dexResizeWindow(int left, int top, int right, int bottom) = 38;
+    // PRIV-298: resumed activity on the DeX display ("pkg/.act" or "").
+    String dexForeground() = 39;
 }
