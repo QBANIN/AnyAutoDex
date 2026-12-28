@@ -210,9 +210,8 @@ public final class Dex {
         }
         // Every getTasks overload is tried, and a list without a usable bounds
         // (or with no task on this display) falls through to the next overload:
-        // the first overload the binder proxy returns is the one whose elements
-        // carry no bounds of their own, and an exception here used to abort the
-        // whole scan and return "" (PRIV-296).
+        // getDeclaredField on the subclass missed bounds (declared on TaskInfo),
+        // and an exception here used to abort the whole scan (PRIV-296).
         for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
             if (!"getTasks".equals(m.getName())) continue;
             Object result;
@@ -387,7 +386,13 @@ public final class Dex {
     private Object[] getTasks(Object atm, int id) throws Exception {
         for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
             if (!"getTasks".equals(m.getName())) continue;
-            Object result = m.invoke(atm, taskArgs(m.getParameterTypes(), id));
+            Object result;
+            try {
+                result = m.invoke(atm, taskArgs(m.getParameterTypes(), id));
+            } catch (Throwable t) {
+                Log.d(TAG, "dex: getTasks: " + t.getMessage());
+                continue;
+            }
             if (!(result instanceof java.util.List)) continue;
             // Only tasks on this display: callers take tasks[0] blindly, and an
             // overload without a display argument can return the phone's tasks.

@@ -14,3 +14,7 @@ keys/
 *.jks
 
 .DS_Store
+
+# local agent tooling (codebase index, TUI checkout), never part of the app
+.codebase-index/
+Multica-TUI
