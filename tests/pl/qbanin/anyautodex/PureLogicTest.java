@@ -27,6 +27,7 @@ public final class PureLogicTest {
         fitMap();
         dragStart();
         longPress();
+        touchLongClick();
         floatingDexLogic();
         dexDisplayDensity();
         dexAutoScale();
@@ -1051,6 +1052,67 @@ public final class PureLogicTest {
             failures++;
             System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
         }
+    }
+
+    // ---- Touch.longClick (PRIV-299 review) ----
+    // DOWN first, UP only after LONG_CLICK_MS (>500 ms); a second longClick
+    // inside the hold lifts the first finger and ends with its own UP, not
+    // a stuck finger; a scroll inside the slop keeps holding, past it drags.
+    private static void touchLongClick() {
+        android.os.Handler h = new android.os.Handler();
+        java.util.List<Integer> actions = new java.util.ArrayList<>();
+        java.util.List<float[]> points = new java.util.ArrayList<>();
+        Touch t = new Touch(h, e -> {
+            actions.add(e.getAction());
+            points.add(new float[]{e.getX(), e.getY()});
+        });
+        t.area(1920, 1080, 160, null, 1920, 1080);
+        int down = android.view.MotionEvent.ACTION_DOWN;
+        int up = android.view.MotionEvent.ACTION_UP;
+        int move = android.view.MotionEvent.ACTION_MOVE;
+
+        // One longClick: DOWN now, still down at 549 ms, UP at 550 ms.
+        t.longClick(100, 200);
+        eq(java.util.List.of(down), actions, "touch longClick: DOWN first");
+        h.advanceBy(549);
+        eq(java.util.List.of(down), actions, "touch longClick: still down at 549 ms");
+        h.advanceBy(1);
+        eq(java.util.List.of(down, up), actions, "touch longClick: UP at 550 ms");
+        eq(100f, points.get(0)[0], "touch longClick: DOWN x");
+        eq(200f, points.get(0)[1], "touch longClick: DOWN y");
+        eq(100f, points.get(1)[0], "touch longClick: UP at the press x");
+        eq(200f, points.get(1)[1], "touch longClick: UP at the press y");
+
+        // Two longClicks 300 ms apart: the second lifts the first, then its
+        // own UP lands — without holdLift removal the first lift would cancel
+        // the second hold and the finger would stay down.
+        actions.clear();
+        points.clear();
+        t.longClick(300, 300);
+        h.advanceBy(300);
+        t.longClick(300, 300);
+        eq(java.util.List.of(down, up, down), actions, "touch longClick: second press lifts the first");
+        h.advanceBy(549);
+        eq(java.util.List.of(down, up, down), actions, "touch longClick: second hold still down at 549 ms");
+        h.advanceBy(1);
+        eq(java.util.List.of(down, up, down, up), actions, "touch longClick: second hold lifts");
+
+        // Scroll while holding: inside the slop (10 px at 160 dpi) no drag,
+        // past it a drag from the press point, lifted after DRAG_END_MS.
+        actions.clear();
+        points.clear();
+        t.longClick(500, 500);
+        h.advanceBy(100);
+        t.scroll(-5, 0);
+        eq(java.util.List.of(down), actions, "touch longClick: scroll inside slop keeps holding");
+        t.scroll(-20, 0);
+        eq(java.util.List.of(down, up, down, move, move), actions,
+                "touch longClick: scroll past slop lifts and drags from the press point");
+        eq(500f, points.get(2)[0], "touch longClick: drag DOWN at the press x");
+        eq(500f, points.get(2)[1], "touch longClick: drag DOWN at the press y");
+        h.advanceBy(Touch.DRAG_END_MS);
+        eq(java.util.List.of(down, up, down, move, move, up), actions,
+                "touch longClick: drag lifts after DRAG_END_MS");
     }
 
     private static void eq(long expected, long actual, String name) {

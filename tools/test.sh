@@ -21,6 +21,7 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/RtpPacket.java \
       src/pl/qbanin/anyautodex/DragStart.java \
       src/pl/qbanin/anyautodex/LongPress.java \
+      src/pl/qbanin/anyautodex/Touch.java \
       src/pl/qbanin/anyautodex/FitMap.java \
       src/pl/qbanin/anyautodex/FloatingDexLogic.java \
       src/pl/qbanin/anyautodex/DexDisplayDensity.java \
@@ -37,6 +38,6 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/AnnexBScanner.java"
 rm -rf build/test-classes
 mkdir -p build/test-classes
-"$JAVAC" --release 17 -nowarn -encoding UTF-8 -d build/test-classes $PURE \
+"$JAVAC" --release 17 -nowarn -encoding UTF-8 -d build/test-classes $(find tests/android -name '*.java' | LC_ALL=C sort) $PURE \
     tests/pl/qbanin/anyautodex/PureLogicTest.java
 "$JAVA" -cp build/test-classes pl.qbanin.anyautodex.PureLogicTest
