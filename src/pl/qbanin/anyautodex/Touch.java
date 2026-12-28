@@ -16,6 +16,11 @@ import android.view.MotionEvent;
  * finger position for drags. So:
  * <ul>
  * <li><b>tap</b>: down and up at the point, {@value #TAP_MS} ms apart;</li>
+ * <li><b>long-press</b>: down at the point, held {@value #LONG_CLICK_MS} ms (past the
+ *     view's 500 ms long-press timeout), then up — so the app's context menu opens
+ *     while the finger is still down. A scroll or fling first ends it early, and the
+ *     point is recorded like a tap, so a drag after it grabs there (a window's title
+ *     bar);</li>
  * <li><b>scroll</b>: one finger put down at the centre of the visible area — or,
  *     at the last tap ({@link DragStart}), so a tap on a DeX window's title bar
  *     followed by a swipe grabs the bar, and the grip follows the window as it
@@ -93,6 +98,7 @@ public final class Touch {
     private long holdUntil; // a drag finger stays still until then, then the pinch starts
     private long zoomAt;    // a new grip zooms from then on
     private final DragStart dragStart = new DragStart(); // last tap, for a drag's start point
+    private final LongPress hold = new LongPress(); // the synthesised long-press in flight
     private boolean gripActive; // this drag started at the grip: moveBy advances it with the window
     private float movedX, movedY; // actual (clamped) delta of the last moveBy
     private static final String TAG = "AnyAuto.touch";
@@ -193,7 +199,14 @@ public final class Touch {
             x = toX(px);
             y = toY(py);
             dragStart.record(x, y);
-            h.postDelayed(end, LONG_CLICK_MS);
+            // The ACTION_DOWN is the whole gesture: without it the scheduled lift
+            // saw mode == IDLE and did nothing, so the app never saw a press at all.
+            hold.press(SystemClock.uptimeMillis(), x, y, slop, LONG_CLICK_MS);
+            begin(TAP);
+            h.postDelayed(() -> {
+                if (hold.check(SystemClock.uptimeMillis()) == LongPress.State.FIRED) endDrag();
+                else hold.cancel();
+            }, LONG_CLICK_MS);
         });
     }
 
@@ -523,6 +536,7 @@ public final class Touch {
         h.removeCallbacks(pump);
         pending = 0;
         holdUntil = 0;
+        hold.cancel();
         lift();
     }
 

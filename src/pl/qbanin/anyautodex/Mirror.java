@@ -388,6 +388,20 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     }
 
     /**
+     * A long-press at a point of the screen surface (screen-surface coordinates, like
+     * {@link #click}): the app's long-press ({@link Touch#longClick}), so an icon's context
+     * menu opens and a window's title bar can then be dragged from there. Only the app's
+     * content: the navigation bar's buttons are actions, not DeX icons. Android Auto's
+     * {@code SurfaceCallback} has no duration (a car finger's hold reaches us only as a
+     * click), so on the car this is reached through the pointer, not the finger.
+     */
+    public void longClick(float x, float y) {
+        io.post(() -> {
+            if (content.contains((int) x, (int) y)) touch.longClick(x - content.left, y - content.top);
+        });
+    }
+
+    /**
      * Android Auto's pan mode came on or went off (main thread). Only cars without a touch screen
      * show the pan button, so this is the knob's or touchpad's way in: on, the pointer shows; off,
      * which is how a press of the knob arrives, it taps where the pointer is.

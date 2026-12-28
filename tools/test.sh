@@ -20,6 +20,7 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/StretchRules.java \
       src/pl/qbanin/anyautodex/RtpPacket.java \
       src/pl/qbanin/anyautodex/DragStart.java \
+      src/pl/qbanin/anyautodex/LongPress.java \
       src/pl/qbanin/anyautodex/FitMap.java \
       src/pl/qbanin/anyautodex/FloatingDexLogic.java \
       src/pl/qbanin/anyautodex/DexDisplayDensity.java \

@@ -180,6 +180,7 @@ public final class Headless extends BroadcastReceiver {
      * scalescroll x y factor [n ms dx dy]  the same, each step followed by the focus's onScroll
      * scroll dx dy [n ms]                  onScroll (distances: previous minus current)
      * fling vx vy | tap x y | wait ms
+     * longpress x y                 a press held past the long-press timeout (Mirror.longClick)
      * </pre>
      */
     private static void play(Mirror m, String script) {
@@ -215,6 +216,9 @@ public final class Headless extends BroadcastReceiver {
                     break;
                 case "tap":
                     m.click(a[0], a[1]);
+                    break;
+                case "longpress":
+                    m.longClick(a[0], a[1]);
                     break;
                 case "wait":
                     SystemClock.sleep((long) a[0]);
