@@ -48,8 +48,9 @@ Display map (measured, not assumed):
 - `DexSpikeAccessibilityService.java` + manifest/xml — `ACTION_SET_TEXT` proof,
   invoked by `am broadcast -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'`
   via `DexSpikeReceiver` (live instance from `onServiceConnected()`).
-  The receiver is `exported` behind the own `normal` permission
-  `pl.qbanin.anyautodex.DEX_SPIKE` (shell uid 2000 can send it; a
-  signature-level permission could not); it must go before any production merge.
+  The receiver has no `android:permission` at all — a `normal` one still
+  blocks `adb shell` uid 2000 (it cannot hold it), and a signature one
+  blocks it too; `exported=true` alone is enough for the spike. It must go
+  before any production merge.
 - `tools/dex-spike.sh` — device driver, prints PASS/FAIL/INCONCLUSIVE.
 - No `PhoneVoiceService`, no bridge, no UI, no AIDL change.

@@ -45,6 +45,7 @@ check() { # name kind(move|resize|both) before after
 say "== launch $ACT on display $DEX_ID =="
 "$ADB" shell am start --display $DEX_ID -n "$ACT" >/dev/null 2>&1; sleep 2
 B=$(bounds); TID=$(taskid)
+ORIG_B=$B
 say "initial bounds: ${B:-none} task=${TID:-?}"
 [ -n "$B" ] || { say "INCONCLUSIVE: no freeform window on display $DEX_ID (keyguard up?)"; exit 0; }
 
@@ -53,8 +54,12 @@ say "== 1a. cmd activity task resize (resizeTask) =="
 check "resizeTask" both "$B" "$(bounds)"
 "$ADB" shell cmd activity task resize "$TID" $B >/dev/null 2>&1; sleep 1
 
-say "== 1b. caption draganddrop (centre top, y=top+5, 800 ms) =="
+say "== 1b. caption draganddrop (centre top, y=top+5, 800 ms; window first moved to top=100, off the edge) =="
 B=$(bounds); [ -n "$B" ] || { say "INCONCLUSIVE 1b: no freeform window"; exit 0; }; set -- $B
+# top=0 drag hits maximize/snap (captionBar frame top 31 px); move off-edge first.
+"$ADB" shell cmd activity task resize "$TID" $1 100 $3 $(( $4 - $2 + 100 )) >/dev/null 2>&1; sleep 1
+B=$(bounds); [ -n "$B" ] || { say "INCONCLUSIVE 1b: window lost after reposition"; exit 0; }; set -- $B
+[ $2 -ge 50 ] || { say "INCONCLUSIVE 1b: top=$2 still at edge"; exit 0; }
 CY=$(( $2 + 5 )); CX=$(( ($1 + $3) / 2 ))
 "$ADB" shell input -d $DEX_ID draganddrop $CX $CY $(( CX - 300 )) $CY 800 >/dev/null 2>&1; sleep 1
 check "caption-move" move "$B" "$(bounds)"
@@ -70,4 +75,4 @@ say "== 2. input -d $DEX_ID tap/text (dispatch, keyguard may block the app) =="
 "$ADB" shell dumpsys input 2>/dev/null | grep -m1 'FocusedDisplayId' || say "INCONCLUSIVE routing"
 
 say "== restore =="
-"$ADB" shell cmd activity task resize "$TID" $B >/dev/null 2>&1 || true
+"$ADB" shell cmd activity task resize "$TID" $ORIG_B >/dev/null 2>&1 || true

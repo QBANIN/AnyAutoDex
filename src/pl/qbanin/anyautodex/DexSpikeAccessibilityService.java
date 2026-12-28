@@ -58,6 +58,7 @@ public final class DexSpikeAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) {
             lastResult = "no root";
+            Log.i(TAG, "no root");
             return false;
         }
         AccessibilityNodeInfo field = findFocusedEditText(root);
