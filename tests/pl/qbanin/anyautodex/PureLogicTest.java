@@ -26,6 +26,8 @@ public final class PureLogicTest {
         groupTitles();
         fitMap();
         dragStart();
+        longPress();
+        touchLongClick();
         floatingDexLogic();
         dexDisplayDensity();
         dexAutoScale();
@@ -223,6 +225,62 @@ public final class PureLogicTest {
         check(!d.has(), "clear forgets the tap");
         d.move(10f, 10f);
         check(!d.has(), "moving without a tap records nothing");
+    }
+
+    // ---- LongPress (PRIV-299) ----
+    // A hold past 500 ms fires once and only inside the touch slop; moving past
+    // the slop cancels it before firing and turns a fired hold into a drag.
+    // Touch.longClick holds LONG_CLICK_MS (550) so the view's 500 ms timer
+    // fires while the synthesised finger is still down.
+    private static void longPress() {
+        eq(500L, LongPress.DEFAULT_TIMEOUT_MS, "longPress: Android timeout is 500 ms");
+
+        LongPress lp = new LongPress();
+        eq(LongPress.State.IDLE, lp.check(1000), "longPress: no press is idle");
+        check(!lp.fired() && !lp.release(1000), "longPress: release with no press is not long");
+
+        // Fires at the timeout, not before; firing is sticky.
+        lp.press(1000, 100, 200, 10, LongPress.DEFAULT_TIMEOUT_MS);
+        check(lp.pending() && !lp.fired(), "longPress: just pressed is pending");
+        eq(LongPress.State.PENDING, lp.check(1499), "longPress: 499 ms is not a long-press");
+        eq(LongPress.State.FIRED, lp.check(1500), "longPress: 500 ms fires");
+        eq(LongPress.State.FIRED, lp.check(2000), "longPress: firing is sticky");
+        check(lp.fired(), "longPress: fired()");
+        check(lp.release(2100), "longPress: release after firing is long");
+        check(!lp.pending() && !lp.fired(), "longPress: release resets");
+
+        // A tap: release before the timeout.
+        lp.press(0, 0, 0, 10, 500);
+        check(!lp.release(100), "longPress: release at 100 ms is a tap");
+        // Release at exactly the timeout fires (check inside release).
+        lp.press(0, 0, 0, 10, 500);
+        check(lp.release(500), "longPress: release at the timeout is long");
+
+        // Movement inside the slop (3-4-5) keeps the hold; the slop edge does too.
+        lp.press(1000, 100, 200, 10, 500);
+        eq(LongPress.State.PENDING, lp.moved(1100, 103, 204), "longPress: move inside slop stays pending");
+        eq(LongPress.State.FIRED, lp.moved(1600, 103, 204), "longPress: move inside slop at timeout fires");
+        eq(LongPress.State.FIRED, lp.moved(1700, 110, 200), "longPress: move exactly to slop stays fired");
+
+        // Movement past the slop before firing cancels; after firing it drags.
+        lp.press(1000, 100, 200, 10, 500);
+        eq(LongPress.State.CANCELLED, lp.moved(1100, 111, 200), "longPress: move past slop cancels");
+        eq(LongPress.State.CANCELLED, lp.moved(2000, 100, 200), "longPress: cancelled stays cancelled");
+        check(!lp.fired() && !lp.release(2100), "longPress: release after cancel is not long");
+        lp.press(1000, 100, 200, 10, 500);
+        eq(LongPress.State.FIRED, lp.check(1500), "longPress: fired before drag");
+        eq(LongPress.State.DRAGGING, lp.moved(1600, 120, 200), "longPress: move after firing drags");
+        eq(LongPress.State.DRAGGING, lp.moved(1700, 90, 200), "longpress: dragging stays dragging");
+        check(lp.fired() && lp.release(1800), "longPress: release after a fired drag is long");
+
+        // A new press forgets the old one; cancel() drops it outright.
+        lp.press(1000, 0, 0, 10, 500);
+        lp.press(2000, 50, 50, 10, 500);
+        eq(LongPress.State.PENDING, lp.check(2499), "longPress: re-press resets the clock");
+        lp.cancel();
+        eq(LongPress.State.IDLE, lp.check(3000), "longPress: cancel drops the press");
+        // Movement with no press is a no-op.
+        eq(LongPress.State.IDLE, lp.moved(3000, 999, 999), "longPress: move with no press is idle");
     }
 
     private static void eq(float expected, float actual, String name) {
@@ -1050,6 +1108,75 @@ public final class PureLogicTest {
     private static void eq(Object expected, Object actual, String name) {
         checks++;
         if (expected == null ? actual != null : !expected.equals(actual)) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+
+    // ---- Touch.longClick (PRIV-299 review) ----
+    // DOWN first, UP only after LONG_CLICK_MS (>500 ms); a second longClick
+    // inside the hold lifts the first finger and ends with its own UP, not
+    // a stuck finger; a scroll inside the slop keeps holding, past it drags.
+    private static void touchLongClick() {
+        android.os.Handler h = new android.os.Handler();
+        java.util.List<Integer> actions = new java.util.ArrayList<>();
+        java.util.List<float[]> points = new java.util.ArrayList<>();
+        Touch t = new Touch(h, e -> {
+            actions.add(e.getAction());
+            points.add(new float[]{e.getX(), e.getY()});
+        });
+        t.area(1920, 1080, 160, null, 1920, 1080);
+        int down = android.view.MotionEvent.ACTION_DOWN;
+        int up = android.view.MotionEvent.ACTION_UP;
+        int move = android.view.MotionEvent.ACTION_MOVE;
+
+        // One longClick: DOWN now, still down at 549 ms, UP at 550 ms.
+        t.longClick(100, 200);
+        eq(java.util.List.of(down), actions, "touch longClick: DOWN first");
+        h.advanceBy(549);
+        eq(java.util.List.of(down), actions, "touch longClick: still down at 549 ms");
+        h.advanceBy(1);
+        eq(java.util.List.of(down, up), actions, "touch longClick: UP at 550 ms");
+        eq(100f, points.get(0)[0], "touch longClick: DOWN x");
+        eq(200f, points.get(0)[1], "touch longClick: DOWN y");
+        eq(100f, points.get(1)[0], "touch longClick: UP at the press x");
+        eq(200f, points.get(1)[1], "touch longClick: UP at the press y");
+
+        // Two longClicks 300 ms apart: the second lifts the first, then its
+        // own UP lands — without holdLift removal the first lift would cancel
+        // the second hold and the finger would stay down.
+        actions.clear();
+        points.clear();
+        t.longClick(300, 300);
+        h.advanceBy(300);
+        t.longClick(300, 300);
+        eq(java.util.List.of(down, up, down), actions, "touch longClick: second press lifts the first");
+        h.advanceBy(549);
+        eq(java.util.List.of(down, up, down), actions, "touch longClick: second hold still down at 549 ms");
+        h.advanceBy(1);
+        eq(java.util.List.of(down, up, down, up), actions, "touch longClick: second hold lifts");
+
+        // Scroll while holding: inside the slop (10 px at 160 dpi) no drag,
+        // past it a drag from the press point, lifted after DRAG_END_MS.
+        actions.clear();
+        points.clear();
+        t.longClick(500, 500);
+        h.advanceBy(100);
+        t.scroll(-5, 0);
+        eq(java.util.List.of(down), actions, "touch longClick: scroll inside slop keeps holding");
+        t.scroll(-20, 0);
+        eq(java.util.List.of(down, up, down, move, move), actions,
+                "touch longClick: scroll past slop lifts and drags from the press point");
+        eq(500f, points.get(2)[0], "touch longClick: drag DOWN at the press x");
+        eq(500f, points.get(2)[1], "touch longClick: drag DOWN at the press y");
+        h.advanceBy(Touch.DRAG_END_MS);
+        eq(java.util.List.of(down, up, down, move, move, up), actions,
+                "touch longClick: drag lifts after DRAG_END_MS");
+    }
+
+    private static void eq(long expected, long actual, String name) {
+        checks++;
+        if (expected != actual) {
             failures++;
             System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
         }

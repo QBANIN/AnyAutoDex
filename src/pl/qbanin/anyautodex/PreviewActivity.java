@@ -204,13 +204,27 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         hideSystemBars();
 
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            // a long-press must not also fire as a tap on release
+            private boolean longPressed;
+
             @Override
             public boolean onDown(MotionEvent e) {
+                longPressed = false;
                 return true;
             }
 
             @Override
+            public void onLongPress(MotionEvent e) {
+                longPressed = true;
+                mirror.longClick(e.getX(), e.getY());
+            }
+
+            @Override
             public boolean onSingleTapUp(MotionEvent e) {
+                if (longPressed) {
+                    longPressed = false;
+                    return true;
+                }
                 mirror.click(e.getX(), e.getY());
                 return true;
             }
