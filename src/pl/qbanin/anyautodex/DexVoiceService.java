@@ -25,6 +25,7 @@ public final class DexVoiceService extends Service {
     private static final int SR = 16000;
     private HandlerThread worker;
     private Handler h;
+    private Handler mainHandler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer rec;
     private MediaPlayer player;
     private int[] pending; // {action} awaiting confirmation; pendingArg holds the arg
@@ -37,7 +38,7 @@ public final class DexVoiceService extends Service {
             worker = new HandlerThread("dex-voice");
             worker.start();
             h = new Handler(worker.getLooper());
-            h.post(this::listen);
+            mainHandler.post(this::listen);
         }
         return START_STICKY;
     }
@@ -74,11 +75,11 @@ public final class DexVoiceService extends Service {
             public void onBufferReceived(byte[] b) {}
             public void onPartialResults(Bundle p) {
                 for (String s : p.getStringArrayList(RecognizerIntent.EXTRA_RESULTS)) {
-                    if (DexVoice.isWake(s)) { stopTts(); h.post(DexVoiceService.this::capture); break; }
+                    if (DexVoice.isWake(s)) { stopTts(); if (rec != null) rec.stopListening(); h.post(DexVoiceService.this::capture); break; }
                 }
             }
-            public void onResults(Bundle p) { h.post(DexVoiceService.this::listen); }
-            public void onError(int e) { h.postDelayed(DexVoiceService.this::listen, 500); }
+            public void onResults(Bundle p) { mainHandler.post(DexVoiceService.this::listen); }
+            public void onError(int e) { mainHandler.postDelayed(DexVoiceService.this::listen, 500); }
             public void onEndOfSpeech() {}
             public void onEvent(int t, Bundle p) {}
         });
@@ -110,19 +111,19 @@ public final class DexVoiceService extends Service {
             h.post(() -> handle(wav));
         } catch (Exception e) {
             speak("Nie udało się nagrać");
-            h.postDelayed(this::listen, 500);
+            mainHandler.postDelayed(this::listen, 500);
         }
     }
 
     private void handle(byte[] wav) {
         try {
             String text = DexVoiceBridge.stt(this, wav);
-            if (text == null || text.isEmpty()) { speak("Nie słyszałem"); h.postDelayed(this::listen, 300); return; }
+            if (text == null || text.isEmpty()) { speak("Nie słyszałem"); mainHandler.postDelayed(this::listen, 300); return; }
             if (pending != null) {
                 int[] p = DexVoice.parseUtterance(text);
                 if (p[0] == DexVoice.CONFIRM) { execute(pending[0], pendingArg, null); }
                 else speak("Anulowano");
-                pending = null; h.postDelayed(this::listen, 300); return;
+                pending = null; mainHandler.postDelayed(this::listen, 300); return;
             }
             String[] a = DexVoiceBridge.act(this, text);
             String[] r = DexVoice.resolve(a[0], a[1], text);
@@ -130,13 +131,13 @@ public final class DexVoiceService extends Service {
             String arg = r[1];
             if (DexVoice.isDestructive(action) && Prefs.dexVoiceConfirmDestructive(this)) {
                 pending = new int[]{action}; pendingArg = arg;
-                speak("Potwierdzić? Powiedz tak."); h.postDelayed(this::listen, 300); return;
+                speak("Potwierdzić? Powiedz tak."); mainHandler.postDelayed(this::listen, 300); return;
             }
             execute(action, arg, a[2]);
         } catch (Exception e) {
             Log.w(TAG, e.toString());
             speak("Błąd: " + e.getMessage());
-            h.postDelayed(this::listen, 500);
+            mainHandler.postDelayed(this::listen, 500);
         }
     }
 
@@ -160,7 +161,7 @@ public final class DexVoiceService extends Service {
             } catch (Exception e) { result = e.toString(); }
         }
         speak(reply != null && !reply.isEmpty() ? reply : result);
-        h.postDelayed(this::listen, 300);
+        mainHandler.postDelayed(this::listen, 300);
     }
 
     /** "firefox" -> first launcher activity whose label/package matches; a
