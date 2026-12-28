@@ -37,6 +37,7 @@ public final class PureLogicTest {
         dexDisplayCache();
         dexSnap();
         dexSpike();
+        dexVoice();
         taskFields();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -930,6 +931,29 @@ public final class PureLogicTest {
     // RunningTaskInfo subclass, so getDeclaredField on it threw NoSuchField.
 
     // ---- DexSpike (PRIV-298) ----
+    private static void dexVoice() {
+        eq(true, DexVoice.isWake("Hej Jarvis"), "voice wake");
+        eq(true, DexVoice.isWake("hej, dżarwis"), "voice wake alt");
+        eq(false, DexVoice.isWake("hej tomku"), "voice no wake");
+        eq(DexVoice.LAUNCH, DexVoice.parseUtterance("Otwórz Firefox")[0], "voice launch");
+        eq("firefox", DexVoice.argOf("Otwórz Firefox", DexVoice.parseUtterance("Otwórz Firefox")), "voice arg");
+        eq(DexVoice.CLOSE_ALL, DexVoice.parseUtterance("Zamknij wszystko")[0], "voice close_all");
+        eq(true, DexVoice.isDestructive(DexVoice.CLOSE_ALL), "voice destructive");
+        eq(false, DexVoice.isDestructive(DexVoice.LAUNCH), "voice safe");
+        eq(DexVoice.TYPE, DexVoice.parseUtterance("Napisz zażółć")[0], "voice type");
+        eq(DexVoice.MOVE_LEFT, DexVoice.parseUtterance("Przesuń okno w lewo")[0], "voice move");
+        eq(DexVoice.CONFIRM, DexVoice.parseUtterance("Tak")[0], "voice confirm");
+        eq("otwórz", DexVoice.jsonString("{\"action\":\"otwórz\",\"arg\":\"x\"}", "action"), "voice json");
+        eq(null, DexVoice.jsonString("{\"a\":1}", "action"), "voice json absent");
+        eq("a\"b", DexVoice.jsonString("{\"action\":\"a\\\"b\"}", "action"), "voice json escape");
+        eq("a\\\"b", DexVoice.jsonEscape("a\"b"), "voice escape");
+        byte[] h = DexVoice.wavHeader(new byte[10], 16000);
+        eq(44, h.length, "voice wav len");
+        eq("RIFF", new String(h, 0, 4, java.nio.charset.StandardCharsets.US_ASCII), "voice wav magic");
+        int riffSize = (h[4] & 255) | ((h[5] & 255) << 8) | ((h[6] & 255) << 16) | ((h[7] & 255) << 24);
+        eq(46, riffSize, "voice wav riff size");
+    }
+
     private static void dexSpike() {
         int[] b = DexSpike.parseBounds("789, 0 - 1741, 1024");
         eq(789, b[0], "spike bounds left"); eq(0, b[1], "spike bounds top");

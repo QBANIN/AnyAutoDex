@@ -22,6 +22,9 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.RECOGNIZE_SPEECH" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
 
     <queries>
         <!-- the apps that can be put in the car: everything with a launcher icon -->
@@ -162,6 +165,17 @@
                 <action android:name="pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT" />
             </intent-filter>
         </receiver>
+
+        <!-- PRIV-298 voice: "Hej Jarvis" loop + Hermes bridge. -->
+        <service
+            android:name=".DexVoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <activity
+            android:name=".DexVoiceActivity"
+            android:exported="true"
+            android:label="DexVoice" />
 
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider

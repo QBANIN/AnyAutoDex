@@ -145,4 +145,19 @@ interface IDisplayService {
 
     // Clamps the top DeX window so at least 48 dp stays on the display: "clamped" or "".
     String clampDexWindow(int dpi) = 31;
+
+    // PRIV-298 voice: tasks on the DeX display as "pkg|taskId|l,t,r,b;pkg|..." (freeform only).
+    String dexTasks() = 32;
+    // PRIV-298: launch a component on the DeX display ("ok" or reason). Alias of launchDexApp.
+    String dexLaunch(String component) = 33;
+    // PRIV-298: tap at display pixels on the DeX display: "ok" or reason.
+    String dexTap(int x, int y) = 34;
+    // PRIV-298: swipe on the DeX display: "ok" or reason.
+    String dexSwipe(int x1, int y1, int x2, int y2, int durationMs) = 35;
+    // PRIV-298: type text: ASCII via `input text`, Polish via Accessibility ACTION_SET_TEXT.
+    String dexTypeText(String text) = 36;
+    // PRIV-298: force-stop a package on the DeX display ("*" = all tasks there): "ok" or reason.
+    String dexCloseApp(String pkg) = 37;
+    // PRIV-298: resize/move the top freeform DeX window: "ok" or reason.
+    String dexResizeWindow(int left, int top, int right, int bottom) = 38;
 }

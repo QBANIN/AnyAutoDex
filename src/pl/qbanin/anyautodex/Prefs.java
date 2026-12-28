@@ -429,6 +429,32 @@ public final class Prefs {
         p(c).edit().putBoolean("dex_snap_resize_proven", proven).apply();
     }
 
+    /** PRIV-298: Hermes home bridge (STT/TTS/action). */
+    public static String dexVoiceUrl(Context c) {
+        return p(c).getString("dex_voice_url", "http://192.168.10.101:8080");
+    }
+
+    public static void setDexVoiceUrl(Context c, String url) {
+        p(c).edit().putString("dex_voice_url", url).apply();
+    }
+
+    public static String dexVoiceToken(Context c) {
+        return p(c).getString("dex_voice_token", "");
+    }
+
+    public static void setDexVoiceToken(Context c, String token) {
+        p(c).edit().putString("dex_voice_token", token).apply();
+    }
+
+    /** PRIV-298: ask "tak?" before close / close_all. Default on. */
+    public static boolean dexVoiceConfirmDestructive(Context c) {
+        return p(c).getBoolean("dex_voice_confirm_destructive", true);
+    }
+
+    public static void setDexVoiceConfirmDestructive(Context c, boolean on) {
+        p(c).edit().putBoolean("dex_voice_confirm_destructive", on).apply();
+    }
+
     /** Resolution "Auto": at DeX start the display is sized to the current car screen (scaled
      * by {@link #dexAutoScale}); a changed surface refits it, and the values are remembered in
      * Prefs. Default on a fresh install (no resolution preference stored yet); an existing
