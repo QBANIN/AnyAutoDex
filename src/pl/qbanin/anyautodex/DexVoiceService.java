@@ -74,7 +74,9 @@ public final class DexVoiceService extends Service {
             public void onRmsChanged(float r) {}
             public void onBufferReceived(byte[] b) {}
             public void onPartialResults(Bundle p) {
-                for (String s : p.getStringArrayList(RecognizerIntent.EXTRA_RESULTS)) {
+                java.util.List<String> r = p.getStringArrayList(RecognizerIntent.EXTRA_RESULTS);
+                if (r == null) return;
+                for (String s : r) {
                     if (DexVoice.isWake(s)) { stopTts(); if (rec != null) rec.stopListening(); h.post(DexVoiceService.this::capture); break; }
                 }
             }
