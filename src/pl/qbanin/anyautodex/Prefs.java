@@ -402,6 +402,33 @@ public final class Prefs {
         p(c).edit().putFloat("floating_button_x", xFraction).putFloat("floating_button_y", yFraction).apply();
     }
 
+    /** Window snapping to the sides (PRIV-293): off by default. */
+    public static boolean dexSnapEnabled(Context c) {
+        return p(c).getBoolean("dex_snap_enabled", false);
+    }
+
+    public static void setDexSnapEnabled(Context c, boolean on) {
+        p(c).edit().putBoolean("dex_snap_enabled", on).apply();
+    }
+
+    /** Stored snap ratio key (default "1:1"), always one of DexSnap.Ratio's keys. */
+    public static String dexSnapRatio(Context c) {
+        return DexSnap.Ratio.fromKey(p(c).getString("dex_snap_ratio", DexSnap.Ratio.ONE_ONE.key())).key();
+    }
+
+    public static void setDexSnapRatio(Context c, String ratio) {
+        p(c).edit().putString("dex_snap_ratio", DexSnap.Ratio.fromKey(ratio).key()).apply();
+    }
+
+    /** Last snap attempt used mechanism (c) resizing (default false: unproven until a snap succeeds). */
+    public static boolean dexSnapResizeProven(Context c) {
+        return p(c).getBoolean("dex_snap_resize_proven", false);
+    }
+
+    public static void setDexSnapResizeProven(Context c, boolean proven) {
+        p(c).edit().putBoolean("dex_snap_resize_proven", proven).apply();
+    }
+
     /** Resolution "Auto": at DeX start the display is sized to the current car screen (scaled
      * by {@link #dexAutoScale}); a changed surface refits it, and the values are remembered in
      * Prefs. Default on a fresh install (no resolution preference stored yet); an existing

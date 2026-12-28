@@ -135,4 +135,14 @@ interface IDisplayService {
     // result. The user taps Install in the installer dialog; returns "ok" once the
     // dialog opens, or the error.
     String installApk(in String path) = 27;
+
+    // The top DeX window's bounds "left,top,right,bottom,W,H", or "" (PRIV-294 snap).
+    String dexWindowBounds() = 29;
+
+    // Snaps the top DeX window to the slot for ratio ("2:1"/"1:2"/"1:1") and side
+    // (0 = left, 1 = right): "ok" (resized), "move-only", "fullscreen" or "error: ...".
+    String snapDexWindow(String ratio, int side) = 30;
+
+    // Clamps the top DeX window so at least 48 dp stays on the display: "clamped" or "".
+    String clampDexWindow(int dpi) = 31;
 }

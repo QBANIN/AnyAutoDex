@@ -3,6 +3,7 @@ package pl.qbanin.anyautodex;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 
@@ -43,6 +44,12 @@ public final class Touch {
     interface Sink {
         /** Takes the event (and recycles it). */
         void inject(MotionEvent e);
+    }
+
+    /** Called on the handler thread when a drag (window move) moves / lifts. */
+    interface DragListener {
+        void onDragMove(float x, float y);
+        void onDragEnd(boolean pastSlop);
     }
 
     static final long TAP_MS = 40;
@@ -88,7 +95,17 @@ public final class Touch {
     private final DragStart dragStart = new DragStart(); // last tap, for a drag's start point
     private boolean gripActive; // this drag started at the grip: moveBy advances it with the window
     private float movedX, movedY; // actual (clamped) delta of the last moveBy
-    private final Runnable end = this::endNow;
+    private static final String TAG = "AnyAuto.touch";
+    private DragListener dragListener;
+    private boolean pastSlop; // a slop step moved this drag (beginDrag sets mode=DRAG even below slop)
+    private final Runnable end = () -> endDrag();
+
+    /** Lifts the gesture and reports a drag end (edge hit, fling end, or DRAG_END_MS). */
+    private void endDrag() {
+        boolean wasDrag = mode == DRAG;
+        endNow();
+        if (wasDrag && dragListener != null) dragListener.onDragEnd(pastSlop);
+    }
     private final MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties(),
             new MotionEvent.PointerProperties()};
     private final MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords(),
@@ -104,6 +121,8 @@ public final class Touch {
             coords[i].size = 1;
         }
     }
+
+    void setDragListener(DragListener l) { dragListener = l; }
 
     /** Display size and dpi, and the part of it the car does not cover with its own buttons. */
     void area(int w, int hgt, int dpi, Rect visible, int srcW, int srcH) {
@@ -188,8 +207,11 @@ public final class Touch {
     }
 
     private void scroll(float dx, float dy, boolean hasOrigin, float ox, float oy) {
+        long enteredAt = SystemClock.uptimeMillis(); // input -> frame budget (PRIV-294 D9)
         h.post(() -> {
             if (!areaSet) return;
+            Log.d(TAG, "scroll in t=" + enteredAt + " dx=" + dx + " dy=" + dy
+                    + " queue=" + (SystemClock.uptimeMillis() - enteredAt) + "ms");
             // Android Auto can scroll by the focus of a pinch: the pinch already moves with it
             if (pinchSteps()) return;
             if (mode != DRAG) {
@@ -197,9 +219,10 @@ public final class Touch {
                 else startDrag(-dx * sx, -dy * sy);
             }
             h.removeCallbacks(end);
-            if (moveBy(-dx * sx, -dy * sy)) endNow();
+            if (moveBy(-dx * sx, -dy * sy)) endDrag(); // edge hit: drag ends here, not at DRAG_END_MS
             else h.postDelayed(end, DRAG_END_MS);
             advanceGrip();
+            if (mode == DRAG && dragListener != null) dragListener.onDragMove(x, y);
         });
     }
 
@@ -452,8 +475,10 @@ public final class Touch {
 
     private void beginDrag(float dirX, float dirY) {
         begin(DRAG);
+        pastSlop = false;
         float[] step = TouchMath.slopStep(dirX, dirY, slop);
         if (step != null) {
+            pastSlop = true;
             moveBy(step[0], step[1]);
             advanceGrip(); // the grip follows even this first slop step
         }
@@ -464,7 +489,8 @@ public final class Touch {
         float dt = FLING_STEP_MS / 1000f;
         boolean done = moveBy(vx * dt, vy * dt) || i + 1 >= FLING_STEPS;
         advanceGrip();
-        if (done) endNow();
+        if (dragListener != null && mode == DRAG) dragListener.onDragMove(x, y);
+        if (done) endDrag();
         else h.postDelayed(() -> flingStep(g, vx, vy, i + 1), FLING_STEP_MS);
     }
 
@@ -536,8 +562,14 @@ public final class Touch {
     }
 
     private void send(int action, int pointers) {
-        MotionEvent e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, pointers,
+        long now = SystemClock.uptimeMillis();
+        MotionEvent e = MotionEvent.obtain(downTime, now, action, pointers,
                 props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
+            // gestureLen = whole gesture so far (UP) / 0 (DOWN); queue latency is the
+            // scroll-in log above, the frame timestamp is DexStream/Compositor's (D9)
+            Log.d(TAG, "send action=" + action + " t=" + now + " gestureLen=" + (now - downTime) + "ms");
+        }
         sink.inject(e);
     }
 

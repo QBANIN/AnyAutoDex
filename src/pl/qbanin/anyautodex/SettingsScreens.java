@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.RemoteException;
 import android.provider.Settings;
 import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -66,6 +67,61 @@ final class SettingsScreens {
                 host.getString(R.string.settings_dpi_desc),
                 String.valueOf(Prefs.dexDpi(host)), v -> new SettingsDexChoices(host).chooseDpi()));
         target.addView(display);
+        refreshDexSnap(target);
+    }
+
+    /** Window snapping (PRIV-293): switch + 2:1 / 1:2 / 1:1 segments, dimmed when off. */
+    private void refreshDexSnap(LinearLayout target) {
+        boolean enabled = Prefs.dexSnapEnabled(host);
+        String ratioKey = Prefs.dexSnapRatio(host);
+        SettingsRows.sectionLabel(host, target, host.getString(R.string.settings_dex_snap_section));
+        LinearLayout card = SettingsRows.card(host);
+        card.addView(SettingsRows.switchRow(host, host.getString(R.string.settings_dex_snap),
+                host.getString(R.string.settings_dex_snap_desc),
+                enabled, (sw, on) -> {
+                    Prefs.setDexSnapEnabled(host, on);
+                    host.refresh();
+                }));
+        LinearLayout row = new LinearLayout(host);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, Ui.dp(host, 8), 0, Ui.dp(host, 4));
+        row.setLayoutParams(lp);
+        for (DexSnap.Ratio ratio : DexSnap.Ratio.values()) {
+            boolean selected = ratio.key.equals(ratioKey);
+            Button b = SettingsDialogs.segment(host, ratio.key, ratio.key, null);
+            SettingsDialogs.styleSegment(host, b, selected, !enabled);
+            b.setContentDescription(ratioWords(ratio));
+            b.setOnClickListener(v -> {
+                Prefs.setDexSnapRatio(host, ratio.key);
+                host.refresh();
+            });
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    0, Ui.dp(host, 48), 1f);
+            blp.setMargins(Ui.dp(host, 3), 0, Ui.dp(host, 3), 0);
+            row.addView(b, blp);
+        }
+        card.addView(row);
+        TextView caption = Ui.text(host, ratioWords(DexSnap.Ratio.fromKey(ratioKey))
+                + (enabled && !Prefs.dexSnapResizeProven(host)
+                        ? " — " + host.getString(R.string.settings_dex_snap_move_only) : ""),
+                12, false, Ui.onSurfaceVariant(host));
+        caption.setPadding(0, Ui.dp(host, 4), 0, Ui.dp(host, 2));
+        card.addView(caption);
+        TextView note = Ui.text(host, host.getString(R.string.settings_dex_snap_fullscreen),
+                12, false, Ui.onSurfaceVariant(host));
+        note.setPadding(0, 0, 0, Ui.dp(host, 4));
+        card.addView(note);
+        target.addView(card);
+    }
+
+    private String ratioWords(DexSnap.Ratio ratio) {
+        switch (ratio) {
+            case TWO_ONE: return host.getString(R.string.settings_dex_snap_ratio_2_1);
+            case ONE_TWO: return host.getString(R.string.settings_dex_snap_ratio_1_2);
+            default: return host.getString(R.string.settings_dex_snap_ratio_1_1);
+        }
     }
 
     void refreshInput(LinearLayout target) {

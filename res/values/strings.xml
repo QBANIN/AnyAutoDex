@@ -140,6 +140,14 @@
     <string name="settings_last_app">Last app</string>
     <string name="settings_dex_autostart">Start DeX with Android Auto</string>
     <string name="settings_dex_autostart_desc">Starts the DeX desktop automatically when Android Auto connects.</string>
+    <string name="settings_dex_snap_section">Window snapping</string>
+    <string name="settings_dex_snap">Snap DeX windows to the sides</string>
+    <string name="settings_dex_snap_desc">Snap a dragged window to a 2:1, 1:2 or 1:1 split. Full-screen windows are not snapped.</string>
+    <string name="settings_dex_snap_ratio_2_1">2:1 — left window 2/3 of the screen, right window 1/3</string>
+    <string name="settings_dex_snap_ratio_1_2">1:2 — left window 1/3 of the screen, right window 2/3</string>
+    <string name="settings_dex_snap_ratio_1_1">1:1 — both windows half of the screen</string>
+    <string name="settings_dex_snap_fullscreen">Does not apply to full-screen windows</string>
+    <string name="settings_dex_snap_move_only">Move only — resizing is unavailable</string>
     <string name="settings_dex_stop_on_disconnect">Stop DeX when Android Auto ends</string>
     <string name="settings_dex_stop_desc">Stops the DeX desktop when Android Auto disconnects, instead of leaving it running.</string>
     <string name="settings_advanced_dex_display_fmt">Advanced — DeX (%1$d options)</string>

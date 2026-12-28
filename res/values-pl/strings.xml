@@ -138,6 +138,14 @@
     <string name="settings_last_app">Ostatnia aplikacja</string>
     <string name="settings_dex_autostart">Uruchamiaj DeX z Android Auto</string>
     <string name="settings_dex_autostart_desc">Automatycznie uruchamia pulpit DeX, gdy Android Auto się połączy.</string>
+    <string name="settings_dex_snap_section">Przyciąganie okien</string>
+    <string name="settings_dex_snap">Przyciągaj okna DeX do boków</string>
+    <string name="settings_dex_snap_desc">Przyciągaj przeciągane okno do podziału 2:1, 1:2 lub 1:1. Okna na pełnym ekranie nie są przyciągane.</string>
+    <string name="settings_dex_snap_ratio_2_1">2:1 — okno po lewej 2/3 ekranu, po prawej 1/3</string>
+    <string name="settings_dex_snap_ratio_1_2">1:2 — okno po lewej 1/3 ekranu, po prawej 2/3</string>
+    <string name="settings_dex_snap_ratio_1_1">1:1 — oba okna po połowie ekranu</string>
+    <string name="settings_dex_snap_fullscreen">Nie dotyczy okien na pełnym ekranie</string>
+    <string name="settings_dex_snap_move_only">Tylko przesuwanie — zmiana rozmiaru niedostępna</string>
     <string name="settings_dex_stop_on_disconnect">Zatrzymaj DeX, gdy Android Auto się zakończy</string>
     <string name="settings_dex_stop_desc">Zatrzymuje pulpit DeX, gdy Android Auto się rozłączy, zamiast go zostawiać uruchomionym.</string>
     <string name="settings_advanced_dex_display_fmt">Zaawansowane — DeX (%1$d opcji)</string>
