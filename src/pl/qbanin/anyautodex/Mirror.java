@@ -527,6 +527,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (result != null && !result.startsWith("error")) {
             Prefs.setDexSnapResizeProven(context, "ok".equals(result));
             Log.i("AnyAuto", "dex: snap " + ratio + " " + side + " -> " + result);
+            touch.clearGrip(); // the slot teleported the window: the old grip is on the desktop
         }
         // committed ghost: animate from the window's rect to the slot, dashed, 150 ms ease-out
         int[] slot = DexSnap.slotBounds(snapBounds[4], DexSnap.Ratio.fromKey(ratio), side, snapBounds[1],
@@ -940,6 +941,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Log.i(TAG, "content " + content.toShortString() + " of " + screenW + "x" + screenH
                     + (contentScale != 1f ? " (virtual " + virtualW + "x" + virtualH + "@" + virtualDpi + ")" : ""));
             compositor.content(content, virtualW, virtualH, dpi);
+            syncMirror.markFitStale();
             touch.area(virtualW, virtualH, virtualDpi, null, content.width(), content.height());
         }
         pointer.restorePointer(); // still inside the app and the bar

@@ -155,7 +155,10 @@ public final class Touch {
     private void beginArea(int w, int hgt, int dpi, Rect visible) {
         areaSet = true;
         endNow();
-        dragStart.clear();
+        // The grip is a point on the display: an area re-report at the same size
+        // keeps it (the next swipe still grabs the title bar), a size change
+        // moves it proportionally. Only cancel() forgets it outright.
+        dragStart.remap(Math.max(1, w), Math.max(1, hgt), width, height);
         width = Math.max(1, w);
         height = Math.max(1, hgt);
         dp = dpi / 160f;
@@ -253,7 +256,10 @@ public final class Touch {
             if (!areaSet) return;
             if (!(factor > 0) || Float.isInfinite(factor)) return;
             long now = SystemClock.uptimeMillis();
-            if (mode != PINCH && now - lastScale > PINCH_END_MS) pending = 0; // a new pinch
+            if (mode != PINCH && now - lastScale > PINCH_END_MS) { // a new pinch
+                pending = 0;
+                dragStart.clear(); // the fingers move the window, not the grip
+            }
             lastScale = now;
             fx = clampX(toX(focusX));
             fy = clampY(toY(focusY));
@@ -438,6 +444,11 @@ public final class Touch {
 
     public float scaleY() {
         return sy;
+    }
+
+    /** Forgets the drag grip (the window was teleported, e.g. snapped to a slot). */
+    public void clearGrip() {
+        h.post(dragStart::clear);
     }
 
     /** Lifts any finger now (e.g. when the surface goes away). */

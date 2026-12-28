@@ -29,6 +29,19 @@ final class DragStart {
         has = false;
     }
 
+    /**
+     * The display size changed: a grip is a point on the display, so it keeps its
+     * relative place instead of being dropped — an area re-report in the middle
+     * of a tap-then-swipe (the car re-says its stable area, a settings change
+     * re-maps the touch) otherwise made the next swipe start from the centre.
+     * Only a real size change moves it; an identical refit is a no-op.
+     */
+    void remap(int w, int h, int oldW, int oldH) {
+        if (!has || oldW <= 0 || oldH <= 0 || w == oldW && h == oldH) return;
+        x = x * w / oldW;
+        y = y * h / oldH;
+    }
+
     /** True when a tap point is on record; read {@link #x()} / {@link #y()} only then. */
     boolean has() {
         return has;
