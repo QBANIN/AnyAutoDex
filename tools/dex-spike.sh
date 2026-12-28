@@ -11,10 +11,12 @@ PKG=${1:-io.github.forkmaintainers.iceraven}
 ACT=${2:-io.github.forkmaintainers.iceraven/org.mozilla.fenix.HomeActivity}
 DEX_ID=2   # measured on SM-S938B: the WFD display carrying DeX windows
 say() { printf '%s\n' "$*"; }
-# freeform bounds of $PKG as "l t r b" (empty when none); negative coords allowed
+# freeform bounds of $PKG as "l t r b" (empty when none); negative coords allowed.
+# Like DexSpike.freeformBounds: scan up to 6 lines after the Task{ line.
 bounds() {
     "$ADB" shell dumpsys activity activities 2>/dev/null | awk -v pkg="$PKG" '
-        $0 ~ "Task\\{" && index($0, ":" pkg " ") && $0 ~ /mode=freeform/ { print; getline; print; exit }' \
+        $0 ~ "Task\\{" && index($0, ":" pkg " ") && $0 ~ /mode=freeform/ { n = 6; next }
+        n > 0 { if ($0 ~ /mBounds=Rect\(/) { print; exit } n-- }' \
         | sed -n 's/.*mBounds=Rect(\(-*[0-9]*\), \(-*[0-9]*\) - \(-*[0-9]*\), \(-*[0-9]*\)).*/\1 \2 \3 \4/p'
 }
 taskid() {
@@ -28,10 +30,16 @@ moved() { diff_ge "$1" "$5" || diff_ge "$2" "$6"; }
 resized() {
     diff_ge $(( $3 - $1 )) $(( $7 - $5 )) || diff_ge $(( $4 - $2 )) $(( $8 - $6 ))
 }
-check() { # name, before, after — checks both move and resize
-    name=$1; before=$2; after=$3
+check() { # name kind(move|resize|both) before after
+    name=$1; kind=$2; before=$3; after=$4
     [ -n "$before" ] && [ -n "$after" ] || { say "INCONCLUSIVE $name: no freeform window"; return; }
-    moved $before $after && resized $before $after && say "PASS $name: $before -> $after" || say "FAIL $name: $before -> $after"
+    ok=false
+    case $kind in
+        move)   moved $before $after && ok=true ;;
+        resize) resized $before $after && ok=true ;;
+        both)   moved $before $after && resized $before $after && ok=true ;;
+    esac
+    $ok && say "PASS $name: $before -> $after" || say "FAIL $name: $before -> $after"
 }
 
 say "== launch $ACT on display $DEX_ID =="
@@ -42,20 +50,20 @@ say "initial bounds: ${B:-none} task=${TID:-?}"
 
 say "== 1a. cmd activity task resize (resizeTask) =="
 "$ADB" shell cmd activity task resize "$TID" 400 100 1400 900 >/dev/null 2>&1; sleep 1
-check "resizeTask" "$B" "$(bounds)"
+check "resizeTask" both "$B" "$(bounds)"
 "$ADB" shell cmd activity task resize "$TID" $B >/dev/null 2>&1; sleep 1
 
 say "== 1b. caption swipe (centre top, y = top + clamp(10..40, height/4)) =="
-B=$(bounds); set -- $B
+B=$(bounds); [ -n "$B" ] || { say "INCONCLUSIVE 1b: no freeform window"; exit 0; }; set -- $B
 CY=$(( $2 + 10 )); H=$(( $4 - $2 )); Q=$(( H / 4 )); [ $Q -lt 10 ] && Q=10; [ $Q -gt 40 ] && Q=40; CY=$(( $2 + Q ))
 CX=$(( ($1 + $3) / 2 ))
 "$ADB" shell input -d $DEX_ID swipe $CX $CY $(( CX - 300 )) $CY 400 >/dev/null 2>&1; sleep 1
-check "caption-move" "$B" "$(bounds)"
+check "caption-move" move "$B" "$(bounds)"
 
 say "== 1c. corner drag (bottom-right, inset 6) =="
-B=$(bounds); set -- $B
+B=$(bounds); [ -n "$B" ] || { say "INCONCLUSIVE 1c: no freeform window"; exit 0; }; set -- $B
 "$ADB" shell input -d $DEX_ID draganddrop $(( $3 - 6 )) $(( $4 - 6 )) $(( $3 - 206 )) $(( $4 - 106 )) 600 >/dev/null 2>&1; sleep 1
-check "corner-resize" "$B" "$(bounds)"
+check "corner-resize" resize "$B" "$(bounds)"
 
 say "== 2. input -d $DEX_ID tap/text (dispatch, keyguard may block the app) =="
 "$ADB" shell input -d $DEX_ID tap 960 540; echo "tap exit:$?"

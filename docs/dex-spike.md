@@ -44,9 +44,11 @@ Display map (measured, not assumed):
 ## Code (spike only)
 
 - `DexSpike.java` — pure geometry/command builders + `Rect(l, t - r, b)`
-  parsing; tests in `PureLogicTest.dexSpike()` (416 checks green).
+  parsing; tests in `PureLogicTest.dexSpike()` (437 checks green).
 - `DexSpikeAccessibilityService.java` + manifest/xml — `ACTION_SET_TEXT` proof,
   invoked by `am broadcast -a pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT --es text 'zażółć'`
   via `DexSpikeReceiver` (live instance from `onServiceConnected()`).
+  The receiver is `exported` behind `BIND_ACCESSIBILITY_SERVICE`; it must go
+  before any production merge (any app could otherwise type into a focused field).
 - `tools/dex-spike.sh` — device driver, prints PASS/FAIL/INCONCLUSIVE.
 - No `PhoneVoiceService`, no bridge, no UI, no AIDL change.

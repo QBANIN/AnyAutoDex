@@ -47,7 +47,12 @@ public final class DexSpikeAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root = w.getRoot();
             if (root == null) continue;
             AccessibilityNodeInfo field = findFocusedEditText(root);
-            if (field != null) return apply(field, text);
+            if (field != null) {
+                boolean ok = apply(field, text);
+                field.recycle();
+                root.recycle();
+                return ok;
+            }
             root.recycle();
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -59,9 +64,13 @@ public final class DexSpikeAccessibilityService extends AccessibilityService {
         if (field == null) {
             lastResult = "no field";
             Log.i(TAG, "no focused EditText");
+            root.recycle();
             return false;
         }
-        return apply(field, text);
+        boolean ok = apply(field, text);
+        field.recycle();
+        root.recycle();
+        return ok;
     }
 
     private boolean apply(AccessibilityNodeInfo field, String text) {
