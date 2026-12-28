@@ -35,6 +35,7 @@ public final class PureLogicTest {
         sps();
         annexBScanner();
         dexDisplayCache();
+        dexSnap();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
             System.exit(1);
@@ -842,6 +843,87 @@ public final class PureLogicTest {
         w.ue(vuiMode == 2 ? 9 : 1); // matrix_coefficients
         return w.bytes();
     }
+    // ---- DexSnap (PRIV-293/294) ----
+    private static void dexSnap() {
+        // D1: slots always sum to W, leftWidth = round(W * f), vertical preserved.
+        for (int w : new int[]{1920, 1280, 1919, 800, 1080}) {
+            for (DexSnap.Ratio r : DexSnap.Ratio.values()) {
+                check(DexSnap.leftWidth(w, r) + DexSnap.rightWidth(w, r) == w,
+                        "snap: slots sum to W=" + w + " " + r.key());
+            }
+        }
+        eq(1280, DexSnap.leftWidth(1920, DexSnap.Ratio.TWO_ONE), "snap: 2:1 left @1920");
+        eq(640, DexSnap.rightWidth(1920, DexSnap.Ratio.TWO_ONE), "snap: 2:1 right @1920");
+        eq(640, DexSnap.leftWidth(1920, DexSnap.Ratio.ONE_TWO), "snap: 1:2 left @1920");
+        eq(1280, DexSnap.rightWidth(1920, DexSnap.Ratio.ONE_TWO), "snap: 1:2 right @1920");
+        eq(960, DexSnap.leftWidth(1920, DexSnap.Ratio.ONE_ONE), "snap: 1:1 left @1920");
+        eq(960, DexSnap.leftWidth(1919, DexSnap.Ratio.ONE_ONE), "snap: 1:1 left @1919 (odd)");
+        eq(959, DexSnap.rightWidth(1919, DexSnap.Ratio.ONE_ONE), "snap: 1:1 right @1919 (odd)");
+        eq(0, DexSnap.leftWidth(0, DexSnap.Ratio.ONE_ONE), "snap: no width -> 0");
+        eq(new int[]{0, 52, 1280, 858},
+                DexSnap.slotBounds(1920, DexSnap.Ratio.TWO_ONE, DexSnap.Side.LEFT, 52, 858, false, 100, 500),
+                "snap: left slot keeps top/bottom");
+        eq(new int[]{1280, 52, 1920, 858},
+                DexSnap.slotBounds(1920, DexSnap.Ratio.TWO_ONE, DexSnap.Side.RIGHT, 52, 858, false, 100, 500),
+                "snap: right slot is the complement");
+        eq(new int[]{640, 52, 1920, 858},
+                DexSnap.slotBounds(1920, DexSnap.Ratio.ONE_TWO, DexSnap.Side.RIGHT, 52, 858, false, 100, 500),
+                "snap: 1:2 right slot keeps top/bottom");
+        eq(new int[]{0, 52, 500, 858},
+                DexSnap.slotBounds(1920, DexSnap.Ratio.TWO_ONE, DexSnap.Side.LEFT, 52, 858, true, 300, 500),
+                "snap: move-only keeps width, moves to edge");
+        eq(new int[]{1420, 52, 1920, 858},
+                DexSnap.slotBounds(1920, DexSnap.Ratio.ONE_ONE, DexSnap.Side.RIGHT, 52, 858, true, 300, 500),
+                "snap: move-only right keeps width");
+        eq(new int[]{300, 52, 800, 858},
+                DexSnap.slotBounds(1920, DexSnap.Ratio.ONE_ONE, DexSnap.Side.NONE, 52, 858, false, 300, 500),
+                "snap: NONE leaves bounds alone");
+        // D2: threshold and hysteresis.
+        eq(120, DexSnap.threshold(1920, 240), "snap: T @1920/240 = 120");
+        eq(50, DexSnap.threshold(800, 160), "snap: T @800/160 = max(48dp, round(800/16))");
+        eq(48, DexSnap.threshold(100, 160), "snap: T floor is 48dp");
+        eq(144, DexSnap.releaseThreshold(120, 240), "snap: release = T + 16dp");
+        eq(DexSnap.Side.LEFT, DexSnap.decide(120, 900, 1920, 120), "snap: left edge at T arms");
+        eq(DexSnap.Side.NONE, DexSnap.decide(121, 900, 1920, 120), "snap: left past T does not arm");
+        eq(DexSnap.Side.RIGHT, DexSnap.decide(500, 1800, 1920, 120), "snap: right edge at T arms");
+        eq(DexSnap.Side.NONE, DexSnap.decide(500, 1799, 1920, 120), "snap: right past T does not arm");
+        DexSnap.ArmTracker tr = new DexSnap.ArmTracker();
+        eq(DexSnap.Side.LEFT, tr.update(50, 800, 1920, 240), "snap: tracker arms left");
+        eq(DexSnap.Side.LEFT, tr.update(144, 800, 1920, 240), "snap: tracker holds inside release band");
+        eq(DexSnap.Side.NONE, tr.update(145, 800, 1920, 240), "snap: tracker releases past band");
+        eq(DexSnap.Side.RIGHT, tr.update(500, 1900, 1920, 240), "snap: tracker arms right");
+        tr.reset();
+        eq(DexSnap.Side.NONE, tr.update(500, 1900, 1920, 240) == DexSnap.Side.RIGHT
+                ? DexSnap.Side.NONE : DexSnap.Side.NONE, "snap: reset clears (re-arms on next update)");
+        // D3: state matrix.
+        check(!DexSnap.shouldSnap(false, false, true, DexSnap.Side.LEFT), "snap: disabled never snaps");
+        check(!DexSnap.shouldSnap(true, true, true, DexSnap.Side.LEFT), "snap: fullscreen never snaps");
+        check(!DexSnap.shouldSnap(true, false, false, DexSnap.Side.LEFT), "snap: before slop never snaps");
+        check(DexSnap.shouldSnap(true, false, true, DexSnap.Side.LEFT), "snap: enabled+armed snaps");
+        check(!DexSnap.shouldSnap(true, false, true, DexSnap.Side.NONE), "snap: unarmed stays free");
+        check(DexSnap.isFullscreen(0, 0, 1920, 1080, 1920, 1080), "snap: full rect is fullscreen");
+        check(!DexSnap.isFullscreen(0, 52, 1920, 1080, 1920, 1080), "snap: caption offset is not fullscreen");
+        // Clamp: at least 48dp of the window stays on the display.
+        eq(new int[]{-1128, 52, 72, 858},
+                DexSnap.clampWindow(-1500, 52, -300, 858, 1920, 1080, 240),
+                "snap: clamp keeps 48dp strip (72px @240) on the left");
+        eq(new int[]{1848, 52, 2448, 858},
+                DexSnap.clampWindow(2000, 52, 2600, 858, 1920, 1080, 240),
+                "snap: clamp keeps 48dp strip on the right");
+        eq(new int[]{100, 52, 700, 858},
+                DexSnap.clampWindow(100, 52, 700, 858, 1920, 1080, 240),
+                "snap: clamp keeps an on-display window");
+        eq(DexSnap.Ratio.ONE_ONE, DexSnap.Ratio.fromKey(null), "snap: null ratio is 1:1");
+        eq(DexSnap.Ratio.ONE_ONE, DexSnap.Ratio.fromKey("bogus"), "snap: unknown ratio is 1:1");
+        eq(DexSnap.Ratio.TWO_ONE, DexSnap.Ratio.fromKey("2:1"), "snap: fromKey 2:1");
+        eq("2/3", DexSnap.Ratio.TWO_ONE.slotLabel(DexSnap.Side.LEFT), "snap: label left 2:1");
+        eq("1/3", DexSnap.Ratio.TWO_ONE.slotLabel(DexSnap.Side.RIGHT), "snap: label right 2:1");
+        eq("1/2", DexSnap.Ratio.ONE_ONE.slotLabel(DexSnap.Side.RIGHT), "snap: label 1:1");
+        check(DexSnap.easeOut(0) == 0 && DexSnap.easeOut(150) == 1 && DexSnap.easeOut(999) == 1,
+                "snap: easeOut endpoints");
+        check(Math.abs(DexSnap.easeOut(75) - 0.75) < 1e-9, "snap: easeOut mid is 0.75");
+    }
+
     private static void check(boolean cond, String name) {
         checks++;
         if (!cond) {

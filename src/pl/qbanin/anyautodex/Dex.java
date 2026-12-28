@@ -197,6 +197,175 @@ public final class Dex {
         return displaySize(uiDisplayId);
     }
 
+    /** "left,top,right,bottom,W,H" of the top window on the Desktop display, or "" (PRIV-294). */
+    public synchronized String dexWindowBounds() {
+        int id = uiDisplayId;
+        if (id < 0) return "";
+        try {
+            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
+                if (!"getTasks".equals(m.getName())) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                Object[] args = new Object[pt.length];
+                for (int i = 0; i < pt.length; i++) {
+                    if (pt[i] == int.class) args[i] = i == 0 ? 1 : (i == pt.length - 1 ? id : 0);
+                    else if (pt[i] == boolean.class) args[i] = false;
+                    else args[i] = null;
+                }
+                Object result = m.invoke(atm, args);
+                if (!(result instanceof java.util.List) || ((java.util.List<?>) result).isEmpty()) continue;
+                Object info = ((java.util.List<?>) result).get(0);
+                int disp = intField(info, "displayId", id);
+                if (disp != id) continue;
+                Object b = info.getClass().getDeclaredField("bounds").get(info);
+                if (!(b instanceof android.graphics.Rect)) continue;
+                android.graphics.Rect r = (android.graphics.Rect) b;
+                int[] sz = displaySize(id);
+                Log.i(TAG, "dex: window bounds " + r + " on display " + id);
+                return r.left + "," + r.top + "," + r.right + "," + r.bottom + ","
+                        + (sz[0] > 0 ? sz[0] : r.width()) + "," + (sz[1] > 0 ? sz[1] : r.height());
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "dex: dexWindowBounds: " + t.getMessage());
+        }
+        return "";
+    }
+
+    /**
+     * Snaps the top Desktop window to the slot for {@code ratio} / {@code side} (0 left, 1 right).
+     * Mechanism (c) first: {@code ActivityTaskManager.resizeTask} / {@code IWindowManager.setTaskBounds}
+     * by reflection. Falls back to (a): a synthetic caption swipe that only moves the window.
+     * Returns "ok", "move-only", "fullscreen" or "error: ...".
+     */
+    public synchronized String snapWindow(String ratioKey, int side) {
+        int id = uiDisplayId;
+        int[] sz = uiDisplaySize();
+        if (id < 0 || sz[0] <= 0) return "error: no desktop";
+        String boundsText = dexWindowBounds();
+        if (boundsText.isEmpty()) return "error: no window";
+        String[] p = boundsText.split(",");
+        if (p.length != 6) return "error: bad bounds";
+        int l, t, r, b, w, h;
+        try {
+            l = Integer.parseInt(p[0]); t = Integer.parseInt(p[1]);
+            r = Integer.parseInt(p[2]); b = Integer.parseInt(p[3]);
+            w = Integer.parseInt(p[4]); h = Integer.parseInt(p[5]);
+        } catch (NumberFormatException e) {
+            return "error: bad bounds";
+        }
+        if (DexSnap.isFullscreen(l, t, r, b, w, h)) return "fullscreen";
+        DexSnap.Ratio ratio = DexSnap.Ratio.fromKey(ratioKey);
+        DexSnap.Side s = side == 1 ? DexSnap.Side.RIGHT : DexSnap.Side.LEFT;
+        int[] slot = DexSnap.slotBounds(w, ratio, s, t, b, false, l, r - l);
+        android.graphics.Rect target = new android.graphics.Rect(slot[0], slot[1], slot[2], slot[3]);
+        try {
+            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            Object[] tasks = getTasks(atm, id);
+            if (tasks != null && tasks.length > 0) {
+                int taskId = intField(tasks[0], "taskId", -1);
+                if (taskId >= 0) {
+                    for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
+                        if (!"resizeTask".equals(m.getName())) continue;
+                        if (!tryInvoke(m, atm, taskId, target)) continue;
+                        Log.i(TAG, "dex: snap via resizeTask -> " + target);
+                        return "ok";
+                    }
+                }
+            }
+        } catch (Throwable t2) {
+            Log.w(TAG, "dex: snap resizeTask: " + t2.getMessage());
+        }
+        if (wm != null) {
+            for (java.lang.reflect.Method m : allMethods(wm.getClass())) {
+                if (!m.getName().startsWith("setTaskBounds")) continue;
+                try {
+                    int taskId = intField(getTasksSafe(id), "taskId", -1);
+                    if (taskId < 0) break;
+                    m.setAccessible(true);
+                    if (tryInvoke(m, wm, taskId, target)) {
+                        Log.i(TAG, "dex: snap via " + m.getName() + " -> " + target);
+                        return "ok";
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        // Fallback (a): move only — drag the caption to the slot edge, width unchanged.
+        int fromX = l + (r - l) / 2, toX = slot[0] + (slot[2] - slot[0]) / 2;
+        int captionY = t + Math.min(40, Math.max(10, (b - t) / 4));
+        try {
+            Process proc = Runtime.getRuntime().exec(new String[]{"input", "-d", String.valueOf(id),
+                    "swipe", String.valueOf(fromX), String.valueOf(captionY),
+                    String.valueOf(toX), String.valueOf(captionY), "300"});
+            int code = proc.waitFor();
+            Log.i(TAG, "dex: snap move-only swipe " + fromX + "->" + toX + " exit " + code);
+            return code == 0 ? "move-only" : "error: swipe " + code;
+        } catch (Exception e) {
+            return "error: swipe " + e.getMessage();
+        }
+    }
+
+    private Object[] getTasks(Object atm, int id) throws Exception {
+        for (java.lang.reflect.Method m : allMethods(atm.getClass())) {
+            if (!"getTasks".equals(m.getName())) continue;
+            Class<?>[] pt = m.getParameterTypes();
+            Object[] args = new Object[pt.length];
+            for (int i = 0; i < pt.length; i++) {
+                if (pt[i] == int.class) args[i] = i == 0 ? 1 : (i == pt.length - 1 ? id : 0);
+                else if (pt[i] == boolean.class) args[i] = false;
+                else args[i] = null;
+            }
+            Object result = m.invoke(atm, args);
+            return result instanceof java.util.List ? ((java.util.List<?>) result).toArray() : null;
+        }
+        return null;
+    }
+
+    private Object getTasksSafe(int id) {
+        try {
+            Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
+            Object[] t = getTasks(atm, id);
+            return t != null && t.length > 0 ? t[0] : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Tries a (taskId, Rect) or (taskId, Rect, int/boolean) signature; true on first success. */
+    private static boolean tryInvoke(java.lang.reflect.Method m, Object target, int taskId,
+                                     android.graphics.Rect bounds) {
+        Class<?>[] pt = m.getParameterTypes();
+        if (pt.length < 2 || pt[0] != int.class || !android.graphics.Rect.class.isAssignableFrom(pt[1])) return false;
+        Object[] args = new Object[pt.length];
+        args[0] = taskId;
+        args[1] = bounds;
+        for (int i = 2; i < pt.length; i++) {
+            if (pt[i] == int.class) args[i] = 0;
+            else if (pt[i] == boolean.class) args[i] = false;
+            else return false;
+        }
+        try {
+            m.setAccessible(true);
+            m.invoke(target, args);
+            return true;
+        } catch (Throwable t) {
+            Log.d(TAG, "dex: " + m.getName() + " failed: " + t.getMessage());
+            return false;
+        }
+    }
+
+    private static int intField(Object o, String name, int def) {
+        if (o == null) return def;
+        try {
+            java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            Object v = f.get(o);
+            return v instanceof Integer ? (Integer) v : def;
+        } catch (Throwable ignored) {
+            return def;
+        }
+    }
+
     /** The WFD display's logical size (width, height) in pixels, or {-1, -1} when unknown.
      *  This is what the stream actually carries: on One UI 7 the WFD display can stay at
      *  its 1920x1080 default even when the stream was asked for the configurable

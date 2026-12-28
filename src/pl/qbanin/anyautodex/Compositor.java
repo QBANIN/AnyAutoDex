@@ -133,6 +133,10 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
     };
     private int dpi = 160;
     private int cursorTex, cursorDownTex, cursorSize, cursorDpi;
+    private int ghostTex;
+    private final Rect ghost = new Rect();
+    private String ghostLabel = "";
+    private boolean ghostReady;
     private float cursorX, cursorY;
     private boolean cursorShown, cursorDown;
     private final Runnable cursorRelease = () -> {
@@ -221,6 +225,24 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             texIn.setDefaultBufferSize(w, h);
             renderOverlay();
             if (cursorDpi != this.dpi) renderCursor();
+            draw();
+        });
+    }
+
+    /** The snap ghost (PRIV-293): a dashed outline + label over {@code r} in screen-surface px. */
+    void snapGhost(Rect r, String label) {
+        Rect copy = new Rect(r);
+        gl.post(() -> {
+            if (copy.isEmpty()) {
+                ghost.setEmpty();
+                ghostReady = false;
+                draw();
+                return;
+            }
+            if (ghost.equals(copy) && label.equals(ghostLabel)) return;
+            ghost.set(copy);
+            ghostLabel = label;
+            renderGhost();
             draw();
         });
     }
@@ -384,6 +406,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         navTex = texture2D();
         cursorTex = texture2D();
         cursorDownTex = texture2D();
+        ghostTex = texture2D();
 
         texIn = new SurfaceTexture(texture);
         texIn.setDefaultBufferSize(1, 1);
@@ -434,6 +457,13 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         if (!nav.isEmpty() && navReady) {
             GLES20.glViewport(nav.left, surfaceH - nav.bottom, nav.width(), nav.height());
             quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, navTex, FLIP_Y);
+        }
+        if (!ghost.isEmpty() && ghostReady) {
+            GLES20.glViewport(ghost.left, surfaceH - ghost.bottom, ghost.width(), ghost.height());
+            GLES20.glEnable(GLES20.GL_BLEND);
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, ghostTex, FLIP_Y);
+            GLES20.glDisable(GLES20.GL_BLEND);
         }
         if (cursorShown && cursorDpi > 0) {
             // centred on the point; Android bitmaps are premultiplied
@@ -633,6 +663,40 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             b.recycle();
         }
         cursorDpi = dpi;
+    }
+
+    private void renderGhost() {
+        ghostReady = false;
+        if (ghost.isEmpty()) return;
+        int w = ghost.width(), h = ghost.height();
+        float s = dpi / 160f;
+        Bitmap b = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint fill = new Paint();
+        fill.setColor(0x2EFFFFFF);
+        cv.drawRect(0, 0, w, h, fill);
+        Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(Math.max(2f, 3 * s));
+        edge.setColor(0xFFFFFFFF);
+        float inset = edge.getStrokeWidth();
+        cv.drawRect(inset, inset, w - inset, h - inset, edge);
+        if (!ghostLabel.isEmpty()) {
+            TextPaint t = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+            t.setColor(Color.WHITE);
+            t.setTextSize(16 * s);
+            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            float tw = t.measureText(ghostLabel) + 16 * s;
+            Paint pill = new Paint();
+            pill.setColor(0xCC16171A);
+            cv.drawRoundRect(8 * s, 8 * s, 8 * s + tw, 8 * s + 28 * s, 10 * s, 10 * s, pill);
+            cv.drawText(ghostLabel, 8 * s + 8 * s, 8 * s + 21 * s, t);
+        }
+        makeCurrent(window != EGL14.EGL_NO_SURFACE ? window : pbuffer);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ghostTex);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        ghostReady = true;
     }
 
     /** Drops the window surface; true when there was one (so a caller knows it changed). */

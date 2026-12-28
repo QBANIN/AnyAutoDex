@@ -1045,6 +1045,16 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
+    public synchronized String dexWindowBounds() {
+        return dex != null ? dex.dexWindowBounds() : "";
+    }
+
+    @Override
+    public synchronized String snapDexWindow(String ratio, int side) {
+        return dex != null ? dex.snapWindow(ratio, side) : "error: no DeX";
+    }
+
+    @Override
     public synchronized String dexTopApp() {
         int id = dexDisplayId();
         if (id < 0) return "";

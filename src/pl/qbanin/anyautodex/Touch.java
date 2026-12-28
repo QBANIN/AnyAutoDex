@@ -3,6 +3,7 @@ package pl.qbanin.anyautodex;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.InputDevice;
 import android.view.MotionEvent;
 
@@ -43,6 +44,12 @@ public final class Touch {
     interface Sink {
         /** Takes the event (and recycles it). */
         void inject(MotionEvent e);
+    }
+
+    /** Called on the handler thread when a drag (window move) moves / lifts. */
+    interface DragListener {
+        void onDragMove(float x, float y);
+        void onDragEnd();
     }
 
     static final long TAP_MS = 40;
@@ -88,7 +95,13 @@ public final class Touch {
     private final DragStart dragStart = new DragStart(); // last tap, for a drag's start point
     private boolean gripActive; // this drag started at the grip: moveBy advances it with the window
     private float movedX, movedY; // actual (clamped) delta of the last moveBy
-    private final Runnable end = this::endNow;
+    private static final String TAG = "AnyAuto.touch";
+    private DragListener dragListener;
+    private final Runnable end = () -> {
+        boolean wasDrag = mode == DRAG;
+        endNow();
+        if (wasDrag && dragListener != null) dragListener.onDragEnd();
+    };
     private final MotionEvent.PointerProperties[] props = {new MotionEvent.PointerProperties(),
             new MotionEvent.PointerProperties()};
     private final MotionEvent.PointerCoords[] coords = {new MotionEvent.PointerCoords(),
@@ -104,6 +117,8 @@ public final class Touch {
             coords[i].size = 1;
         }
     }
+
+    void setDragListener(DragListener l) { dragListener = l; }
 
     /** Display size and dpi, and the part of it the car does not cover with its own buttons. */
     void area(int w, int hgt, int dpi, Rect visible, int srcW, int srcH) {
@@ -188,8 +203,11 @@ public final class Touch {
     }
 
     private void scroll(float dx, float dy, boolean hasOrigin, float ox, float oy) {
+        long enteredAt = SystemClock.uptimeMillis(); // input -> frame budget (PRIV-294 D9)
         h.post(() -> {
             if (!areaSet) return;
+            Log.d(TAG, "scroll in t=" + enteredAt + " dx=" + dx + " dy=" + dy
+                    + " queue=" + (SystemClock.uptimeMillis() - enteredAt) + "ms");
             // Android Auto can scroll by the focus of a pinch: the pinch already moves with it
             if (pinchSteps()) return;
             if (mode != DRAG) {
@@ -200,6 +218,7 @@ public final class Touch {
             if (moveBy(-dx * sx, -dy * sy)) endNow();
             else h.postDelayed(end, DRAG_END_MS);
             advanceGrip();
+            if (mode == DRAG && dragListener != null) dragListener.onDragMove(x, y);
         });
     }
 
@@ -536,8 +555,12 @@ public final class Touch {
     }
 
     private void send(int action, int pointers) {
-        MotionEvent e = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, pointers,
+        long now = SystemClock.uptimeMillis();
+        MotionEvent e = MotionEvent.obtain(downTime, now, action, pointers,
                 props, coords, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP) {
+            Log.d(TAG, "send action=" + action + " t=" + now + " queue=" + (now - downTime) + "ms");
+        }
         sink.inject(e);
     }
 

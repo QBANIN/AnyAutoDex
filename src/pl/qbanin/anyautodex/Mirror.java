@@ -149,6 +149,11 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
      DexStream dexStream;
      Surface dexSurface;
     boolean dexActive;
+    // snap (PRIV-294): hysteresis tracker + last bounds query, on the io thread
+    private final DexSnap.ArmTracker snapTracker = new DexSnap.ArmTracker();
+    private long snapLastQuery;
+    private DexSnap.Side snapArmed = DexSnap.Side.NONE;
+    private int[] snapBounds; // left, top, right, bottom, W, H
     boolean dexNavManual; // the user showed/hid the bar during this DeX session: the auto-hide stops winning
      int dexAttachedW, dexAttachedH; // size the DeX decoder was attached for; 0 = none attached
      int dexRetries; // review M1: retries while the phone preview holds the video socket
@@ -177,6 +182,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         syncMirror = new MirrorSync(this);
         dexChanged = () -> io.post(syncMirror::sync);
         touch = new Touch(io, this);
+        touch.setDragListener(new Touch.DragListener() {
+            @Override public void onDragMove(float x, float y) { Mirror.this.onSnapDragMove(); }
+            @Override public void onDragEnd() { Mirror.this.onSnapDragEnd(); }
+        });
         Shell.addListener(this);
         DexSession.get().addListener(dexChanged);
         newest = this;
@@ -466,6 +475,88 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Nav n = nav;
             if (n != null) n.message(text, longer);
         });
+    }
+
+    /** Snap (PRIV-294): re-query the top DeX window at most every 120 ms during a drag. */
+    private void onSnapDragMove() {
+        if (!dexActive || !Prefs.dexSnapEnabled(context)) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - snapLastQuery < 120) return;
+        snapLastQuery = now;
+        String text = callString(s -> s.dexWindowBounds());
+        snapBounds = parseSnapBounds(text);
+        if (snapBounds == null) return;
+        snapArmed = snapTracker.update(snapBounds[0], snapBounds[2], snapBounds[4], Prefs.dexDpi(context));
+        showSnapGhost();
+    }
+
+    private void onSnapDragEnd() {
+        if (!dexActive || !Prefs.dexSnapEnabled(context)) {
+            compositor.snapGhost(new Rect(), "");
+            snapTracker.reset();
+            snapArmed = DexSnap.Side.NONE;
+            return;
+        }
+        String text = callString(s -> s.dexWindowBounds());
+        snapBounds = parseSnapBounds(text);
+        if (snapBounds == null) {
+            snapTracker.reset();
+            snapArmed = DexSnap.Side.NONE;
+            compositor.snapGhost(new Rect(), "");
+            return;
+        }
+        DexSnap.Side side = snapTracker.update(snapBounds[0], snapBounds[2], snapBounds[4], Prefs.dexDpi(context));
+        snapArmed = side;
+        if (!DexSnap.shouldSnap(true, DexSnap.isFullscreen(snapBounds[0], snapBounds[1], snapBounds[2],
+                snapBounds[3], snapBounds[4], snapBounds[5]), true, side)) {
+            snapTracker.reset();
+            snapArmed = DexSnap.Side.NONE;
+            compositor.snapGhost(new Rect(), "");
+            return;
+        }
+        String ratio = Prefs.dexSnapRatio(context);
+        String result = callString(s -> s.snapDexWindow(ratio, side == DexSnap.Side.RIGHT ? 1 : 0));
+        if (result != null && !result.startsWith("error")) {
+            Prefs.setDexSnapResizeProven(context, "ok".equals(result));
+            Log.i("AnyAuto", "dex: snap " + ratio + " " + side + " -> " + result);
+        }
+        showSnapGhost(); // dashed until the confirm timeout, then cleared
+        io.postDelayed(() -> {
+            snapTracker.reset();
+            snapArmed = DexSnap.Side.NONE;
+            compositor.snapGhost(new Rect(), "");
+        }, DexSnap.CONFIRM_TIMEOUT_MS);
+    }
+
+    private void showSnapGhost() {
+        if (snapBounds == null || snapArmed == DexSnap.Side.NONE) {
+            compositor.snapGhost(new Rect(), "");
+            return;
+        }
+        DexSnap.Ratio ratio = DexSnap.Ratio.fromKey(Prefs.dexSnapRatio(context));
+        int[] slot = DexSnap.slotBounds(snapBounds[4], ratio, snapArmed, snapBounds[1], snapBounds[3],
+                false, snapBounds[0], snapBounds[2] - snapBounds[0]);
+        if (content.isEmpty() || snapBounds[4] <= 0 || snapBounds[5] <= 0) return;
+        // display px -> content px: the stream fills the content rect
+        int left = content.left + Math.round(slot[0] * content.width() / (float) snapBounds[4]);
+        int top = content.top + Math.round(slot[1] * content.height() / (float) snapBounds[5]);
+        int right = content.left + Math.round(slot[2] * content.width() / (float) snapBounds[4]);
+        int bottom = content.top + Math.round(slot[3] * content.height() / (float) snapBounds[5]);
+        compositor.snapGhost(new Rect(left, top, right, bottom),
+                ratio.key + " " + ratio.slotLabel(snapArmed));
+    }
+
+    private static int[] parseSnapBounds(String text) {
+        if (text == null || text.isEmpty()) return null;
+        String[] p = text.split(",");
+        if (p.length != 6) return null;
+        try {
+            int[] out = new int[6];
+            for (int i = 0; i < 6; i++) out[i] = Integer.parseInt(p[i]);
+            return out;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** A drag's distances; in pan mode, the knob's or touchpad's (they move the pointer). */
@@ -878,6 +969,22 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             c.call(s);
         } catch (RemoteException e) {
             syncMirror.lost(s);
+        }
+    }
+
+    /** A service call that returns a String, or null when there is no service. */
+    private interface StringCall {
+        String call(IDisplayService s) throws RemoteException;
+    }
+
+    private String callString(StringCall f) {
+        IDisplayService s = pushedTo;
+        if (s == null || (displayId < 0 && !dexActive)) return null;
+        try {
+            return f.call(s);
+        } catch (RemoteException e) {
+            syncMirror.lost(s);
+            return null;
         }
     }
 
