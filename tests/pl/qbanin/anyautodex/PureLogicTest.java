@@ -222,6 +222,20 @@ public final class PureLogicTest {
         check(!d.has(), "clear forgets the tap");
         d.move(10f, 10f);
         check(!d.has(), "moving without a tap records nothing");
+        // remap: a same-size refit keeps the grip, a size change moves it
+        // proportionally, no grip stays no grip.
+        DragStart r = new DragStart();
+        r.remap(960, 540, 1920, 1080);
+        check(!r.has(), "remap without a tap records nothing");
+        r.record(960f, 270f);
+        r.remap(1920, 1080, 1920, 1080);
+        eq(960f, r.x(), "remap same size keeps x");
+        eq(270f, r.y(), "remap same size keeps y");
+        r.remap(960, 540, 1920, 1080);
+        eq(480f, r.x(), "remap halves x");
+        eq(135f, r.y(), "remap halves y");
+        r.remap(0, 0, 0, 0);
+        eq(480f, r.x(), "remap from no old size keeps x");
     }
 
     private static void eq(float expected, float actual, String name) {

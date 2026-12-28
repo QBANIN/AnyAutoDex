@@ -25,6 +25,9 @@ final class MirrorSync {
     // Last touch fit applied (0 = none yet): a change in any of them is logged, so a
     // resolution change mid-session shows up instead of silently keeping a stale map.
     private int lastFitTouchW, lastFitTouchH, lastFitStreamW, lastFitStreamH, lastFitSrcW, lastFitSrcH;
+    // applyContent()/stopDex() put the plain area() mapping on Touch, so the
+    // next fitTouch() must re-apply the DeX fit even when its sizes are unchanged.
+    private boolean fitStale;
 
     MirrorSync(Mirror host) {
         this.host = host;
@@ -232,8 +235,11 @@ final class MirrorSync {
                 lastFitSrcW, lastFitSrcH};
         // Only a real change re-applies: areaFit clears the drag grip, and sync()
         // runs on every area re-report, so re-fitting unconditionally lost the
-        // title bar between drags within one session (PRIV-114).
-        if (!TouchFit.fitChanged(fit, last)) return;
+        // title bar between drags within one session (PRIV-114). But an area()
+        // from applyContent() (a size change) clobbers the mapping outright, so
+        // a stale flag re-applies even at unchanged sizes.
+        if (!TouchFit.fitChanged(fit, last) && !fitStale) return;
+        fitStale = false;
         Log.i(Mirror.TAG, "touch fit " + touchSize[0] + "x" + touchSize[1]
                 + " from stream " + streamSize[0] + "x" + streamSize[1]
                 + " for content " + srcW + "x" + srcH);
@@ -246,6 +252,11 @@ final class MirrorSync {
         host.touch.areaFit(touchSize[0], touchSize[1], streamSize[0], streamSize[1],
                 Prefs.dexDpi(host.context), srcW, srcH);
     }
+    /** The plain area() mapping went on Touch: the next fitTouch() must re-apply the DeX fit. */
+    void markFitStale() {
+        fitStale = true;
+    }
+
     void stopDex(IDisplayService s) {
         if (host.dexStream != null) {
             host.dexStream.release();
