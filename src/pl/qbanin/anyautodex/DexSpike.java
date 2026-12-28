@@ -19,9 +19,8 @@ public final class DexSpike {
 
     /** Minimum px change that counts as a move / resize (finger jitter). */
     public static final int SLOP_PX = 20;
-    /** Caption drag offset from the window top, as in {@code Dex.snapWindow}. */
-    public static final int CAPTION_MIN_PX = 10;
-    public static final int CAPTION_MAX_PX = 40;
+    /** Caption bar is ~5-7 px on DeX (measured, Tester FAIL 1): grab top+5. */
+    public static final int CAPTION_OFFSET_PX = 5;
     /** Inset from a corner when grabbing it (the tested corner point). */
     public static final int CORNER_INSET_PX = 6;
 
@@ -71,12 +70,10 @@ public final class DexSpike {
         return m.find() ? Integer.parseInt(m.group(1)) : -1;
     }
 
-    /** {x, y} to grab a window's caption: centre x, a few px below the top. */
+    /** {x, y} to grab a window's caption: centre x, CAPTION_OFFSET_PX below the top. */
     public static int[] captionPoint(int[] bounds) {
         if (bounds == null || bounds.length < 4) return null;
-        int height = bounds[3] - bounds[1];
-        int y = bounds[1] + Math.min(CAPTION_MAX_PX, Math.max(CAPTION_MIN_PX, height / 4));
-        return new int[]{bounds[0] + (bounds[2] - bounds[0]) / 2, y};
+        return new int[]{bounds[0] + (bounds[2] - bounds[0]) / 2, bounds[1] + CAPTION_OFFSET_PX};
     }
 
     /** {x, y} to grab a window's bottom-right corner, inset a few px. */

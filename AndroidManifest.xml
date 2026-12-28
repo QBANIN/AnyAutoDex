@@ -34,6 +34,12 @@
         <package android:name="com.mag.unknownauto" />
     </queries>
 
+    <!-- Spike-only own normal permission: BIND_ACCESSIBILITY_SERVICE is
+         signature-level, so adb shell (uid 2000) could never send it. -->
+    <permission
+        android:name="pl.qbanin.anyautodex.DEX_SPIKE"
+        android:protectionLevel="normal" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -158,7 +164,7 @@
         <receiver
             android:name=".DexSpikeReceiver"
             android:exported="true"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            android:permission="pl.qbanin.anyautodex.DEX_SPIKE">
             <intent-filter>
                 <action android:name="pl.qbanin.anyautodex.DEX_SPIKE_SET_TEXT" />
             </intent-filter>

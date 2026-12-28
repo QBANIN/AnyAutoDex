@@ -953,9 +953,9 @@ public final class PureLogicTest {
         eq(8925, DexSpike.parseTaskId("Task{23691ed #8925 type=standard"), "spike task id");
         eq(-1, DexSpike.parseTaskId("no id"), "spike no task id");
         eq(1265, DexSpike.captionPoint(b)[0], "spike caption x centre");
-        eq(40, DexSpike.captionPoint(b)[1], "spike caption y clamped to 40");
+        eq(5, DexSpike.captionPoint(b)[1], "spike caption y top+5");
         eq(null, DexSpike.captionPoint(null), "spike caption null");
-        eq(10, DexSpike.captionPoint(new int[]{0, 0, 100, 20})[1], "spike caption small height clamps to 10");
+        eq(5, DexSpike.captionPoint(new int[]{0, 0, 100, 20})[1], "spike caption small height top+5");
         eq(1735, DexSpike.cornerPoint(b)[0], "spike corner x inset");
         eq(1018, DexSpike.cornerPoint(b)[1], "spike corner y inset");
         eq(null, DexSpike.cornerPoint(null), "spike corner null");

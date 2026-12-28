@@ -53,11 +53,10 @@ say "== 1a. cmd activity task resize (resizeTask) =="
 check "resizeTask" both "$B" "$(bounds)"
 "$ADB" shell cmd activity task resize "$TID" $B >/dev/null 2>&1; sleep 1
 
-say "== 1b. caption swipe (centre top, y = top + clamp(10..40, height/4)) =="
+say "== 1b. caption draganddrop (centre top, y=top+5, 800 ms) =="
 B=$(bounds); [ -n "$B" ] || { say "INCONCLUSIVE 1b: no freeform window"; exit 0; }; set -- $B
-CY=$(( $2 + 10 )); H=$(( $4 - $2 )); Q=$(( H / 4 )); [ $Q -lt 10 ] && Q=10; [ $Q -gt 40 ] && Q=40; CY=$(( $2 + Q ))
-CX=$(( ($1 + $3) / 2 ))
-"$ADB" shell input -d $DEX_ID swipe $CX $CY $(( CX - 300 )) $CY 400 >/dev/null 2>&1; sleep 1
+CY=$(( $2 + 5 )); CX=$(( ($1 + $3) / 2 ))
+"$ADB" shell input -d $DEX_ID draganddrop $CX $CY $(( CX - 300 )) $CY 800 >/dev/null 2>&1; sleep 1
 check "caption-move" move "$B" "$(bounds)"
 
 say "== 1c. corner drag (bottom-right, inset 6) =="
