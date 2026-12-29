@@ -37,11 +37,13 @@
         <package android:name="com.mag.unknownauto" />
     </queries>
 
+    <!-- PRIV-298: Hermes is a home/LAN bridge over http (default 192.168.10.100:8080). -->
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@android:style/Theme.DeviceDefault.DayNight"
+        android:usesCleartextTraffic="true">
 
         <!-- Android Auto: this app uses the car templates -->
         <meta-data
@@ -175,7 +177,8 @@
         <activity
             android:name=".DexVoiceActivity"
             android:exported="true"
-            android:label="DexVoice" />
+            android:label="DexVoice"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider

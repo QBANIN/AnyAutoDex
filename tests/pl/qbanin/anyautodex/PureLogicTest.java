@@ -968,6 +968,17 @@ public final class PureLogicTest {
         eq("hi", DexVoice.resolve(null, null, "Napisz hi")[1], "voice resolve arg");
         eq(String.valueOf(DexVoice.LAUNCH), DexVoice.resolve("launch", "firefox", "Napisz hi")[0], "voice resolve hermes");
         eq(String.valueOf(DexVoice.UNKNOWN), DexVoice.resolve("???", null, "blablabla")[0], "voice resolve unknown");
+        eq(true, DexVoice.validUrl("http://192.168.10.100:8080"), "voice url ip");
+        eq(true, DexVoice.validUrl(" https://hermes.local:8443/path "), "voice url https");
+        eq(false, DexVoice.validUrl(""), "voice url empty");
+        eq(false, DexVoice.validUrl(null), "voice url null");
+        eq(false, DexVoice.validUrl("192.168.10.100:8080"), "voice url no scheme");
+        eq(false, DexVoice.validUrl("ftp://hermes"), "voice url ftp");
+        eq(false, DexVoice.validUrl("http://"), "voice url no host");
+        eq(false, DexVoice.validUrl("http://a b"), "voice url space");
+        eq(false, DexVoice.validUrl("http://:8080"), "voice url port only");
+        eq("192.168.10.100:8080", DexVoice.hostOf("http://192.168.10.100:8080/stt"), "voice host");
+        eq(null, DexVoice.hostOf("nope"), "voice host bad");
     }
 
     private static void dexSpike() {
