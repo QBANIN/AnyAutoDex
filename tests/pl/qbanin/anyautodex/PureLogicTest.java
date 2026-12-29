@@ -976,6 +976,7 @@ public final class PureLogicTest {
         eq(false, DexVoice.validUrl("ftp://hermes"), "voice url ftp");
         eq(false, DexVoice.validUrl("http://"), "voice url no host");
         eq(false, DexVoice.validUrl("http://a b"), "voice url space");
+        eq(false, DexVoice.validUrl("http://:8080"), "voice url port only");
         eq("192.168.10.100:8080", DexVoice.hostOf("http://192.168.10.100:8080/stt"), "voice host");
         eq(null, DexVoice.hostOf("nope"), "voice host bad");
     }

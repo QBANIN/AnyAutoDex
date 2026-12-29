@@ -50,6 +50,7 @@ public final class DexVoiceActivity extends Activity {
         GradientDrawable stroke;
         String defaultValue;
         boolean isPath;
+        boolean error;
     }
 
     private Field urlF, tokenF, sttF, actF, ttsF, healthF;
@@ -76,8 +77,6 @@ public final class DexVoiceActivity extends Activity {
         content.setPadding(Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16), Ui.dp(this, 16));
         LinearLayout inner = new LinearLayout(this);
         inner.setOrientation(LinearLayout.VERTICAL);
-        inner.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         int innerWidth = Math.min(getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 32),
                 Ui.dp(this, 720));
         inner.setLayoutParams(new LinearLayout.LayoutParams(innerWidth, LinearLayout.LayoutParams.WRAP_CONTENT));
@@ -109,8 +108,8 @@ public final class DexVoiceActivity extends Activity {
         ImageButton back = new ImageButton(this);
         back.setImageDrawable(Ui.icon(this, R.drawable.ic_back, Ui.onSurface(this)));
         back.setBackground(new RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Ui.primary(this) & 0x1AFFFFFF),
-                null, Ui.round(0x00000000, Ui.dp(this, 24))));
+                android.content.res.ColorStateList.valueOf(android.graphics.Color.argb(26, 255, 255, 255)),
+                null, Ui.round(android.graphics.Color.TRANSPARENT, Ui.dp(this, 24))));
         back.setMinimumWidth(Ui.dp(this, 48));
         back.setMinimumHeight(Ui.dp(this, 48));
         back.setContentDescription(getString(R.string.common_back));
@@ -352,15 +351,17 @@ public final class DexVoiceActivity extends Activity {
         group.addView(f.support);
         updateSupport(f);
         f.edit.setOnFocusChangeListener((v, hasFocus) -> {
-            f.stroke.setStroke(Ui.dp(this, hasFocus ? 2 : 1),
-                    hasFocus ? Ui.primary(this) : Ui.outlineVariant(this));
-            f.box.setBackground(f.stroke);
+            if (!f.error) {
+                f.stroke.setStroke(Ui.dp(this, hasFocus ? 2 : 1),
+                        hasFocus ? Ui.primary(this) : Ui.outlineVariant(this));
+                f.box.setBackground(f.stroke);
+            }
         });
         f.edit.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {
-                updateSupport(f);
+                if (!f.error) updateSupport(f);
                 updateDirty();
             }
         });
@@ -369,6 +370,7 @@ public final class DexVoiceActivity extends Activity {
     }
 
     private void updateSupport(Field f) {
+        if (f.error) return;
         boolean empty = f.edit.getText().toString().trim().isEmpty();
         if (f.isPath) {
             String v = f.edit.getText().toString().trim();
@@ -384,6 +386,7 @@ public final class DexVoiceActivity extends Activity {
     }
 
     private void setFieldError(Field f, String msg) {
+        f.error = true;
         f.stroke.setStroke(Ui.dp(this, 2), Ui.error(this));
         f.box.setBackground(f.stroke);
         f.support.setVisibility(View.VISIBLE);
@@ -393,6 +396,7 @@ public final class DexVoiceActivity extends Activity {
     }
 
     private void clearFieldError(Field f) {
+        f.error = false;
         f.stroke.setStroke(Ui.dp(this, 1), Ui.outlineVariant(this));
         f.box.setBackground(f.stroke);
         updateSupport(f);
@@ -432,8 +436,14 @@ public final class DexVoiceActivity extends Activity {
         return false;
     }
 
+    private static void trim(Field f) {
+        String v = f.edit.getText().toString().trim();
+        if (!v.equals(f.edit.getText().toString())) f.edit.setText(v);
+    }
     private void save() {
-        Prefs.setDexVoiceUrl(this, urlF.edit.getText().toString().trim());
+        // Trim the fields themselves so isDirty() (raw text vs saved) clears.
+        trim(urlF); trim(tokenF); trim(sttF); trim(actF); trim(ttsF); trim(healthF);
+        Prefs.setDexVoiceUrl(this, urlF.edit.getText().toString());
         Prefs.setDexVoiceToken(this, tokenF.edit.getText().toString().trim());
         Prefs.setDexVoicePaths(this, sttF.edit.getText().toString().trim(),
                 actF.edit.getText().toString().trim(), ttsF.edit.getText().toString().trim(),
@@ -451,6 +461,7 @@ public final class DexVoiceActivity extends Activity {
         if (savedFlash != null) main.removeCallbacks(savedFlash);
         savedFlash = () -> {
             saveBtn.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, 0);
+            lastSub = "";
             refreshStatus();
         };
         main.postDelayed(savedFlash, 3000);
@@ -460,6 +471,8 @@ public final class DexVoiceActivity extends Activity {
         if (!validateUrl()) return;
         save();
         setBusy(true);
+        String rawPath = healthF.edit.getText().toString().trim();
+        final String testedPath = rawPath.startsWith("/") ? rawPath : "/" + rawPath;
         setStatus(getString(R.string.dex_voice_testing),
                 getString(R.string.dex_voice_status_idle), R.drawable.ic_mic, false);
         new Thread(() -> {
@@ -467,10 +480,8 @@ public final class DexVoiceActivity extends Activity {
             runOnUiThread(() -> {
                 setBusy(false);
                 if ("ok".equals(r)) {
-                    String path = healthF.edit.getText().toString().trim();
-                    if (!path.startsWith("/")) path = "/" + path;
                     setStatus(getString(R.string.dex_voice_status_idle),
-                            getString(R.string.dex_voice_connected, hostOf(), path),
+                            getString(R.string.dex_voice_connected, hostOf(), testedPath),
                             R.drawable.ic_check, false);
                 } else {
                     setStatus(getString(R.string.dex_voice_status_error),
@@ -487,6 +498,12 @@ public final class DexVoiceActivity extends Activity {
     }
 
     private void setBusy(boolean busy) {
+        if (busy) {
+            for (Field f : new Field[]{urlF, tokenF, sttF, actF, ttsF, healthF}) f.edit.clearFocus();
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(), 0);
+        }
         testBtn.setEnabled(!busy);
         toggle.setEnabled(!busy);
         saveBtn.setEnabled(!busy);
@@ -538,7 +555,7 @@ public final class DexVoiceActivity extends Activity {
         String s = DexVoiceService.status;
         if (!"off".equals(s)) {
             toggle.setText(getString(R.string.dex_voice_stop));
-            if (s.startsWith("błąd") || s.contains("błąd")) {
+            if (s.startsWith(DexVoiceService.STATUS_ERROR)) {
                 setStatus(getString(R.string.dex_voice_status_error), s, R.drawable.ic_close, true);
             } else {
                 setStatus(getString(R.string.dex_voice_status_listening), s, R.drawable.ic_mic, false);

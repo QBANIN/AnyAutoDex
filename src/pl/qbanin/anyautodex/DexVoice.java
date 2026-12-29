@@ -39,7 +39,7 @@ public final class DexVoice {
             if (Character.isWhitespace(ch)) return null;
             if (ch == '/' || ch == '?' || ch == '#') { end = i; break; }
         }
-        if (end == 0) return null;
+        if (end == 0 || rest.charAt(0) == ':') return null;
         return rest.substring(0, end);
     }
 

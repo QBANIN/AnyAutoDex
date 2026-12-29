@@ -22,6 +22,8 @@ import java.util.List;
 public final class DexVoiceService extends Service {
     private static final String TAG = "DexVoice";
     public static volatile String status = "off";
+    /** Status prefix for an error state ("błąd …"). */
+    public static final String STATUS_ERROR = "błąd";
     private static final int SR = 16000;
     private HandlerThread worker;
     private Handler h;
