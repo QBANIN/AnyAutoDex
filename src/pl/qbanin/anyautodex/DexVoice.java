@@ -19,6 +19,30 @@ public final class DexVoice {
                 .replace(",", " ").replaceAll("\\s+", " ").trim();
     }
 
+    /** Hermes base URL must have an http(s) scheme and a host (spec §5 validation). */
+    public static boolean validUrl(String s) {
+        return hostOf(s) != null;
+    }
+
+    /** Host[:port] of an http(s) URL, or null when scheme/host is missing. */
+    public static String hostOf(String s) {
+        if (s == null) return null;
+        s = s.trim();
+        int sep = s.indexOf("://");
+        if (sep <= 0) return null;
+        String scheme = s.substring(0, sep).toLowerCase(java.util.Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https")) return null;
+        String rest = s.substring(sep + 3);
+        int end = rest.length();
+        for (int i = 0; i < rest.length(); i++) {
+            char ch = rest.charAt(i);
+            if (Character.isWhitespace(ch)) return null;
+            if (ch == '/' || ch == '?' || ch == '#') { end = i; break; }
+        }
+        if (end == 0) return null;
+        return rest.substring(0, end);
+    }
+
     public static boolean isWake(String partial) {
         String n = normalize(partial);
         return n.contains(WAKE) || n.contains(WAKE_ALT);

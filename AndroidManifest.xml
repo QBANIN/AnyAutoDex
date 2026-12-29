@@ -175,7 +175,8 @@
         <activity
             android:name=".DexVoiceActivity"
             android:exported="true"
-            android:label="DexVoice" />
+            android:label="DexVoice"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Shizuku client: receives the Shizuku binder so the user service can be bound -->
         <provider
