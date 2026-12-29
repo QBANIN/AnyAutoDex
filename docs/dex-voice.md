@@ -38,7 +38,8 @@ replies. No local STT/TTS.
 `DexVoiceActivity` (label DexVoice): Hermes base URL (default
 `http://192.168.10.100:8080`), Bearer token as a password field (empty
 default — **no token in code or docs**), editable `/stt`, `/dex/act`,
-`/tts` paths, confirmation toggle, Save and Test `/health`.
+`/tts` paths, health path, confirmation toggle, Save and Test `/health`.
+Paths are normalized on save: empty → default, missing leading `/` → added.
 Grant `RECORD_AUDIO` + enable the spike Accessibility service before use.
 
 ## Acceptance (Manager)

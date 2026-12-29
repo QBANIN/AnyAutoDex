@@ -12,7 +12,7 @@ import android.widget.*;
  *  Start/Stop reads Prefs, so saved values take effect immediately. */
 public final class DexVoiceActivity extends Activity {
     private TextView status;
-    private EditText url, token, sttPath, actPath, ttsPath;
+    private EditText url, token, sttPath, actPath, ttsPath, healthPath;
     private Button toggle;
 
     @Override
@@ -30,6 +30,7 @@ public final class DexVoiceActivity extends Activity {
         sttPath = field("Ścieżka STT", Prefs.dexVoiceSttPath(this), false); root.addView(sttPath);
         actPath = field("Ścieżka akcji", Prefs.dexVoiceActPath(this), false); root.addView(actPath);
         ttsPath = field("Ścieżka TTS", Prefs.dexVoiceTtsPath(this), false); root.addView(ttsPath);
+        healthPath = field("Ścieżka zdrowia", Prefs.dexVoiceHealthPath(this), false); root.addView(healthPath);
         CheckBox confirm = new CheckBox(this); confirm.setText("Potwierdzaj destrukcyjne polecenia");
         confirm.setChecked(Prefs.dexVoiceConfirmDestructive(this));
         confirm.setOnCheckedChangeListener((v, on) -> Prefs.setDexVoiceConfirmDestructive(this, on));
@@ -40,7 +41,10 @@ public final class DexVoiceActivity extends Activity {
         Button test = new Button(this); test.setText("Test połączenia (/health)");
         test.setOnClickListener(v -> {
             save();
-            new Thread(() -> runOnUiThread(() -> status.setText("status: test: " + DexVoiceBridge.health(this)))).start();
+            new Thread(() -> {
+                String r = DexVoiceBridge.health(this);
+                runOnUiThread(() -> status.setText("status: test: " + r));
+            }).start();
         });
         root.addView(test);
         toggle = new Button(this); toggle.setText("Start słuchania");
@@ -70,7 +74,8 @@ public final class DexVoiceActivity extends Activity {
         Prefs.setDexVoiceUrl(this, url.getText().toString().trim());
         Prefs.setDexVoiceToken(this, token.getText().toString().trim());
         Prefs.setDexVoicePaths(this, sttPath.getText().toString().trim(),
-                actPath.getText().toString().trim(), ttsPath.getText().toString().trim());
+                actPath.getText().toString().trim(), ttsPath.getText().toString().trim(),
+                healthPath.getText().toString().trim());
     }
 
     private EditText field(String hint, String value, boolean password) {

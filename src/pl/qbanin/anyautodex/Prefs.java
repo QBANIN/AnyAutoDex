@@ -472,12 +472,21 @@ public final class Prefs {
         return p(c).getString("dex_voice_health_path", "/health");
     }
 
-    public static void setDexVoicePaths(Context c, String stt, String act, String tts) {
+    public static void setDexVoicePaths(Context c, String stt, String act, String tts, String health) {
         p(c).edit()
-                .putString("dex_voice_stt_path", stt)
-                .putString("dex_voice_act_path", act)
-                .putString("dex_voice_tts_path", tts)
+                .putString("dex_voice_stt_path", normPath(stt, "/stt"))
+                .putString("dex_voice_act_path", normPath(act, "/dex/act"))
+                .putString("dex_voice_tts_path", normPath(tts, "/tts"))
+                .putString("dex_voice_health_path", normPath(health, "/health"))
                 .apply();
+    }
+
+    /** Empty -> default; missing leading slash -> add it. */
+    private static String normPath(String s, String def) {
+        if (s == null) return def;
+        s = s.trim();
+        if (s.isEmpty()) return def;
+        return s.startsWith("/") ? s : "/" + s;
     }
 
     /** Resolution "Auto": at DeX start the display is sized to the current car screen (scaled

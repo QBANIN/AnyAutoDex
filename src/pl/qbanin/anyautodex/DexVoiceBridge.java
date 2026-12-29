@@ -58,12 +58,15 @@ public final class DexVoiceBridge {
 
     /** GET health path with Bearer (UI "Test połączenia"). Returns "ok" or reason. */
     public static String health(Context c) {
+        HttpURLConnection h = null;
         try {
-            HttpURLConnection h = open(c, Prefs.dexVoiceHealthPath(c));
+            h = open(c, Prefs.dexVoiceHealthPath(c));
             h.setRequestMethod("GET");
             return h.getResponseCode() == 200 ? "ok" : "HTTP " + h.getResponseCode();
         } catch (Exception e) {
             return e.getMessage();
+        } finally {
+            if (h != null) h.disconnect();
         }
     }
 
