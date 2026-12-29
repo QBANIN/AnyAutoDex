@@ -431,7 +431,7 @@ public final class Prefs {
 
     /** PRIV-298: Hermes home bridge (STT/TTS/action). */
     public static String dexVoiceUrl(Context c) {
-        return p(c).getString("dex_voice_url", "http://192.168.10.101:8080");
+        return p(c).getString("dex_voice_url", "http://192.168.10.100:8080");
     }
 
     public static void setDexVoiceUrl(Context c, String url) {
@@ -453,6 +453,31 @@ public final class Prefs {
 
     public static void setDexVoiceConfirmDestructive(Context c, boolean on) {
         p(c).edit().putBoolean("dex_voice_confirm_destructive", on).apply();
+    }
+
+    /** Editable Hermes paths (defaults: /stt, /dex/act, /tts). */
+    public static String dexVoiceSttPath(Context c) {
+        return p(c).getString("dex_voice_stt_path", "/stt");
+    }
+
+    public static String dexVoiceActPath(Context c) {
+        return p(c).getString("dex_voice_act_path", "/dex/act");
+    }
+
+    public static String dexVoiceTtsPath(Context c) {
+        return p(c).getString("dex_voice_tts_path", "/tts");
+    }
+
+    public static String dexVoiceHealthPath(Context c) {
+        return p(c).getString("dex_voice_health_path", "/health");
+    }
+
+    public static void setDexVoicePaths(Context c, String stt, String act, String tts) {
+        p(c).edit()
+                .putString("dex_voice_stt_path", stt)
+                .putString("dex_voice_act_path", act)
+                .putString("dex_voice_tts_path", tts)
+                .apply();
     }
 
     /** Resolution "Auto": at DeX start the display is sized to the current car screen (scaled

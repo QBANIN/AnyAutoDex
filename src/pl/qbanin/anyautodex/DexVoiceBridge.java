@@ -19,7 +19,7 @@ public final class DexVoiceBridge {
     private DexVoiceBridge() {}
 
     public static String stt(Context c, byte[] wav) throws IOException {
-        HttpURLConnection h = open(c, "/stt");
+        HttpURLConnection h = open(c, Prefs.dexVoiceSttPath(c));
         h.setRequestMethod("POST");
         h.setRequestProperty("Content-Type", "audio/wav");
         h.setDoOutput(true);
@@ -28,7 +28,7 @@ public final class DexVoiceBridge {
     }
 
     public static String[] act(Context c, String text) throws IOException {
-        HttpURLConnection h = open(c, "/dex/act");
+        HttpURLConnection h = open(c, Prefs.dexVoiceActPath(c));
         h.setRequestMethod("POST");
         h.setRequestProperty("Content-Type", "application/json");
         h.setDoOutput(true);
@@ -41,7 +41,7 @@ public final class DexVoiceBridge {
     }
 
     public static byte[] tts(Context c, String text) throws IOException {
-        HttpURLConnection h = open(c, "/tts");
+        HttpURLConnection h = open(c, Prefs.dexVoiceTtsPath(c));
         h.setRequestMethod("POST");
         h.setRequestProperty("Content-Type", "application/json");
         h.setDoOutput(true);
@@ -54,6 +54,17 @@ public final class DexVoiceBridge {
             in.transferTo(out);
             return out.toByteArray();
         } finally { h.disconnect(); }
+    }
+
+    /** GET health path with Bearer (UI "Test połączenia"). Returns "ok" or reason. */
+    public static String health(Context c) {
+        try {
+            HttpURLConnection h = open(c, Prefs.dexVoiceHealthPath(c));
+            h.setRequestMethod("GET");
+            return h.getResponseCode() == 200 ? "ok" : "HTTP " + h.getResponseCode();
+        } catch (Exception e) {
+            return e.getMessage();
+        }
     }
 
     private static HttpURLConnection open(Context c, String path) throws IOException {

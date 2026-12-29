@@ -3,13 +3,16 @@ package pl.qbanin.anyautodex;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
+import android.text.InputType;
 import android.widget.*;
 
-/** Minimal DexVoice control: toggle listening, Hermes URL/token, status. */
+/** Settings for PRIV-298 voice: Hermes base URL, Bearer token (password
+ *  field, empty default — no token in code/docs), editable /stt /dex/act
+ *  /tts paths, destructive-confirm checkbox, Save + Test /health.
+ *  Start/Stop reads Prefs, so saved values take effect immediately. */
 public final class DexVoiceActivity extends Activity {
     private TextView status;
-    private EditText url, token;
+    private EditText url, token, sttPath, actPath, ttsPath;
     private Button toggle;
 
     @Override
@@ -22,14 +25,24 @@ public final class DexVoiceActivity extends Activity {
         root.addView(title);
         status = new TextView(this); status.setText("status: " + DexVoiceService.status);
         root.addView(status);
-        url = new EditText(this); url.setHint("Hermes URL"); url.setText(Prefs.dexVoiceUrl(this));
-        root.addView(url);
-        token = new EditText(this); token.setHint("token (opcjonalnie)"); token.setText(Prefs.dexVoiceToken(this));
-        root.addView(token);
+        url = field("Hermes URL (base)", Prefs.dexVoiceUrl(this), false); root.addView(url);
+        token = field("Token Bearer (hasło)", Prefs.dexVoiceToken(this), true); root.addView(token);
+        sttPath = field("Ścieżka STT", Prefs.dexVoiceSttPath(this), false); root.addView(sttPath);
+        actPath = field("Ścieżka akcji", Prefs.dexVoiceActPath(this), false); root.addView(actPath);
+        ttsPath = field("Ścieżka TTS", Prefs.dexVoiceTtsPath(this), false); root.addView(ttsPath);
         CheckBox confirm = new CheckBox(this); confirm.setText("Potwierdzaj destrukcyjne polecenia");
         confirm.setChecked(Prefs.dexVoiceConfirmDestructive(this));
         confirm.setOnCheckedChangeListener((v, on) -> Prefs.setDexVoiceConfirmDestructive(this, on));
         root.addView(confirm);
+        Button save = new Button(this); save.setText("Zapisz");
+        save.setOnClickListener(v -> { save(); status.setText("status: zapisano"); });
+        root.addView(save);
+        Button test = new Button(this); test.setText("Test połączenia (/health)");
+        test.setOnClickListener(v -> {
+            save();
+            new Thread(() -> runOnUiThread(() -> status.setText("status: test: " + DexVoiceBridge.health(this)))).start();
+        });
+        root.addView(test);
         toggle = new Button(this); toggle.setText("Start słuchania");
         toggle.setOnClickListener(v -> {
             if (!"off".equals(DexVoiceService.status)) {
@@ -45,13 +58,27 @@ public final class DexVoiceActivity extends Activity {
                 status.setText("status: zezwól na mikrofon");
                 return;
             }
-            Prefs.setDexVoiceUrl(this, url.getText().toString().trim());
-            Prefs.setDexVoiceToken(this, token.getText().toString().trim());
+            save();
             startForegroundService(new Intent(this, DexVoiceService.class));
             toggle.setText("Stop"); status.setText("status: start…");
         });
         root.addView(toggle);
         setContentView(root);
+    }
+
+    private void save() {
+        Prefs.setDexVoiceUrl(this, url.getText().toString().trim());
+        Prefs.setDexVoiceToken(this, token.getText().toString().trim());
+        Prefs.setDexVoicePaths(this, sttPath.getText().toString().trim(),
+                actPath.getText().toString().trim(), ttsPath.getText().toString().trim());
+    }
+
+    private EditText field(String hint, String value, boolean password) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setText(value == null ? "" : value);
+        if (password) e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        return e;
     }
 
     @Override
