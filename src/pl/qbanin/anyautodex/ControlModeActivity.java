@@ -271,7 +271,7 @@ public final class ControlModeActivity extends Activity {
         for (String l : labels) {
             Key k = new Key(l);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, ("shift".equals(l) || "del".equals(l) || "backspace".equals(l)) ? 1.5f : 1);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ("shift".equals(l) || "del".equals(l)) ? 1.5f : 1);
             int m = Ui.dp(this, 3);
             lp.setMargins(m, m, m, m);
             row.addView(k, lp);

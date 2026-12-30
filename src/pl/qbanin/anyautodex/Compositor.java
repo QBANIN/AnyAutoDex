@@ -643,8 +643,12 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         float labelGap = 4 * s;
         Paint.FontMetrics fm = label.getFontMetrics();
         float labelH = fm.descent - fm.ascent;
-        boolean labels = true; // always: a slot is >= 56 dp now, so the label fits
         String[] labelsForMode = navDex ? NAV_LABELS_DEX : NAV_LABELS;
+        // Guard on the longest label of THIS mode (not just "Keyboard"):
+        // hide labels when even the longest one would overflow the bar width.
+        String longest = "";
+        for (String l : labelsForMode) if (l.length() > longest.length()) longest = l;
+        boolean labels = label.measureText(longest) <= w;
 
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);

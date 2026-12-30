@@ -26,6 +26,8 @@ public final class PureLogicTest {
         groupTitles();
         fitMap();
         dragStart();
+        longPress();
+        touchLongClick();
         floatingDexLogic();
         dexDisplayDensity();
         dexAutoScale();
@@ -37,6 +39,8 @@ public final class PureLogicTest {
         dexDisplayCache();
         dexSnap();
         navGeometry();
+        dexStart();
+        dexSpike();
         taskFields();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -223,6 +227,62 @@ public final class PureLogicTest {
         check(!d.has(), "clear forgets the tap");
         d.move(10f, 10f);
         check(!d.has(), "moving without a tap records nothing");
+    }
+
+    // ---- LongPress (PRIV-299) ----
+    // A hold past 500 ms fires once and only inside the touch slop; moving past
+    // the slop cancels it before firing and turns a fired hold into a drag.
+    // Touch.longClick holds LONG_CLICK_MS (550) so the view's 500 ms timer
+    // fires while the synthesised finger is still down.
+    private static void longPress() {
+        eq(500L, LongPress.DEFAULT_TIMEOUT_MS, "longPress: Android timeout is 500 ms");
+
+        LongPress lp = new LongPress();
+        eq(LongPress.State.IDLE, lp.check(1000), "longPress: no press is idle");
+        check(!lp.fired() && !lp.release(1000), "longPress: release with no press is not long");
+
+        // Fires at the timeout, not before; firing is sticky.
+        lp.press(1000, 100, 200, 10, LongPress.DEFAULT_TIMEOUT_MS);
+        check(lp.pending() && !lp.fired(), "longPress: just pressed is pending");
+        eq(LongPress.State.PENDING, lp.check(1499), "longPress: 499 ms is not a long-press");
+        eq(LongPress.State.FIRED, lp.check(1500), "longPress: 500 ms fires");
+        eq(LongPress.State.FIRED, lp.check(2000), "longPress: firing is sticky");
+        check(lp.fired(), "longPress: fired()");
+        check(lp.release(2100), "longPress: release after firing is long");
+        check(!lp.pending() && !lp.fired(), "longPress: release resets");
+
+        // A tap: release before the timeout.
+        lp.press(0, 0, 0, 10, 500);
+        check(!lp.release(100), "longPress: release at 100 ms is a tap");
+        // Release at exactly the timeout fires (check inside release).
+        lp.press(0, 0, 0, 10, 500);
+        check(lp.release(500), "longPress: release at the timeout is long");
+
+        // Movement inside the slop (3-4-5) keeps the hold; the slop edge does too.
+        lp.press(1000, 100, 200, 10, 500);
+        eq(LongPress.State.PENDING, lp.moved(1100, 103, 204), "longPress: move inside slop stays pending");
+        eq(LongPress.State.FIRED, lp.moved(1600, 103, 204), "longPress: move inside slop at timeout fires");
+        eq(LongPress.State.FIRED, lp.moved(1700, 110, 200), "longPress: move exactly to slop stays fired");
+
+        // Movement past the slop before firing cancels; after firing it drags.
+        lp.press(1000, 100, 200, 10, 500);
+        eq(LongPress.State.CANCELLED, lp.moved(1100, 111, 200), "longPress: move past slop cancels");
+        eq(LongPress.State.CANCELLED, lp.moved(2000, 100, 200), "longPress: cancelled stays cancelled");
+        check(!lp.fired() && !lp.release(2100), "longPress: release after cancel is not long");
+        lp.press(1000, 100, 200, 10, 500);
+        eq(LongPress.State.FIRED, lp.check(1500), "longPress: fired before drag");
+        eq(LongPress.State.DRAGGING, lp.moved(1600, 120, 200), "longPress: move after firing drags");
+        eq(LongPress.State.DRAGGING, lp.moved(1700, 90, 200), "longpress: dragging stays dragging");
+        check(lp.fired() && lp.release(1800), "longPress: release after a fired drag is long");
+
+        // A new press forgets the old one; cancel() drops it outright.
+        lp.press(1000, 0, 0, 10, 500);
+        lp.press(2000, 50, 50, 10, 500);
+        eq(LongPress.State.PENDING, lp.check(2499), "longPress: re-press resets the clock");
+        lp.cancel();
+        eq(LongPress.State.IDLE, lp.check(3000), "longPress: cancel drops the press");
+        // Movement with no press is a no-op.
+        eq(LongPress.State.IDLE, lp.moved(3000, 999, 999), "longPress: move with no press is idle");
     }
 
     private static void eq(float expected, float actual, String name) {
@@ -943,7 +1003,10 @@ public final class PureLogicTest {
         eq(53, NavGeometry.widthPx(319, 160), "nav: 319px surface also capped, not floored to 40");
         eq(0, NavGeometry.widthPx(0, 160), "nav: no width -> 0");
         check(NavGeometry.slotHeight(720, 0, 160, 5) >= 56, "nav: slot >= 56dp on tall bar");
-        eq(56, (int) NavGeometry.slotHeight(200, 0, 160, 5), "nav: slot floored at 56dp on short bar");
+        eq(36, (int) NavGeometry.slotHeight(200, 0, 160, 5), "nav: short bar: computed slot (36.8), no 56dp floor");
+        eq(56, (int) NavGeometry.slotHeight(296, 0, 160, 5), "nav: boundary: 5x56dp + 2x8dp padding fits exactly -> floor");
+        eq(55, (int) NavGeometry.slotHeight(295, 0, 160, 5), "nav: boundary-1px: 5x56dp + padding no longer fits -> computed");
+        check(5 * NavGeometry.slotHeight(200, 0, 160, 5) + 2 * 8 <= 200, "nav: 5 slots + padding never exceed barH");
         eq(-1, NavGeometry.buttonAt(0, 720, 0, 160, 5, -1), "nav: y above bar -> -1");
         eq(0, NavGeometry.buttonAt(0, 720, 0, 160, 5, 20), "nav: first slot is button 0");
         eq(4, NavGeometry.buttonAt(0, 720, 0, 160, 5, 710), "nav: last slot is button 4");
@@ -951,9 +1014,76 @@ public final class PureLogicTest {
         check(Math.abs(NavGeometry.centreY(0, 720, 0, 160, 5, 0) - (8 + 0.5f * NavGeometry.slotHeight(720, 0, 160, 5))) < 0.01f, "nav: centreY matches slot formula");
     }
 
+    private static void dexStart() {
+        check(DexStart.deferForSurface(true, false), "dexstart: Auto + no surface -> defer");
+        check(!DexStart.deferForSurface(true, true), "dexstart: Auto + valid surface -> start now (pendingStart cleared)");
+        check(!DexStart.deferForSurface(false, false), "dexstart: manual start never defers");
+        check(!DexStart.timedOut(0, 999_999, 60_000), "dexstart: startedAt 0 -> never timed out");
+        check(!DexStart.timedOut(1_000, 61_000, 60_000), "dexstart: exactly 60s -> not yet timed out");
+        check(DexStart.timedOut(1_000, 61_001, 60_000), "dexstart: >60s -> timed out (checked before pendingStart wait)");
+    }
+
     // ---- TaskFields (PRIV-296) ----
     // TaskInfo declares taskId/displayId/bounds; the binder returns the
     // RunningTaskInfo subclass, so getDeclaredField on it threw NoSuchField.
+
+    // ---- DexSpike (PRIV-298) ----
+    private static void dexSpike() {
+        int[] b = DexSpike.parseBounds("789, 0 - 1741, 1024");
+        eq(789, b[0], "spike bounds left"); eq(0, b[1], "spike bounds top");
+        eq(1741, b[2], "spike bounds right"); eq(1024, b[3], "spike bounds bottom");
+        int[] dash = DexSpike.parseBounds("789,0-1741,1024");
+        eq(1741, dash[2], "spike dash bounds no spaces");
+        int[] neg = DexSpike.parseBounds("-10, -20 - 1741, 1024");
+        eq(-10, neg[0], "spike negative left"); eq(-20, neg[1], "spike negative top");
+        eq(null, DexSpike.parseBounds("nope"), "spike bad bounds");
+        eq(null, DexSpike.parseBounds(null), "spike null bounds");
+        String dump = "  * Task{23691ed #8925 type=standard A=10378:io.github.forkmaintainers.iceraven U=0 mode=freeform\n"
+                + "    mBounds=Rect(789, 0 - 1741, 1024)\n"
+                + "  * Task{abc #1 A=1000:com.other U=0 mode=fullscreen\n    mBounds=Rect(0, 0 - 1920, 1080)";
+        int[] found = DexSpike.freeformBounds(dump, "io.github.forkmaintainers.iceraven");
+        check(found != null, "spike freeform bounds found");
+        if (found != null) eq(789, found[0], "spike freeform bounds");
+        eq(null, DexSpike.freeformBounds(dump, "com.other"), "spike fullscreen task skipped");
+        eq(null, DexSpike.freeformBounds(dump, "io.github.forkmaintainers.iceraven2"), "spike pkg boundary");
+        eq(null, DexSpike.freeformBounds(null, "x"), "spike null dump");
+        eq(null, DexSpike.freeformBounds(dump, null), "spike null pkg");
+        eq(8925, DexSpike.parseTaskId("Task{23691ed #8925 type=standard"), "spike task id");
+        eq(-1, DexSpike.parseTaskId("no id"), "spike no task id");
+        eq(1265, DexSpike.captionPoint(b)[0], "spike caption x centre");
+        eq(5, DexSpike.captionPoint(b)[1], "spike caption y top+5");
+        eq(null, DexSpike.captionPoint(null), "spike caption null");
+        eq(5, DexSpike.captionPoint(new int[]{0, 0, 100, 20})[1], "spike caption small height top+5");
+        eq(1735, DexSpike.cornerPoint(b)[0], "spike corner x inset");
+        eq(1018, DexSpike.cornerPoint(b)[1], "spike corner y inset");
+        eq(null, DexSpike.cornerPoint(null), "spike corner null");
+        eq("cmd activity task resize 8925 400 100 1400 900",
+                DexSpike.resizeCmd(8925, new int[]{400, 100, 1400, 900}), "spike resize cmd");
+        eq(null, DexSpike.resizeCmd(-1, b), "spike resize bad task");
+        eq(null, DexSpike.resizeCmd(1, null), "spike resize null bounds");
+        eq("input -d 2 swipe 1265 40 965 40 400", DexSpike.swipeCmd(2, 1265, 40, 965, 40, 400), "spike swipe cmd");
+        eq("input -d 2 tap 960 540", DexSpike.tapCmd(2, 960, 540), "spike tap cmd");
+        check(DexSpike.isAsciiOnly("spik 123"), "spike ascii ok");
+        check(!DexSpike.isAsciiOnly("zażółć"), "spike polish not ascii");
+        check(!DexSpike.isAsciiOnly(null), "spike ascii null");
+        check(DexSpike.isAsciiOnly(""), "spike ascii empty");
+        check(!DexSpike.isAsciiOnly("\t"), "spike ascii tab");
+        eq("spik%%%s123", DexSpike.escapeInputText("spik% 123"), "spike text escape");
+        eq(null, DexSpike.escapeInputText("zażółć"), "spike polish text null");
+        eq("input -d 2 text 'spik%s123'", DexSpike.textCmd(2, "spik 123"), "spike text cmd quoted");
+        eq(null, DexSpike.textCmd(2, null), "spike text null");
+        eq(null, DexSpike.textCmd(2, ""), "spike text empty");
+        check(!DexSpike.moved(b, b), "spike no move");
+        check(DexSpike.moved(b, new int[]{589, 0, 1541, 1024}), "spike moved 200px");
+        check(DexSpike.moved(b, new int[]{789, 100, 1741, 1124}), "spike moved Y only");
+        check(!DexSpike.moved(null, b), "spike moved null");
+        check(!DexSpike.moved(b, new int[]{1, 2}), "spike moved short");
+        check(!DexSpike.resized(b, new int[]{589, 0, 1541, 1024}), "spike same size not resized");
+        check(DexSpike.resized(b, new int[]{789, 0, 1541, 1024}), "spike resized narrower");
+        check(DexSpike.resized(b, new int[]{789, 0, 1741, 900}), "spike resized height only");
+        check(!DexSpike.resized(null, b), "spike resized null");
+    }
+
     private static void taskFields() {
         TaskInfoLike base = new TaskInfoLike(11, 2, "bounds");
         RunningTaskInfoLike sub = new RunningTaskInfoLike(42, 2, "sub-bounds");
@@ -1018,6 +1148,75 @@ public final class PureLogicTest {
     private static void eq(Object expected, Object actual, String name) {
         checks++;
         if (expected == null ? actual != null : !expected.equals(actual)) {
+            failures++;
+            System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
+        }
+    }
+
+    // ---- Touch.longClick (PRIV-299 review) ----
+    // DOWN first, UP only after LONG_CLICK_MS (>500 ms); a second longClick
+    // inside the hold lifts the first finger and ends with its own UP, not
+    // a stuck finger; a scroll inside the slop keeps holding, past it drags.
+    private static void touchLongClick() {
+        android.os.Handler h = new android.os.Handler();
+        java.util.List<Integer> actions = new java.util.ArrayList<>();
+        java.util.List<float[]> points = new java.util.ArrayList<>();
+        Touch t = new Touch(h, e -> {
+            actions.add(e.getAction());
+            points.add(new float[]{e.getX(), e.getY()});
+        });
+        t.area(1920, 1080, 160, null, 1920, 1080);
+        int down = android.view.MotionEvent.ACTION_DOWN;
+        int up = android.view.MotionEvent.ACTION_UP;
+        int move = android.view.MotionEvent.ACTION_MOVE;
+
+        // One longClick: DOWN now, still down at 549 ms, UP at 550 ms.
+        t.longClick(100, 200);
+        eq(java.util.List.of(down), actions, "touch longClick: DOWN first");
+        h.advanceBy(549);
+        eq(java.util.List.of(down), actions, "touch longClick: still down at 549 ms");
+        h.advanceBy(1);
+        eq(java.util.List.of(down, up), actions, "touch longClick: UP at 550 ms");
+        eq(100f, points.get(0)[0], "touch longClick: DOWN x");
+        eq(200f, points.get(0)[1], "touch longClick: DOWN y");
+        eq(100f, points.get(1)[0], "touch longClick: UP at the press x");
+        eq(200f, points.get(1)[1], "touch longClick: UP at the press y");
+
+        // Two longClicks 300 ms apart: the second lifts the first, then its
+        // own UP lands — without holdLift removal the first lift would cancel
+        // the second hold and the finger would stay down.
+        actions.clear();
+        points.clear();
+        t.longClick(300, 300);
+        h.advanceBy(300);
+        t.longClick(300, 300);
+        eq(java.util.List.of(down, up, down), actions, "touch longClick: second press lifts the first");
+        h.advanceBy(549);
+        eq(java.util.List.of(down, up, down), actions, "touch longClick: second hold still down at 549 ms");
+        h.advanceBy(1);
+        eq(java.util.List.of(down, up, down, up), actions, "touch longClick: second hold lifts");
+
+        // Scroll while holding: inside the slop (10 px at 160 dpi) no drag,
+        // past it a drag from the press point, lifted after DRAG_END_MS.
+        actions.clear();
+        points.clear();
+        t.longClick(500, 500);
+        h.advanceBy(100);
+        t.scroll(-5, 0);
+        eq(java.util.List.of(down), actions, "touch longClick: scroll inside slop keeps holding");
+        t.scroll(-20, 0);
+        eq(java.util.List.of(down, up, down, move, move), actions,
+                "touch longClick: scroll past slop lifts and drags from the press point");
+        eq(500f, points.get(2)[0], "touch longClick: drag DOWN at the press x");
+        eq(500f, points.get(2)[1], "touch longClick: drag DOWN at the press y");
+        h.advanceBy(Touch.DRAG_END_MS);
+        eq(java.util.List.of(down, up, down, move, move, up), actions,
+                "touch longClick: drag lifts after DRAG_END_MS");
+    }
+
+    private static void eq(long expected, long actual, String name) {
+        checks++;
+        if (expected != actual) {
             failures++;
             System.out.println("FAIL: " + name + " — expected <" + expected + ">, got <" + actual + ">");
         }

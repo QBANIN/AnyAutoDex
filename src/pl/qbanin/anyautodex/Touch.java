@@ -16,6 +16,11 @@ import android.view.MotionEvent;
  * finger position for drags. So:
  * <ul>
  * <li><b>tap</b>: down and up at the point, {@value #TAP_MS} ms apart;</li>
+ * <li><b>long-press</b>: down at the point, held {@value #LONG_CLICK_MS} ms (past the
+ *     view's 500 ms long-press timeout), then up — so the app's context menu opens
+ *     while the finger is still down. A scroll or fling first ends it early, and the
+ *     point is recorded like a tap, so a drag after it grabs there (a window's title
+ *     bar);</li>
  * <li><b>scroll</b>: one finger put down at the centre of the visible area — or,
  *     at the last tap ({@link DragStart}), so a tap on a DeX window's title bar
  *     followed by a swipe grabs the bar, and the grip follows the window as it
@@ -53,7 +58,9 @@ public final class Touch {
     }
 
     static final long TAP_MS = 40;
-    static final long LONG_CLICK_MS = 550; // just over the view's 500 ms long-press timeout
+    static final long LONG_CLICK_MS = LongPress.DEFAULT_TIMEOUT_MS + 50;
+    // 550 ms: the view's 500 ms long-press timeout plus 50 ms of handler slack,
+    // so the finger is still down when the app's timer fires
     static final long DRAG_END_MS = 150;
     static final long PINCH_END_MS = 200;
     private static final long FLING_STEP_MS = 8;
@@ -93,6 +100,8 @@ public final class Touch {
     private long holdUntil; // a drag finger stays still until then, then the pinch starts
     private long zoomAt;    // a new grip zooms from then on
     private final DragStart dragStart = new DragStart(); // last tap, for a drag's start point
+    private final LongPress hold = new LongPress(); // the synthesised long-press in flight
+    private Runnable holdLift; // the delayed lift of a longClick; endNow() removes it
     private boolean gripActive; // this drag started at the grip: moveBy advances it with the window
     private float movedX, movedY; // actual (clamped) delta of the last moveBy
     private static final String TAG = "AnyAuto.touch";
@@ -193,7 +202,20 @@ public final class Touch {
             x = toX(px);
             y = toY(py);
             dragStart.record(x, y);
-            h.postDelayed(end, LONG_CLICK_MS);
+            // The ACTION_DOWN is the whole gesture: without it the scheduled lift
+            // saw mode == IDLE and did nothing, so the app never saw a press at all.
+            // The machine fires at the view's 500 ms; the lift waits LONG_CLICK_MS
+            // (550 ms), so the finger is still down when the app's timer fires.
+            hold.press(SystemClock.uptimeMillis(), x, y, slop, LongPress.DEFAULT_TIMEOUT_MS);
+            begin(TAP);
+            // Kept in a field: endNow() removes it, or a second longClick inside
+            // the hold would leave the finger down — the first lift cancels the
+            // second hold and the second lift then sees IDLE and does nothing.
+            holdLift = () -> {
+                holdLift = null;
+                if (hold.release(SystemClock.uptimeMillis())) endDrag();
+            };
+            h.postDelayed(holdLift, LONG_CLICK_MS);
         });
     }
 
@@ -214,6 +236,14 @@ public final class Touch {
                     + " queue=" + (SystemClock.uptimeMillis() - enteredAt) + "ms");
             // Android Auto can scroll by the focus of a pinch: the pinch already moves with it
             if (pinchSteps()) return;
+            if (mode == TAP && hold.pending()) {
+                // A long-press finger that has only moved inside the slop is
+                // still holding: no drag yet. Past the slop (cancelled before
+                // firing, or dragging after it) fall through to a drag from
+                // the press point, recorded by longClick like a tap.
+                if (hold.moved(SystemClock.uptimeMillis(), x - dx * sx, y - dy * sy)
+                        == LongPress.State.PENDING) return;
+            }
             if (mode != DRAG) {
                 if (hasOrigin) startDrag(-dx * sx, -dy * sy, ox, oy);
                 else startDrag(-dx * sx, -dy * sy);
@@ -521,8 +551,11 @@ public final class Touch {
     private void endNow() {
         h.removeCallbacks(end);
         h.removeCallbacks(pump);
+        h.removeCallbacks(holdLift);
+        holdLift = null;
         pending = 0;
         holdUntil = 0;
+        hold.cancel();
         lift();
     }
 

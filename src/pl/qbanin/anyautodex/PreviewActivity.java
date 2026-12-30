@@ -210,13 +210,27 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         hideSystemBars();
 
         gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            // a long-press must not also fire as a tap on release
+            private boolean longPressed;
+
             @Override
             public boolean onDown(MotionEvent e) {
+                longPressed = false;
                 return true;
             }
 
             @Override
+            public void onLongPress(MotionEvent e) {
+                longPressed = true;
+                mirror.longClick(e.getX(), e.getY());
+            }
+
+            @Override
             public boolean onSingleTapUp(MotionEvent e) {
+                if (longPressed) {
+                    longPressed = false;
+                    return true;
+                }
                 mirror.click(e.getX(), e.getY());
                 return true;
             }
@@ -290,11 +304,15 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             return;
         }
         float aspect = car[0] / (float) car[1];
-        int w = aw, h = Math.max(1, Math.round(aw / aspect));
-        if (h > ah) {
-            h = ah;
-            w = Math.max(1, Math.round(ah * aspect));
-        }
+        float aspect = car[0] / (float) car[1];
+        // area has 1/8-width padding on both sides: fit inside what remains,
+        // not inside aw (which would push the preview under both margins).
+        int availW = Math.max(1, aw - 2 * margin);
+        int availH = Math.max(1, ah - 2 * dp(8));
+        int w = availW, h = Math.max(1, Math.round(availW / aspect));
+        if (h > availH) {
+            h = availH;
+            w = Math.max(1, Math.round(availH * aspect));
         if (lp.width != w || lp.height != h) {
             lp.width = w;
             lp.height = h;

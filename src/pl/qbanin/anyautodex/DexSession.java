@@ -367,16 +367,15 @@ public final class DexSession {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
         // Auto with no car surface yet: defer instead of starting on the 1280x800 default.
         // fitToCarSurface() fires startNow() once the first surface arrives.
-        if (Prefs.dexResolutionAuto(c)) {
-            int[] car = Prefs.carSize(c);
-            if (car == null || !isCarFitSize(car[0], car[1])) {
-                pendingStart = true;
-                startedAt = System.currentTimeMillis();
-                set(STARTING, 0);
-                poll();
-                return;
-            }
+        int[] car = Prefs.carSize(c);
+        if (DexStart.deferForSurface(Prefs.dexResolutionAuto(c), car != null && isCarFitSize(car[0], car[1]))) {
+            pendingStart = true;
+            startedAt = System.currentTimeMillis();
+            set(STARTING, 0);
+            poll();
+            return;
         }
+        pendingStart = false; // valid surface (or manual start): the wait is over, incl. after restart()/ensureRunning()
         refreshDexDumpEnabled(c); // the dump flag is cached per session, not read per datagram
         lastErrorDetail = null; // a new attempt must not inherit the previous failure's detail
         Prefs.recordDexStart(c); // diagnostics: one attempt, whatever it ends as
@@ -592,14 +591,14 @@ public final class DexSession {
      */
     private final Runnable pollTask = () -> {
         if (state != STARTING) return;
-        if (pendingStart) { poll(); return; }
-        if (startedAt > 0 && System.currentTimeMillis() - startedAt > START_TIMEOUT_MS) {
+        if (DexStart.timedOut(startedAt, System.currentTimeMillis(), START_TIMEOUT_MS)) {
             startedAt = 0;
             set(ERROR, Shell.service() == null ? ERR_NO_SHIZUKU : ERR_TIMEOUT);
-        } else {
-            sync();
-            poll();
+            return;
         }
+        if (pendingStart) { poll(); return; }
+        sync();
+        poll();
     };
 
     private void poll() {

@@ -45,6 +45,10 @@ import pl.qbanin.anyautodex.R;
  *
  * <p>The surface callbacks arrive on the main thread. They are forwarded to {@link Mirror}; the
  * gestures are logged ({@code adb logcat -s AnyAuto.car}) to check what the host sends.
+ *
+ * <p>Car App Library 1.7.0 has no {@code onLongClick} in {@link SurfaceCallback}: a finger's
+ * hold reaches us only as {@link #onClick} on release, so a car finger cannot long-press
+ * (the pointer's long-press goes through {@link Mirror#longClick} instead).
  */
 final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
     private static final String TAG = "AnyAuto.car";

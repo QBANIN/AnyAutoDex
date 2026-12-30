@@ -23,13 +23,17 @@ public final class NavGeometry {
         return Math.max(0, Math.min(dp(dpi, WIDTH_DP), screenW / 6));
     }
 
-    /** Slot height in px for a bar of {@code barH} px: even split, floored at 56 dp. */
+    /** Slot height in px for a bar of {@code barH} px: even split, floored at 56 dp
+     *  only when the band fits {@code count} x 56 dp plus padding; otherwise the
+     *  computed split, so slots never overflow the bar. */
     public static float slotHeight(int barH, int skipTop, int dpi, int count) {
         if (count <= 0 || barH <= 0) return 0;
         float pad = dp(dpi, 8);
-        float computed = (barH - skipTop - 2 * pad) / count;
+        float avail = barH - skipTop - 2 * pad;
+        float computed = avail / count;
         if (computed <= 0) return 0;
-        return Math.max(computed, dp(dpi, MIN_SLOT_DP));
+        return count * dp(dpi, MIN_SLOT_DP) <= avail
+                ? Math.max(computed, dp(dpi, MIN_SLOT_DP)) : computed;
     }
 
     /** Index of the button under {@code y} in a bar starting at {@code barTop}, or -1. */
