@@ -36,6 +36,7 @@ public final class PureLogicTest {
         annexBScanner();
         dexDisplayCache();
         dexSnap();
+        navGeometry();
         taskFields();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -257,7 +258,7 @@ public final class PureLogicTest {
         // scaledSize: boundaries reproduce / scale the detected size exactly.
         eq(new int[]{1920, 1080}, DexAutoScale.scaledSize(1920, 1080, 1.0), "scale 1.0 is identity");
         eq(new int[]{960, 540}, DexAutoScale.scaledSize(1920, 1080, 0.5), "scale 0.5 halves");
-        eq(new int[]{9600, 5400}, DexAutoScale.scaledSize(1920, 1080, 5.0), "scale 5.0 quintuples");
+        eq(new int[]{3840, 2160}, DexAutoScale.scaledSize(1920, 1080, 5.0), "scale 5.0 caps at 3840x2160");
         eq(new int[]{480, 270}, DexAutoScale.scaledSize(960, 540, 0.5), "scale 0.5 on smaller car");
         // Aspect preservation: each dimension within 1 px of the exact product, even for odd sizes.
         int[] odd = DexAutoScale.scaledSize(1001, 501, 1.3);
@@ -267,6 +268,9 @@ public final class PureLogicTest {
         // Out-of-range input is normalized first (clamped + snapped).
         eq(new int[]{1152, 648}, DexAutoScale.scaledSize(1920, 1080, 0.55), "scaledSize 0.55 snaps to 0.6");
         eq(new int[]{0, 0}, DexAutoScale.scaledSize(0, 0, 2.0), "scaledSize guards zero size");
+        eq(new int[]{0, 0}, DexAutoScale.scaledSize(-1920, 1080, 2.0), "scaledSize guards negative width");
+        eq(new int[]{0, 0}, DexAutoScale.scaledSize(1920, -1080, 2.0), "scaledSize guards negative height");
+        eq(new int[]{3840, 2160}, DexAutoScale.scaledSize(1920, 1080, 3.0), "scale 3.0 caps at 3840x2160");
 
         // effectiveSize: non-Auto profiles ignore the scale entirely.
         eq(new int[]{1280, 800}, DexAutoScale.effectiveSize(false, 1920, 1080, 2.0, 1280, 800),
@@ -287,8 +291,8 @@ public final class PureLogicTest {
                 "touch fallback at 0.5 halves the car size");
         eq(new int[]{1920, 1080}, TouchFit.effectiveTouchSize(true, car, 1.0, 1280, 800),
                 "touch fallback at 1.0 is the car size");
-        eq(new int[]{9600, 5400}, TouchFit.effectiveTouchSize(true, car, 5.0, 1280, 800),
-                "touch fallback at 5.0 quintuples the car size");
+        eq(new int[]{3840, 2160}, TouchFit.effectiveTouchSize(true, car, 5.0, 1280, 800),
+                "touch fallback at 5.0 caps at 3840x2160");
         check(!Arrays.equals(new int[]{1920, 1080},
                 TouchFit.effectiveTouchSize(true, car, 0.5, 1280, 800)),
                 "touch fallback at 0.5 is not the raw car size");
@@ -922,6 +926,29 @@ public final class PureLogicTest {
         check(DexSnap.easeOut(0) == 0 && DexSnap.easeOut(150) == 1 && DexSnap.easeOut(999) == 1,
                 "snap: easeOut endpoints");
         check(Math.abs(DexSnap.easeOut(75) - 0.75) < 1e-9, "snap: easeOut mid is 0.75");
+        eq(DexSnap.Ratio.SIXTEEN_NINE, DexSnap.Ratio.fromKey("16:9"), "snap: fromKey 16:9");
+        eq(DexSnap.Ratio.FULL, DexSnap.Ratio.fromKey("full"), "snap: fromKey full");
+        eq(new int[]{0, 0, 1920, 1080}, DexSnap.sixteenNineBounds(1920, 1080, DexSnap.Side.LEFT), "snap: 16:9 fills a 16:9 display");
+        eq(new int[]{0, 60, 1920, 1140}, DexSnap.sixteenNineBounds(1920, 1200, DexSnap.Side.LEFT), "snap: 16:9 on taller display is centred");
+        eq(new int[]{0, 0, 1920, 1080}, DexSnap.fullscreenBounds(1920, 1080), "snap: full bounds");
+        eq(new int[]{0, 0, 1920, 1080}, DexSnap.slotFor(1920, 1080, DexSnap.Ratio.FULL, DexSnap.Side.RIGHT, 10, 900, false, 0, 100), "snap: slotFor full ignores side");
+        eq(new int[]{0, 60, 1920, 1140}, DexSnap.slotFor(1920, 1200, DexSnap.Ratio.SIXTEEN_NINE, DexSnap.Side.LEFT, 10, 900, false, 0, 100), "snap: slotFor 16:9 left is centred");
+    }
+
+    // ---- NavGeometry ----
+    private static void navGeometry() {
+        eq(92, NavGeometry.widthPx(1280, 160), "nav: 92dp @160dpi on wide surface");
+        eq(92, NavGeometry.widthPx(1280, 160), "nav: width is dpi-scaled target, not 72dp");
+        eq(53, NavGeometry.widthPx(320, 160), "nav: narrow surface keeps screenW/6 cap (320/6), no 40px floor");
+        eq(53, NavGeometry.widthPx(319, 160), "nav: 319px surface also capped, not floored to 40");
+        eq(0, NavGeometry.widthPx(0, 160), "nav: no width -> 0");
+        check(NavGeometry.slotHeight(720, 0, 160, 5) >= 56, "nav: slot >= 56dp on tall bar");
+        eq(56, (int) NavGeometry.slotHeight(200, 0, 160, 5), "nav: slot floored at 56dp on short bar");
+        eq(-1, NavGeometry.buttonAt(0, 720, 0, 160, 5, -1), "nav: y above bar -> -1");
+        eq(0, NavGeometry.buttonAt(0, 720, 0, 160, 5, 20), "nav: first slot is button 0");
+        eq(4, NavGeometry.buttonAt(0, 720, 0, 160, 5, 710), "nav: last slot is button 4");
+        eq(-1, NavGeometry.buttonAt(0, 720, 0, 160, 5, 800), "nav: y below bar -> -1");
+        check(Math.abs(NavGeometry.centreY(0, 720, 0, 160, 5, 0) - (8 + 0.5f * NavGeometry.slotHeight(720, 0, 160, 5))) < 0.01f, "nav: centreY matches slot formula");
     }
 
     // ---- TaskFields (PRIV-296) ----

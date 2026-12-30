@@ -66,6 +66,10 @@ final class SettingsScreens {
         display.addView(SettingsRows.optionRow(host, host.getString(R.string.settings_dpi),
                 host.getString(R.string.settings_dpi_desc),
                 String.valueOf(Prefs.dexDpi(host)), v -> new SettingsDexChoices(host).chooseDpi()));
+        display.addView(SettingsRows.switchRow(host, host.getString(R.string.settings_sun_contrast),
+                host.getString(R.string.settings_sun_contrast_desc),
+                Prefs.sunContrast(host),
+                (sw, on) -> Prefs.setSunContrast(host, on)));
         target.addView(display);
         refreshDexSnap(target);
     }
@@ -120,6 +124,8 @@ final class SettingsScreens {
         switch (ratio) {
             case TWO_ONE: return host.getString(R.string.settings_dex_snap_ratio_2_1);
             case ONE_TWO: return host.getString(R.string.settings_dex_snap_ratio_1_2);
+            case SIXTEEN_NINE: return host.getString(R.string.settings_dex_snap_ratio_16_9);
+            case FULL: return host.getString(R.string.settings_dex_snap_ratio_full);
             default: return host.getString(R.string.settings_dex_snap_ratio_1_1);
         }
     }

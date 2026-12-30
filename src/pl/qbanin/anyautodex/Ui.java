@@ -101,8 +101,14 @@ final class Ui {
                 : sys(c, android.R.color.system_neutral2_400, 0xFFC9CBD2);
     }
 
+    /** 20 sp medium: screen headlines. */
+    static TextView headline(Context c, CharSequence s) { return text(c, s, 20, true, onSurface(c)); }
+
     /** 17 sp medium: card / group titles. */
     static TextView title(Context c, CharSequence s) { return text(c, s, 17, true, onSurface(c)); }
+
+    /** 16 sp regular: primary body copy. */
+    static TextView bodyLarge(Context c, CharSequence s) { return text(c, s, 16, false, onSurface(c)); }
 
     /** 14 sp regular: body copy. */
     static TextView body(Context c, CharSequence s) { return text(c, s, 14, false, onSurface(c)); }
@@ -110,8 +116,8 @@ final class Ui {
     /** 14 sp medium: buttons and segment labels. */
     static TextView label(Context c, CharSequence s) { return text(c, s, 14, true, onSurface(c)); }
 
-    /** 12 sp regular: hints and captions. */
-    static TextView caption(Context c, CharSequence s) { return text(c, s, 12, false, onSurfaceVariant(c)); }
+    /** 13 sp regular: hints and captions (minimum secondary-text size). */
+    static TextView caption(Context c, CharSequence s) { return text(c, s, 13, false, onSurfaceVariant(c)); }
 
     /** Secondary action: outlined pill, primary text, 48 dp minimum height. */
     static Button outlined(Context c, String label) {
@@ -161,6 +167,8 @@ final class Ui {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
+        t.setMaxLines(2);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         if (medium) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
     }
@@ -195,7 +203,12 @@ final class Ui {
         b.setAllCaps(false);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setTextColor(textColor);
+        // Disabled = 38% of the text colour (was: identical to enabled). Focus is
+        // shown by the RippleDrawable backgrounds set by the callers.
+        int disabledColor = (textColor & 0x00FFFFFF) | 0x61000000;
+        b.setTextColor(new ColorStateList(
+                new int[][]{{-8}, {}}, // -8 = -View.ENABLED_MASK (disabled)
+                new int[]{disabledColor, textColor}));
         b.setStateListAnimator(null);
         b.setMinHeight(dp(c, 48));
         b.setMinimumHeight(dp(c, 48));

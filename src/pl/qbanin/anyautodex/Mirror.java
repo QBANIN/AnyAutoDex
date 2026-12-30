@@ -529,7 +529,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             Log.i("AnyAuto", "dex: snap " + ratio + " " + side + " -> " + result);
         }
         // committed ghost: animate from the window's rect to the slot, dashed, 150 ms ease-out
-        int[] slot = DexSnap.slotBounds(snapBounds[4], DexSnap.Ratio.fromKey(ratio), side, snapBounds[1],
+        int[] slot = DexSnap.slotFor(snapBounds[4], snapBounds[5], DexSnap.Ratio.fromKey(ratio), side, snapBounds[1],
                 snapBounds[3], "move-only".equals(result), snapBounds[0], snapBounds[2] - snapBounds[0]);
         if (!content.isEmpty() && snapBounds[4] > 0 && snapBounds[5] > 0) {
             compositor.snapGhostAnim(
@@ -926,6 +926,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
                     + (right ? " (right" : " (left") + ", buttons from +" + skip + ")"));
         }
         compositor.nav(navBar, navSkip, navRight, launched != null);
+        compositor.navMode(dexActive, Prefs.sunContrast(context));
         // The virtual display (the "Display resolution" setting): the content rect is
         // physical car pixels, the display may be supersampled. Touch's input->display
         // map (srcW/srcH = the physical content) scales taps, scrolls, flings and pinch

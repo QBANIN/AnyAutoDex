@@ -144,6 +144,8 @@
     <string name="settings_dex_snap_ratio_2_1">2:1 — okno po lewej 2/3 ekranu, po prawej 1/3</string>
     <string name="settings_dex_snap_ratio_1_2">1:2 — okno po lewej 1/3 ekranu, po prawej 2/3</string>
     <string name="settings_dex_snap_ratio_1_1">1:1 — oba okna po połowie ekranu</string>
+    <string name="settings_dex_snap_ratio_16_9">16:9 — okno zachowuje 16:9, wyśrodkowane pionowo</string>
+    <string name="settings_dex_snap_ratio_full">Pełny — okno wypełnia wyświetlacz DeX</string>
     <string name="settings_dex_snap_fullscreen">Nie dotyczy okien na pełnym ekranie</string>
     <string name="settings_dex_snap_move_only">Tylko przesuwanie — zmiana rozmiaru niedostępna</string>
     <string name="settings_dex_stop_on_disconnect">Zatrzymaj DeX, gdy Android Auto się zakończy</string>
@@ -171,6 +173,8 @@
     <string name="settings_auto_scale_desc">Mnoży wykryty rozmiar ekranu auta tylko w trybie Auto (0,5–5,0, co 0,1). Zmiana uruchamia ponownie DeX.</string>
     <string name="settings_auto_scale_step">Podaj liczbę co 0,1 (0,5–5,0)</string>
     <string name="settings_dpi_desc">Gęstość pulpitu DeX. Wyższa = mniejszy, ostrzejszy tekst; niższa = większe cele dotykowe. Zmiana uruchamia ponownie DeX.</string>
+    <string name="settings_sun_contrast">Wysoki kontrast w aucie</string>
+    <string name="settings_sun_contrast_desc">Jasny pasek nawigacji z większymi, wysokokontrastowymi etykietami na słońcu.</string>
     <string name="settings_touchpad_sensitivity">Czułość touchpada</string>
     <string name="settings_touchpad_sensitivity_desc">Jak szybko porusza się wskaźnik przy danym ruchu touchpada. Wyższa = szybciej.</string>
     <string name="settings_nav_bar_side">Strona paska nawigacji</string>
@@ -361,6 +365,9 @@
     <string name="update_not_signed">Pobrana wersja nie jest podpisana</string>
     <string name="update_other_key">Aktualizacja jest podpisana innym kluczem niż ta kopia AnyAutoDex</string>
     <string name="car_apps_open">Otwórz</string>
+    <string name="car_apps_resume">Wróć</string>
+    <string name="car_apps_voice">Otwórz ostatnią aplikację DeX</string>
+    <string name="preview_car_frame">Podgląd — w aucie pasek zajmuje krawędź</string>
     <!-- Pływający przycisk DeX (PRIV-87) -->
     <string name="floating_button_title">Pływający przycisk DeX</string>
     <string name="floating_button_desc">Pokaż pływający przycisk DeX ponad innymi aplikacjami, aby włączać/wyłączać DeX i otwierać touchpad z klawiaturą.</string>

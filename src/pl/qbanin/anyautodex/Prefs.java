@@ -36,8 +36,24 @@ public final class Prefs {
     private Prefs() {
     }
 
+    private static volatile SharedPreferences cachedPrefs;
+    private static volatile Context cachedCtx;
+
     private static SharedPreferences p(Context c) {
-        return c.getSharedPreferences("anyauto", Context.MODE_PRIVATE);
+        Context app = c.getApplicationContext();
+        SharedPreferences sp = cachedPrefs;
+        if (sp == null || cachedCtx != app) {
+            synchronized (Prefs.class) {
+                if (cachedPrefs == null || cachedCtx != app) {
+                    cachedPrefs = app.getSharedPreferences("anyauto", Context.MODE_PRIVATE);
+                    cachedCtx = app;
+                    sp = cachedPrefs;
+                } else {
+                    sp = cachedPrefs;
+                }
+            }
+        }
+        return sp;
     }
 
     /** The app's preferences, for listeners that react to a change (e.g. the car size). */
@@ -131,6 +147,15 @@ public final class Prefs {
 
     public static void setNavBar(Context c, boolean on) {
         p(c).edit().putBoolean(NAV_BAR, on).apply();
+    }
+
+    /** Sun / high-contrast navigation bar in the car (light bar, 14 px labels); default off. */
+    public static boolean sunContrast(Context c) {
+        return p(c).getBoolean("sun_contrast", false);
+    }
+
+    public static void setSunContrast(Context c, boolean on) {
+        p(c).edit().putBoolean("sun_contrast", on).apply();
     }
 
     /** The navigation bar on the car screen's right edge instead of the left (default left). */

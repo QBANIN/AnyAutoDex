@@ -1060,7 +1060,7 @@ public final class DisplayService extends IDisplayService.Stub {
     }
 
     @Override
-    public synchronized String dexTopApp() {
+    public String dexTopApp() { // not synchronized: dumpsys runs outside the state lock
         int id = dexDisplayId();
         if (id < 0) return "";
         // the activity resumed on the DeX display, as "pkg/.act", from dumpsys

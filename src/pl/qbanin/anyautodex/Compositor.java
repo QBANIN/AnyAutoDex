@@ -88,8 +88,11 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
     // Hide points to the screen edge the bar goes to
     private static final int NAV_HIDE_RIGHT = R.drawable.ic_chevron_right;
     private static final String[] NAV_LABELS = {"Back", "Apps", "Keyboard", "Close", "Hide"};
+    private static final String[] NAV_LABELS_DEX = {"Back", "DeX home", "Keyboard", "Exit DeX", "Hide"};
     private static final int NAV_BG = 0xFF16171A;
+    private static final int NAV_BG_SUN = 0xFFF2F2F2;
     private static final long NAV_PRESS_MS = 180;
+    private static final long NAV_PRESS_MS_SUN = 250;
     // the pointer: ring radius and the bitmap's size, dp
     private static final float CURSOR_RING_DP = 14, CURSOR_BOX_DP = 40;
 
@@ -123,7 +126,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
     private int program, aPos, aTex, uTexM, texture;
     private int program2, aPos2, aTex2, uTexM2, overlayTex, navTex;
     private final Rect nav = new Rect();
-    private boolean navAppOpen, navReady, navRight;
+    private boolean navAppOpen, navReady, navRight, navDex, sunMode;
     private int navSkip;
     private int navPressed = -1;
     private final Runnable navRelease = () -> {
@@ -346,35 +349,37 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             navPressed = button;
             renderNav();
             draw();
-            gl.postDelayed(navRelease, NAV_PRESS_MS);
+            gl.postDelayed(navRelease, sunMode ? NAV_PRESS_MS_SUN : NAV_PRESS_MS);
+        });
+    }
+
+    /** DeX vs Apps label set and sun/high-contrast bar. Re-renders only on change. */
+    void navMode(boolean dex, boolean sun) {
+        gl.post(() -> {
+            if (dex == navDex && sun == sunMode) return;
+            navDex = dex;
+            sunMode = sun;
+            if (!nav.isEmpty()) renderNav();
+            draw();
         });
     }
 
     /** The button under y in a bar of this rect, top to bottom, or -1. Same layout as renderNav. */
+    /** The button under y in a bar of this rect, top to bottom, or -1. Same layout as renderNav. */
     static int navButton(Rect bar, int skipTop, int dpi, float y) {
-        float pad = navPad(dpi);
-        float slot = (bar.height() - skipTop - 2 * pad) / NAV_ICONS.length;
-        if (slot <= 0) return -1;
-        int i = (int) Math.floor((y - bar.top - skipTop - pad) / slot);
-        return i < 0 || i >= NAV_ICONS.length ? -1 : i;
+        return NavGeometry.buttonAt(bar.top, bar.height(), skipTop, dpi, NAV_ICONS.length, y);
     }
 
     /** How many buttons the bar has. */
-    static int navCount() {
-        return NAV_ICONS.length;
-    }
+    static int navCount() { return NAV_ICONS.length; }
 
     /** The middle of button {@code i} in a bar of this rect, as y in the screen surface. */
     static float navCentreY(Rect bar, int skipTop, int dpi, int i) {
-        float pad = navPad(dpi);
-        float slot = (bar.height() - skipTop - 2 * pad) / NAV_ICONS.length;
-        return bar.top + skipTop + pad + (i + 0.5f) * slot;
+        return NavGeometry.centreY(bar.top, bar.height(), skipTop, dpi, NAV_ICONS.length, i);
     }
 
-    /** The bar's width for a screen: 72 dp, at most an eighth of the screen's width. */
-    static int navWidth(int screenW, int dpi) {
-        return Math.max(40, Math.min(Math.round(72 * dpi / 160f), screenW / 8));
-    }
+    /** The bar's width for a screen: 92 dp, at most a sixth of the screen's width. */
+    static int navWidth(int screenW, int dpi) { return NavGeometry.widthPx(screenW, dpi); }
 
     private static float navPad(int dpi) {
         return 8 * dpi / 160f;
@@ -629,30 +634,32 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         if (nav.isEmpty()) return;
         int w = nav.width(), h = nav.height();
         float s = dpi / 160f, pad = navPad(dpi);
-        float slot = (h - navSkip - 2 * pad) / NAV_ICONS.length;
+        float slot = NavGeometry.slotHeight(h, navSkip, dpi, NAV_ICONS.length);
         if (slot <= 0) return;
         int glyph = Math.round(Math.min(28 * s, slot * 0.45f));
         TextPaint label = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
-        label.setTextSize(12 * s);
+        label.setTextSize((sunMode ? 14 : 12) * s);
         label.setTextAlign(android.graphics.Paint.Align.CENTER);
         float labelGap = 4 * s;
         Paint.FontMetrics fm = label.getFontMetrics();
         float labelH = fm.descent - fm.ascent;
-        boolean labels = slot >= glyph + labelGap + labelH + 12 * s && label.measureText("Keyboard") <= w - 4 * s;
+        boolean labels = true; // always: a slot is >= 56 dp now, so the label fits
+        String[] labelsForMode = navDex ? NAV_LABELS_DEX : NAV_LABELS;
 
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
-        cv.drawColor(NAV_BG);
+        cv.drawColor(sunMode ? NAV_BG_SUN : NAV_BG);
         Paint line = new Paint();
-        line.setColor(0x26FFFFFF);
+        line.setColor(sunMode ? 0x26000000 : 0x26FFFFFF);
         int hair = Math.max(1, Math.round(s));
         if (navRight) cv.drawRect(0, 0, hair, h, line);
         else cv.drawRect(w - hair, 0, w, h, line);
         Paint press = new Paint(Paint.ANTI_ALIAS_FLAG);
-        press.setColor(0x33FFFFFF);
+        press.setColor(sunMode ? 0x33000000 : 0x33FFFFFF);
         for (int i = 0; i < NAV_ICONS.length; i++) {
             boolean on = navAppOpen || i == NAV_APPS;
-            int fg = on ? 0xFFFFFFFF : 0x55FFFFFF;
+            if (navDex && i == NAV_KEYBOARD) on = false; // Keyboard is a no-op in DeX
+            int fg = sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xFFFFFFFF : 0x55FFFFFF);
             float top = navSkip + pad + i * slot;
             if (i == navPressed && on) {
                 float in = 6 * s;
@@ -666,8 +673,8 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             d.setBounds(gx, Math.round(y), gx + glyph, Math.round(y) + glyph);
             d.draw(cv);
             if (labels) {
-                label.setColor(on ? 0xCCFFFFFF : 0x55FFFFFF);
-                cv.drawText(NAV_LABELS[i], w / 2f, y + glyph + labelGap - fm.ascent, label);
+                label.setColor(sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xCCFFFFFF : 0x55FFFFFF));
+                cv.drawText(labelsForMode[i], w / 2f, y + glyph + labelGap - fm.ascent, label);
             }
         }
 

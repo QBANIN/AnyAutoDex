@@ -146,6 +146,8 @@
     <string name="settings_dex_snap_ratio_2_1">2:1 — left window 2/3 of the screen, right window 1/3</string>
     <string name="settings_dex_snap_ratio_1_2">1:2 — left window 1/3 of the screen, right window 2/3</string>
     <string name="settings_dex_snap_ratio_1_1">1:1 — both windows half of the screen</string>
+    <string name="settings_dex_snap_ratio_16_9">16:9 — window keeps 16:9, centred vertically</string>
+    <string name="settings_dex_snap_ratio_full">Full — window fills the DeX display</string>
     <string name="settings_dex_snap_fullscreen">Does not apply to full-screen windows</string>
     <string name="settings_dex_snap_move_only">Move only — resizing is unavailable</string>
     <string name="settings_dex_stop_on_disconnect">Stop DeX when Android Auto ends</string>
@@ -173,6 +175,8 @@
     <string name="settings_auto_scale_desc">Multiplies the detected car-screen size in Auto mode only (0.5–5.0, in steps of 0.1). A change restarts DeX.</string>
     <string name="settings_auto_scale_step">Enter a number in steps of 0.1 (0.5–5.0)</string>
     <string name="settings_dpi_desc">Density of the DeX desktop. Higher = smaller, sharper text; lower = larger touch targets. A change restarts DeX.</string>
+    <string name="settings_sun_contrast">High contrast in car</string>
+    <string name="settings_sun_contrast_desc">Light navigation bar with larger, high-contrast labels for sunlight.</string>
     <string name="settings_touchpad_sensitivity">Touchpad sensitivity</string>
     <string name="settings_touchpad_sensitivity_desc">How fast the pointer moves for a given touchpad movement. Higher = faster.</string>
     <string name="settings_nav_bar_side">Navigation bar side</string>
@@ -327,6 +331,9 @@
     <string name="car_cant_start_dex_video">Can\'t start the DeX video</string>
     <string name="car_apps_empty_body">No apps chosen yet.\nOpen AnyAutoDex on the phone and tick the apps for the car.</string>
     <string name="car_apps_open">Open</string>
+    <string name="car_apps_resume">Resume</string>
+    <string name="car_apps_voice">Open last DeX app</string>
+    <string name="preview_car_frame">Preview — in the car the nav bar takes the edge</string>
     <string name="notice_dex_running">AnyAutoDex: DeX running</string>
     <string name="notice_dex_running_body">The DeX desktop is on the car screen</string>
 

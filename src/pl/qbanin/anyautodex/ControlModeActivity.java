@@ -271,7 +271,7 @@ public final class ControlModeActivity extends Activity {
         for (String l : labels) {
             Key k = new Key(l);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, 1);
+                    ViewGroup.LayoutParams.MATCH_PARENT, ("shift".equals(l) || "del".equals(l) || "backspace".equals(l)) ? 1.5f : 1);
             int m = Ui.dp(this, 3);
             lp.setMargins(m, m, m, m);
             row.addView(k, lp);
@@ -303,8 +303,8 @@ public final class ControlModeActivity extends Activity {
             setGravity(Gravity.CENTER);
             setBackground(Ui.round(baseBg, Ui.dp(ControlModeActivity.this, 12)));
             setAllCaps(false);
-            setMinHeight(Ui.dp(ControlModeActivity.this, 48)); // the spec's minimum touch target
-            setMinimumHeight(Ui.dp(ControlModeActivity.this, 48));
+            setMinHeight(Ui.dp(ControlModeActivity.this, 56)); // 48x56 dp touch target
+            setMinimumHeight(Ui.dp(ControlModeActivity.this, 56));
             setOnTouchListener((v, e) -> {
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:

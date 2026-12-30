@@ -174,6 +174,7 @@ final class Updater {
         if (!c.getPackageName().equals(info.packageName)) return c.getString(R.string.update_another_app);
         if (info.getLongVersionCode() <= installedCode(c)) return c.getString(R.string.update_not_newer);
         if (info.signingInfo == null) return c.getString(R.string.update_not_signed);
+        if (info.signingInfo.getApkContentsSigners().length == 0) return c.getString(R.string.update_not_signed);
         for (Signature s : info.signingInfo.getApkContentsSigners()) {
             if (!pm.hasSigningCertificate(c.getPackageName(), s.toByteArray(), PackageManager.CERT_INPUT_RAW_X509)) {
                 return c.getString(R.string.update_other_key);
