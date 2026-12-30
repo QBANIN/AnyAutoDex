@@ -405,7 +405,6 @@ public final class DexSession {
                 // "Auto": size the DeX display to the current car screen (recorded by
                 // MirrorScreen before fitToCarSurface), scaled by the Auto scale, and
                 // remember the effective size in the settings.
-                int[] car = Prefs.carSize(c);
                 if (car != null && isCarFitSize(car[0], car[1])) {
                     int[] eff = DexAutoScale.effectiveSize(true, car[0], car[1], Prefs.dexAutoScale(c), w, h);
                     w = eff[0];
