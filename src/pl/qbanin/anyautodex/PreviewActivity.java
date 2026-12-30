@@ -83,6 +83,12 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         // the picture: black area left of the rail, the surface centred in the car's shape
         area = new FrameLayout(this);
         area.setBackgroundColor(Color.BLACK);
+        TextView carFrame = Ui.text(this, getString(R.string.preview_car_frame), 13, true, 0x99FFFFFF);
+        carFrame.setPadding(dp(12), dp(12), dp(12), dp(12));
+        carFrame.setBackgroundColor(0x66000000);
+        area.addView(carFrame, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START));
         view = new SurfaceView(this);
         view.getHolder().addCallback(this);
         area.addView(view, new FrameLayout.LayoutParams(
@@ -281,6 +287,10 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         if (area == null || view == null) return;
         int aw = area.getWidth(), ah = area.getHeight();
         if (aw <= 0 || ah <= 0) return;
+        // "Car" frame: leave 1/8 of the width as the nav-bar margin, so the preview
+        // does not promise a full-width picture the car never shows.
+        int margin = aw / 8;
+        if (area.getPaddingLeft() != margin) area.setPadding(margin, dp(8), margin, dp(8));
         int[] car = Prefs.carSize(this);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
         if (lp == null) return;
@@ -294,10 +304,14 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             return;
         }
         float aspect = car[0] / (float) car[1];
-        int w = aw, h = Math.max(1, Math.round(aw / aspect));
-        if (h > ah) {
-            h = ah;
-            w = Math.max(1, Math.round(ah * aspect));
+        // area has 1/8-width padding on both sides: fit inside what remains,
+        // not inside aw (which would push the preview under both margins).
+        int availW = Math.max(1, aw - 2 * margin);
+        int availH = Math.max(1, ah - 2 * dp(8));
+        int w = availW, h = Math.max(1, Math.round(availW / aspect));
+        if (h > availH) {
+            h = availH;
+            w = Math.max(1, Math.round(availH * aspect));
         }
         if (lp.width != w || lp.height != h) {
             lp.width = w;

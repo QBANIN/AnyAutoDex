@@ -140,7 +140,9 @@ Warianty:
 
 ## 9. Tokeny Material 3
 
-Użycie **tylko ról** (Compose `MaterialTheme.colorScheme` / `typography`), bez wartości ad-hoc.
+Użycie ról M3 przez `Ui.java` (aliasy `primary`/`surface`/`error` itd. nad systemowymi kolorami
+Material You na API 31+, stałe hex fallbacki na API 30–31 — patrz tabela poniżej), bez wartości ad-hoc
+poza `Ui.java`.
 
 **Kolor — role używane w tym ekranie:**
 
@@ -153,6 +155,12 @@ Użycie **tylko ról** (Compose `MaterialTheme.colorScheme` / `typography`), bez
 | `onSurface`, `onSurfaceVariant` | tytuły/wartości, opisy pomocnicze |
 | `outline`, `outlineVariant` | obramowania, separatory, disabled segmentu |
 | `error`, `errorContainer`, `onErrorContainer` | karty błędów |
+
+**Hex fallbacki (`Ui.java`, API < 31 / noc):** akcent dzień `#1F5FBF`, noc `#ADC6FF`;
+`onAccent` dzień `#FFFFFF`, noc `#002F67`; `primaryContainer` dzień `#D8E3FF`, noc `#274A80`;
+`error` dzień `#BA1A1A`, noc `#FFB4AB`; `errorContainer` dzień `#F9DEDC`, noc `#601410`;
+`surface` dzień `#EEF0F6`, noc `#1E2024`; `outline` dzień `#C5C6CC`, noc `#44474F`.
+Pasek auta: tło `#16171A`, tryb słońca `#F2F2F2` (tekst `#000000` / `#333333`).
 | State layer: `primary` @ 8% (hover) / 12% (pressed) / 10% (selected); focus ring: `primary` @ 40%, 4 dp |
 
 **Typografia (skala M3):**
@@ -194,42 +202,42 @@ Pusty stan ekranu ustawień nie istnieje (sekcje są statyczne); jedyny „pusty
 - Animacje (otwieranie panelu, spinner) honorują `reduceMotion`; spinner startu ma tekstowy odpowiednik.
 - Skalowanie tekstu do 200% bez utraty treści (layout nie ma stałych wysokości na wiersze tekstu).
 
-## 12. Struktura komponentów Compose (specyfikacja dla wdrożenia)
+## 12. Struktura komponentów View (wdrożenie — nie Compose)
+
+Status wdrożenia: UI jest czystym **View** (`setContentView`, bez Compose i bez AAR Material 3).
+Poniższa struktura jest odwzorowaniem wdrożonych klas; Compose nie jest używany.
 
 ```
-DexModeSettingsScreen(state, events)                 // Scaffold + TopAppBar „Settings"
-├── ModeSection(state.mode, dexSupported, busy)      // SegmentedSingleChoiceButton + opis unsupported
-├── DexSessionCard(state.session, onAction)          // wiersz statusu / karta błędu + akcja
-├── DexOptionsPanel(state)                           // widoczny gdy mode == DEX (animacja wysokości)
-│   ├── ResolutionRow(state, onPreset)               // ListItem + ExposedMenu
-│   ├── CustomResolutionRow(state, onCustom)         // 2× OutlinedTextField + walidacja
-│   ├── DpiRow(state, onDpi)                         // ListItem + ExposedMenu
-│   └── AutoStartSwitchRow(state, onToggle)          // ListItem + Switch
-├── InTheCarSection(...)                             // istniejące przełączniki (migracja z menu)
-└── UpdatesSection(...)                              // istniejące
-
-CarSurfaceDex(state)                                 // pełny stream DeX (istniejący kanał scrcpy)
-├── CarNavBar                                 // Back, Keyboard, Hide (bez Mode — zmiana trybu z telefonu)
-└── DexOfflineBanner(onStart)                        // gdy mode == DEX i sesja != ACTIVE
+SettingsActivity (hub + 8 kategorii)
+├── SettingsScreens.refreshDex()            // Display mode, DeX session, display, snap, input
+├── SettingsDexChoices                      // dialogi: resolution / DPI / auto-scale / quality
+├── SettingsRows                            // switchRow / optionRow / card / segment (View)
+├── Ui                                      // tokeny M3 (role + hex fallbacki), przyciski, typografia
+├── MainActivity                            // home, karty statusu
+└── PreviewActivity                         // podgląd (ramka "car", 1/8 marginesu na pasek)
+Car: AnyAutoService -> AnySession -> MirrorScreen (SurfaceContainer) / AppsScreen (GridTemplate)
+     Mirror -> Compositor (GL) + Touch + MirrorSync
 ```
 
-Model stanów (single source of truth, np. `StateFlow<DexSettingsUiState>`):
 
-```
-DisplayMode      = APPS | DEX          // perz., domyślnie APPS
-DexSessionState  = OFF | STARTING | ACTIVE
-                | ERROR(NoShizuku | ShizukuNotAllowed | DexUnsupported | Timeout | StreamFailed)
-DexSettingsUiState = {
-    mode: DisplayMode
-    dexW: Int, dexH: Int               // 1280×800 domyślnie
-    dexDpi: Int                        // 240 domyślnie
-    dexAutoStart: Boolean              // true domyślnie
-    session: DexSessionState
-    dexSupported: Boolean              // wykrycie Samsung DeX
-    shizukuReady: Boolean
-}
-```
+Tokeny hex (fallbacki `Ui`, Android 10/11; na 12+ kolory systemowe M3):
 
+| Token | Hex | Użycie |
+|---|---|---|
+| primary | `#1F5FBF` (dzień) / `#ADC6FF` (noc) | focus ring 2 dp, akcenty |
+| surface | `#EEF0F6` (dzień) / `#1E2024` (noc) | tła kart / pasek |
+| disabled bg | 38 % alpha powierzchni | tła przycisków disabled |
+| NAV_BG | `#16171A` | pasek nawigacji DeX |
+| dim (pasek) | `0x99FFFFFF` | przygaszony przycisk (~6,3:1) |
+| press (Keyboard w DeX) | `0x99FFFFFF` | highlight naciśnięcia |
+| taskbar | `#CC101418` | pasek zadań DeX (48 dp) |
+
+Typografia: `Ui.headline` (20 sp medium) / `Ui.bodyLarge` (16 sp) / `Ui.label` (14 sp medium).
+Pasek zadań DeX (`Compositor.taskbar`): miniatura 48 dp + nazwa + Close, tylko gdy DeX ACTIVE;
+Resume: hint na overlay IDLE (`car_resume_hint`), tap otwiera ostatnią aplikację.
+Model stanów wdrożony: `DexSession` (OFF / STARTING / ACTIVE / ERROR z powodami w `DexLabels`),
+`Prefs.displayMode` (apps / dex), `Mirror` (sesja auta). Brak `StateFlow` — stan sesji jest
+efemeryczny, per proces, ogłaszany listenerami `DexSession`.
 Zdarzenia: `SelectMode(mode)`, `SelectResolution(preset|custom)`, `SelectDpi(v)`, `ToggleAutoStart(b)`, `RetrySession()`, `OpenShizuku()`, `StartFromCar()`.
 
 ## 13. Rozstrzygnięte pytania

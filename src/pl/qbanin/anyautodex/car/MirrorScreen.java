@@ -189,7 +189,7 @@ final class MirrorScreen extends Screen implements SurfaceCallback, Mirror.Nav {
         if (s.getSurface() == null) return;
         Prefs.setCarSize(getCarContext(), s.getWidth(), s.getHeight());
         // Auto: fit a DeX session started before this surface (or refit a running one) to it
-        DexSession.get().fitToCarSurface(getCarContext(), s.getWidth(), s.getHeight());
+        DexSession.get().fitToCarSurface(getCarContext(), s.getWidth(), s.getHeight(), s.getDpi());
         mirror.surface(s.getSurface(), s.getWidth(), s.getHeight(), s.getDpi());
     }
 

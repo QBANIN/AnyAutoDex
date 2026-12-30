@@ -53,6 +53,18 @@ public final class PickerActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        // Done also in the AppBar area, so it is reachable without a second hand
+        // when the keyboard is open; the bottom Done stays as well.
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.END);
+        Button topDone = Ui.filled(this, getString(R.string.common_done));
+        topDone.setOnClickListener(v -> finish());
+        topDone.setMinimumHeight(dp(48));
+        topBar.addView(topDone, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        topBar.setPadding(dp(16), dp(8), dp(16), dp(4));
+        root.addView(topBar);
         root.addView(searchField());
 
         ListView list = new ListView(this);

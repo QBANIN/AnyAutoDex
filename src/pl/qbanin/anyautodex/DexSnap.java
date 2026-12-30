@@ -29,7 +29,9 @@ public final class DexSnap {
     public enum Ratio {
         TWO_ONE("2:1", 2.0 / 3.0),
         ONE_TWO("1:2", 1.0 / 3.0),
-        ONE_ONE("1:1", 0.5);
+        ONE_ONE("1:1", 0.5),
+        SIXTEEN_NINE("16:9", 0.5),
+        FULL("full", 1.0);
 
         final String key;
         /** The left slot's fraction of the display width. */
@@ -50,6 +52,8 @@ public final class DexSnap {
 
         /** The fraction of the display this side's slot takes, as "2/3", "1/3" or "1/2". */
         public String slotLabel(Side side) {
+            if (this == SIXTEEN_NINE) return "16:9";
+            if (this == FULL) return "full";
             if (side == Side.LEFT) return leftFraction > 0.5 ? "2/3" : leftFraction < 0.5 ? "1/3" : "1/2";
             if (side == Side.RIGHT) return leftFraction > 0.5 ? "1/3" : leftFraction < 0.5 ? "2/3" : "1/2";
             return "";
@@ -130,6 +134,29 @@ public final class DexSnap {
         if (moveOnly) left = Math.max(0, Math.min(left, w));
         return new int[]{left, top, w, bottom};
     }
+
+    /** The slot for any ratio: 16:9 and full use the display height too; side ratios
+     *  keep the dragged window's vertical bounds (see {@link #slotBounds}). */
+    public static int[] slotFor(int w, int h, Ratio ratio, Side side, int top, int bottom,
+                                boolean moveOnly, int currentLeft, int currentWidth) {
+        if (ratio == Ratio.FULL) return new int[]{0, 0, w, h};
+        if (ratio == Ratio.SIXTEEN_NINE) return sixteenNineBounds(w, h, side);
+        return slotBounds(w, ratio, side, top, bottom, moveOnly, currentLeft, currentWidth);
+    }
+
+    /** A 16:9 window on the display: as large as the display allows, centred
+     *  vertically, anchored to the chosen side (left for LEFT, right for RIGHT). */
+    public static int[] sixteenNineBounds(int w, int h, Side side) {
+        if (w <= 0 || h <= 0) return new int[]{0, 0, w, h};
+        int width = Math.min(w, (int) Math.round(h * 16.0 / 9.0));
+        int height = (int) Math.round(width * 9.0 / 16.0);
+        int top = Math.max(0, (h - height) / 2);
+        int left = side == Side.RIGHT ? w - width : 0;
+        return new int[]{left, top, left + width, top + height};
+    }
+
+    /** The whole display. */
+    public static int[] fullscreenBounds(int w, int h) { return new int[]{0, 0, w, h}; }
 
     /** A window covering the whole display never snaps (no caption, no handle). */
     public static boolean isFullscreen(int left, int top, int right, int bottom, int w, int h) {

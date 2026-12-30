@@ -36,7 +36,9 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/DexSpike.java \
       src/pl/qbanin/anyautodex/TaskFields.java \
       src/pl/qbanin/anyautodex/Sps.java \
-      src/pl/qbanin/anyautodex/AnnexBScanner.java"
+      src/pl/qbanin/anyautodex/AnnexBScanner.java \
+      src/pl/qbanin/anyautodex/NavGeometry.java \
+      src/pl/qbanin/anyautodex/DexStart.java"
 rm -rf build/test-classes
 mkdir -p build/test-classes
 "$JAVAC" --release 17 -nowarn -encoding UTF-8 -d build/test-classes $(find tests/android -name '*.java' | LC_ALL=C sort) $PURE \

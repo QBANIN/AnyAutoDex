@@ -56,6 +56,8 @@ public final class DexSession {
     private volatile boolean stopping; // a stop is queued or running (spec §3: transition)
     private volatile boolean carSurfaceChanged; // a valid car surface arrived while Auto is on; it may not be the size the running DeX display was made with yet
     private volatile Context carFitCtx; // application context of that surface, for the refit once the session is ACTIVE
+    private volatile boolean pendingStart; // Auto start waiting for the first car surface
+    private volatile int carSurfaceDpi; // dpi of the last car surface (0 = unknown)
     private int runningW, runningH; // size startDeX was last called with; 0 = none running. Executor thread only.
     // the socket the DeX display's video (WFD stream) flows to; the car's decoder takes it once
     private DatagramSocket videoSocket;
@@ -248,17 +250,21 @@ public final class DexSession {
      * surface. OFF and stopping need nothing: the next startNow reads the fresh car size.
      * Auto off, or an invalid/portrait surface: no save, no restart.
      */
-    public void fitToCarSurface(Context c, int w, int h) {
+    public void fitToCarSurface(Context c, int w, int h) { fitToCarSurface(c, w, h, 0); }
+
+    public void fitToCarSurface(Context c, int w, int h, int dpi) {
         if (!Prefs.dexResolutionAuto(c)) return;
         if (!isCarFitSize(w, h)) {
             Log.w(TAG, "car surface " + w + "x" + h + " out of range or not landscape: keeping the running DeX size");
             return;
         }
+        if (dpi > 0) carSurfaceDpi = dpi;
         Context fitCtx = c.getApplicationContext();
         carFitCtx = fitCtx;
         carSurfaceChanged = true;
         exec.execute(() -> {
-            if (state == ACTIVE) checkCarFit(fitCtx);
+            if (pendingStart) { pendingStart = false; startNow(fitCtx); }
+            else if (state == ACTIVE) checkCarFit(fitCtx);
         });
     }
 
@@ -289,6 +295,7 @@ public final class DexSession {
         stopping = true;
         exec.execute(() -> {
             stopService();
+            pendingStart = false;
             startedAt = 0;
             streamOurs = false;
             stopping = false;
@@ -307,6 +314,7 @@ public final class DexSession {
         }
         Log.i(TAG, "stopService: closing video socket " + (videoSocket == null ? "null" : videoSocket.getLocalPort()));
         stopDrain();
+        joinDrain(1000);
         if (videoSocket != null) {
             videoSocket.close();
             videoSocket = null;
@@ -357,6 +365,17 @@ public final class DexSession {
 
     private void startNow(Context c) {
         if (state == STARTING || stopping) return; // already moving: the service would refuse
+        // Auto with no car surface yet: defer instead of starting on the 1280x800 default.
+        // fitToCarSurface() fires startNow() once the first surface arrives.
+        int[] car = Prefs.carSize(c);
+        if (DexStart.deferForSurface(Prefs.dexResolutionAuto(c), car != null && isCarFitSize(car[0], car[1]))) {
+            pendingStart = true;
+            startedAt = System.currentTimeMillis();
+            set(STARTING, 0);
+            poll();
+            return;
+        }
+        pendingStart = false; // valid surface (or manual start): the wait is over, incl. after restart()/ensureRunning()
         refreshDexDumpEnabled(c); // the dump flag is cached per session, not read per datagram
         lastErrorDetail = null; // a new attempt must not inherit the previous failure's detail
         Prefs.recordDexStart(c); // diagnostics: one attempt, whatever it ends as
@@ -386,20 +405,21 @@ public final class DexSession {
                 // "Auto": size the DeX display to the current car screen (recorded by
                 // MirrorScreen before fitToCarSurface), scaled by the Auto scale, and
                 // remember the effective size in the settings.
-                int[] car = Prefs.carSize(c);
                 if (car != null && isCarFitSize(car[0], car[1])) {
                     int[] eff = DexAutoScale.effectiveSize(true, car[0], car[1], Prefs.dexAutoScale(c), w, h);
                     w = eff[0];
                     h = eff[1];
                     Prefs.setDexSize(c, w, h);
                     carSurfaceChanged = false; // this start consumed the current surface
-                    Log.w(TAG, "auto size " + (car == null ? "unknown" : car[0] + "x" + car[1])
-                            + " out of range or not landscape: keeping " + w + "x" + h);
+                    Log.i(TAG, "auto size " + car[0] + "x" + car[1] + " -> " + w + "x" + h);
+                } else {
+                    Log.w(TAG, "auto size unknown or out of range: keeping " + w + "x" + h);
                 }
             }
             runningW = 0;
             runningH = 0;
-            int id = s.startDeX(w, h, Prefs.dexDpi(c), videoSocket.getLocalPort());
+            int dpi = Prefs.dexResolutionAuto(c) && carSurfaceDpi > 0 ? carSurfaceDpi : Prefs.dexDpi(c);
+            int id = s.startDeX(w, h, dpi, videoSocket.getLocalPort());
             if (id < 0) {
                 videoSocket.close();
                 videoSocket = null;
@@ -407,8 +427,12 @@ public final class DexSession {
                 lastErrorDetail = s.lastError();
                 set(ERROR, mapError(s.lastError()));
             } else {
-                runningW = w;
-                runningH = h;
+                // Record the size the display actually got, not the requested one:
+                // applySize() is best-effort, so the two can differ.
+                int[] actual = null;
+                try { actual = s.streamSize(); } catch (Exception ignored) {}
+                runningW = actual != null && actual[0] > 0 && actual[1] > 0 ? actual[0] : w;
+                runningH = actual != null && actual[0] > 0 && actual[1] > 0 ? actual[1] : h;
                 startedAt = System.currentTimeMillis();
                 streamOurs = true;
                 set(STARTING, 0);
@@ -483,6 +507,17 @@ public final class DexSession {
 
     private void stopDrain() {
         draining = false;
+        draining = false;
+    }
+
+    /** Waits for the drain thread to notice the flag (500 ms poll), so a socket
+     *  closed right after stopDrain() is not closed under a live receive(). */
+    private void joinDrain(long timeoutMs) {
+        Thread t = drainThread;
+        drainThread = null;
+        if (t != null) {
+            try { t.join(timeoutMs); } catch (InterruptedException ignored) {}
+        }
     }
 
     /** Prefs.setDexDumpEnabled changed the setting: update the cache so it takes effect now. */
@@ -548,17 +583,21 @@ public final class DexSession {
     }
 
     /**
-     * The 20 s timeout runs here, not in syncNow: if the Shizuku service dies mid-start, syncNow
-     * can't see the "starting" state to time it out, and "Starting DeX…" would hang forever.
+     * The 60 s timeout (START_TIMEOUT_MS) runs here, not in syncNow: if the Shizuku
+     * service dies mid-start, syncNow can't see the "starting" state to time it out,
+     * and "Starting DeX…" would hang forever. Re-posts itself every second while
+     * STARTING (including while pendingStart waits for the first car surface).
      */
     private final Runnable pollTask = () -> {
         if (state != STARTING) return;
-        if (startedAt > 0 && System.currentTimeMillis() - startedAt > START_TIMEOUT_MS) {
+        if (DexStart.timedOut(startedAt, System.currentTimeMillis(), START_TIMEOUT_MS)) {
             startedAt = 0;
             set(ERROR, Shell.service() == null ? ERR_NO_SHIZUKU : ERR_TIMEOUT);
-        } else {
-            sync();
+            return;
         }
+        if (pendingStart) { poll(); return; }
+        sync();
+        poll();
     };
 
     private void poll() {

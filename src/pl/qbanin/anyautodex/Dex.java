@@ -290,7 +290,7 @@ public final class Dex {
         if (DexSnap.isFullscreen(l, t, r, b, w, h)) return "fullscreen";
         DexSnap.Ratio ratio = DexSnap.Ratio.fromKey(ratioKey);
         DexSnap.Side s = side == 1 ? DexSnap.Side.RIGHT : DexSnap.Side.LEFT;
-        int[] slot = DexSnap.slotBounds(w, ratio, s, t, b, false, l, r - l);
+        int[] slot = DexSnap.slotFor(w, h, ratio, s, t, b, false, l, r - l);
         android.graphics.Rect target = new android.graphics.Rect(slot[0], slot[1], slot[2], slot[3]);
         try {
             Object atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null);
@@ -1070,7 +1070,22 @@ public final class Dex {
         }
     }
 
-    // Tries every method named name* whose first parameter is the display id and whose
+    private static final java.util.Map<Class<?>, java.lang.reflect.Method[]> ALL_METHODS =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+
+    private static java.lang.reflect.Method[] allMethods(Class<?> cls) {
+        java.lang.reflect.Method[] cached = ALL_METHODS.get(cls);
+        if (cached != null) return cached;
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        java.util.List<java.lang.reflect.Method> out = new java.util.ArrayList<>();
+        for (java.lang.reflect.Method m : java.util.stream.Stream.concat(
+                java.util.Arrays.stream(cls.getMethods()), java.util.Arrays.stream(cls.getDeclaredMethods())).toList()) {
+            if (seen.add(m.getName() + java.util.Arrays.toString(m.getParameterTypes()))) out.add(m);
+        }
+        java.lang.reflect.Method[] built = out.toArray(new java.lang.reflect.Method[0]);
+        ALL_METHODS.put(cls, built);
+        return built;
+    }
     // other parameters are ints (filled in order from intValues) or a Point (filled with
     // w/h taken from intValues[0]/intValues[1]); returns true on the first successful call.
     private static boolean tryDisplayMethod(Object[] targets, int id, int[] intValues, String name) {
@@ -1116,15 +1131,6 @@ public final class Dex {
         return false;
     }
 
-    private static java.lang.reflect.Method[] allMethods(Class<?> cls) {
-        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
-        java.util.List<java.lang.reflect.Method> out = new java.util.ArrayList<>();
-        for (java.lang.reflect.Method m : java.util.stream.Stream.concat(
-                java.util.Arrays.stream(cls.getMethods()), java.util.Arrays.stream(cls.getDeclaredMethods())).toList()) {
-            if (seen.add(m.getName() + java.util.Arrays.toString(m.getParameterTypes()))) out.add(m);
-        }
-        return out.toArray(new java.lang.reflect.Method[0]);
-    }
 
     // Read back what the display actually got, so a wrong guess shows in logcat instead
     // of only the missing method: requested vs logical size of the display.

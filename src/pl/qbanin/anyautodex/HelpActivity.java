@@ -97,13 +97,13 @@ public final class HelpActivity extends Activity {
     }
 
     private void heading(LinearLayout col, String s) {
-        TextView t = Ui.text(this, s, 16, true, Ui.text(this));
+        TextView t = Ui.headline(this, s);
         t.setPadding(0, dp(20), 0, dp(4));
         col.addView(t);
     }
 
     private void para(LinearLayout col, String s) {
-        TextView t = Ui.text(this, s, 14, false, Ui.text2(this));
+        TextView t = Ui.bodyLarge(this, s);
         t.setPadding(0, dp(4), 0, dp(4));
         t.setLineSpacing(0, 1.15f);
         col.addView(t);

@@ -346,7 +346,11 @@ final class MirrorSync {
         } else if (host.app == null && DexSession.get().state() != DexSession.ACTIVE) {
             // while the DeX session is active the display hosts the desktop itself (the
             // launcher, on the AOSP fallback), not one chosen host.app
-            host.compositor.overlay(Compositor.IDLE, host.context.getString(R.string.car_no_app_open), host.car ? host.context.getString(R.string.car_choose_apps_hint) : null);
+            ComponentName last = Prefs.last(host.context);
+            String hint = last != null && host.dexActive
+                    ? host.context.getString(R.string.car_resume_hint, last.getPackageName())
+                    : (host.car ? host.context.getString(R.string.car_choose_apps_hint) : null);
+            host.compositor.overlay(Compositor.IDLE, host.context.getString(R.string.car_no_app_open), hint);
         } else {
             host.compositor.overlay(Compositor.NONE, null, null);
         }
@@ -402,6 +406,21 @@ final class MirrorSync {
                 host.main.post(host.listener::onMirrorChanged);
                 break;
         }
+    }
+
+    /** DeX taskbar tap: Close (right quarter) closes the app, otherwise resume the last one. */
+    /** Resume the last DeX app (IDLE overlay tap: no Close zone here). */
+    void resumeLast() {
+        ComponentName last = Prefs.last(host.context);
+        if (last != null) host.open(last);
+    }
+    void taskTap(float x, android.graphics.Rect bar) {
+        if (Compositor.taskbarClose(bar, x)) {
+            closeApp();
+            return;
+        }
+        ComponentName last = Prefs.last(host.context);
+        if (last != null) host.open(last);
     }
 
     void closeApp() {
