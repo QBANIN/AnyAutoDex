@@ -52,4 +52,9 @@ public final class NavGeometry {
         float pad = dp(dpi, 8);
         return barTop + skipTop + pad + (i + 0.5f) * slot;
     }
+
+    /** Taskbar Close zone: the right quarter of the bar (x strictly past 3/4). */
+    public static boolean inCloseZone(float x, float right, float width) {
+        return x > right - width / 4f;
+    }
 }

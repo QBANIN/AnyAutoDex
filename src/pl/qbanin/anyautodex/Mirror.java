@@ -387,7 +387,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         if (taskBar.contains((int) x, (int) y)) syncMirror.taskTap(x, taskBar);
         else if (navBar.contains((int) x, (int) y)) syncMirror.navTap(Compositor.navButton(navBar, navSkip, dpi, y));
         else if (content.contains((int) x, (int) y) && compositor.overlayIsIdle()
-                && dexActive && Prefs.last(context) != null) syncMirror.taskTap(x, content);
+                && dexActive && Prefs.last(context) != null) syncMirror.resumeLast(); // IDLE: Resume only, never Close
         else if (content.contains((int) x, (int) y)) touch.click(x - content.left, y - content.top);
     }
 
@@ -904,6 +904,15 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         io.removeCallbacks(applyContent);
         io.postDelayed(applyContent, CONTENT_SETTLE_MS);
     }
+    /** The app's display label (not its package), falling back to the package. */
+    private String appLabel(ComponentName cn) {
+        try {
+            CharSequence l = context.getPackageManager().getApplicationLabel(
+                    context.getPackageManager().getApplicationInfo(cn.getPackageName(), 0));
+            if (l != null && !l.toString().isEmpty()) return l.toString();
+        } catch (PackageManager.NameNotFoundException ignored) {}
+        return cn.getPackageName();
+    }
 
     /** Stable area, else visible area, else the whole surface (an area must fit the surface). */
      void applyContent() {
@@ -952,7 +961,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
             tb.set(content.left, Math.max(content.top, content.bottom - th), content.right, content.bottom);
         }
         taskBar.set(tb);
-        compositor.taskbar(tb, last == null ? "" : last.getPackageName(), dexActive && launched != null);
+        compositor.taskbar(tb, last == null ? "" : appLabel(last), dexActive && launched != null);
         // The virtual display (the "Display resolution" setting): the content rect is
         // physical car pixels, the display may be supersampled. Touch's input->display
         // map (srcW/srcH = the physical content) scales taps, scrolls, flings and pinch

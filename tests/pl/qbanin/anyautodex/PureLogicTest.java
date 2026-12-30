@@ -1007,6 +1007,8 @@ public final class PureLogicTest {
         eq(56, (int) NavGeometry.slotHeight(296, 0, 160, 5), "nav: boundary: 5x56dp + 2x8dp padding fits exactly -> floor");
         eq(55, (int) NavGeometry.slotHeight(295, 0, 160, 5), "nav: boundary-1px: 5x56dp + padding no longer fits -> computed");
         check(5 * NavGeometry.slotHeight(200, 0, 160, 5) + 2 * 8 <= 200, "nav: 5 slots + padding never exceed barH");
+        check(!NavGeometry.inCloseZone(750, 1000, 1000), "nav: taskbar x=3/4 exactly -> not Close");
+        check(NavGeometry.inCloseZone(751, 1000, 1000), "nav: taskbar x just past 3/4 -> Close");
         eq(-1, NavGeometry.buttonAt(0, 720, 0, 160, 5, -1), "nav: y above bar -> -1");
         eq(0, NavGeometry.buttonAt(0, 720, 0, 160, 5, 20), "nav: first slot is button 0");
         eq(4, NavGeometry.buttonAt(0, 720, 0, 160, 5, 710), "nav: last slot is button 4");

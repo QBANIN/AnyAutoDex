@@ -225,7 +225,6 @@ Tokeny hex (fallbacki `Ui`, Android 10/11; na 12+ kolory systemowe M3):
 | Token | Hex | Użycie |
 |---|---|---|
 | primary | `#1F5FBF` (dzień) / `#ADC6FF` (noc) | focus ring 2 dp, akcenty |
-| onSurface | `#1C1B1F` | tekst główny |
 | surface | `#EEF0F6` (dzień) / `#1E2024` (noc) | tła kart / pasek |
 | disabled bg | 38 % alpha powierzchni | tła przycisków disabled |
 | NAV_BG | `#16171A` | pasek nawigacji DeX |

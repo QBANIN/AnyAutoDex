@@ -409,6 +409,11 @@ final class MirrorSync {
     }
 
     /** DeX taskbar tap: Close (right quarter) closes the app, otherwise resume the last one. */
+    /** Resume the last DeX app (IDLE overlay tap: no Close zone here). */
+    void resumeLast() {
+        ComponentName last = Prefs.last(host.context);
+        if (last != null) host.open(last);
+    }
     void taskTap(float x, android.graphics.Rect bar) {
         if (Compositor.taskbarClose(bar, x)) {
             closeApp();

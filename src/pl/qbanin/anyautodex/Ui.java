@@ -8,7 +8,6 @@ import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -127,7 +126,7 @@ final class Ui {
         Button b = baseButton(c, label, primary(c));
         GradientDrawable g = round(0x00000000, dp(c, 24));
         g.setStroke(dp(c, 1), outlineVariant(c));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(primary(c) & 0x33FFFFFF), g, null));
+        b.setBackground(statefulBackground(c, new RippleDrawable(ColorStateList.valueOf(primary(c) & 0x33FFFFFF), g, null)));
         return b;
     }
 
@@ -186,16 +185,16 @@ final class Ui {
     /** The one filled (accent) button of a screen or card: a 48 dp pill. */
     static Button filled(Context c, String label) {
         Button b = baseButton(c, label, onAccent(c));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
-                round(accent(c), dp(c, 24)), null));
+        b.setBackground(statefulBackground(c, new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF),
+                round(accent(c), dp(c, 24)), null)));
         return b;
     }
 
     /** A secondary action: accent text, no fill. */
     static Button textButton(Context c, String label) {
         Button b = baseButton(c, label, accent(c));
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(accent(c) & 0x33FFFFFF),
-                null, round(0xFFFFFFFF, dp(c, 24))));
+        b.setBackground(statefulBackground(c, new RippleDrawable(ColorStateList.valueOf(accent(c) & 0x33FFFFFF),
+                null, round(0xFFFFFFFF, dp(c, 24)))));
         b.setMinimumHeight(dp(c, 48)); // a finger-reachable tap target, not just the text height
         return b;
     }
@@ -217,8 +216,13 @@ final class Ui {
         b.setMinimumHeight(dp(c, 48));
         b.setPadding(dp(c, 20), 0, dp(c, 20), 0);
         b.setGravity(Gravity.CENTER);
-        // StateListDrawable background: disabled = 38% alpha surface, focused = 2 dp
-        // primary ring, otherwise the caller's RippleDrawable (kept when set later).
+        return b;
+    }
+
+    /** StateListDrawable background set AFTER the factory's RippleDrawable (so it is
+     *  not overwritten): disabled = 38 % alpha surface, focused = 2 dp primary ring,
+     *  otherwise the factory's default drawable. */
+    static Drawable statefulBackground(Context c, Drawable def) {
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.RECTANGLE);
         ring.setStroke(dp(c, 2), primary(c));
@@ -226,9 +230,8 @@ final class Ui {
         StateListDrawable bg = new StateListDrawable();
         bg.addState(new int[]{-8}, new ColorDrawable((surface(c) & 0x00FFFFFF) | 0x61000000));
         bg.addState(new int[]{1}, ring); // 1 = View.FOCUSED
-        bg.addState(new int[]{}, new ColorDrawable(0x00000000));
-        b.setBackground(bg);
-        return b;
+        bg.addState(new int[]{}, def);
+        return bg;
     }
 
     static Drawable icon(Context c, int res, int tint) {

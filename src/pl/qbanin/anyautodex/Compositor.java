@@ -385,7 +385,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     /** Whether a tap x is in the taskbar's Close zone (right quarter). */
-    static boolean taskbarClose(Rect r, float x) { return x > r.right - r.width() / 4f; }
+    static boolean taskbarClose(Rect r, float x) { return NavGeometry.inCloseZone(x, r.right, r.width()); }
 
     private void renderTaskbar() {
         taskReady = false;
@@ -402,14 +402,23 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         t.setTextSize(16 * s);
         t.setTextAlign(Paint.Align.CENTER);
         cv.drawText(taskLast.substring(0, 1).toUpperCase(), thumb / 2f, h / 2f - t.getFontMetrics().ascent / 2f - t.getFontMetrics().descent / 2f, t);
-        Paint lab = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        TextPaint lab = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         lab.setColor(0xFFFFFFFF);
         lab.setTextSize(13 * s);
-        cv.drawText(taskLast, thumb + 12 * s, h / 2f - lab.getFontMetrics().ascent / 2f - lab.getFontMetrics().descent / 2f, lab);
         Paint close = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         close.setColor(0x99FFFFFF);
         close.setTextSize(13 * s);
         close.setTextAlign(Paint.Align.RIGHT);
+        // Ellipsis: clip the label to w - thumb - 2*closeWidth, never under Close.
+        int closeW = Math.round(close.measureText("Close"));
+        int maxW = Math.max(0, w - thumb - Math.round(24 * s) - 2 * closeW);
+        StaticLayout sl = StaticLayout.Builder.obtain(taskLast, 0, taskLast.length(), lab, maxW)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(1)
+                .setEllipsize(TextUtils.TruncateAt.END).build();
+        cv.save();
+        cv.translate(thumb + 12 * s, h / 2f - sl.getHeight() / 2f);
+        sl.draw(cv);
+        cv.restore();
         cv.drawText("Close", w - 12 * s, h / 2f - close.getFontMetrics().ascent / 2f - close.getFontMetrics().descent / 2f, close);
         makeCurrent(window != EGL14.EGL_NO_SURFACE ? window : pbuffer);
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, taskTex);
@@ -707,7 +716,8 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         // hide labels when even the longest one would overflow the bar width.
         String longest = "";
         for (String l : labelsForMode) if (l.length() > longest.length()) longest = l;
-        boolean labels = label.measureText(longest) <= w - 4 * s;
+        boolean labels = label.measureText(longest) <= w - 4 * s
+                && slot >= glyph + labelGap + labelH + 12 * s;
 
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
@@ -724,7 +734,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             if (navDex && i == NAV_KEYBOARD) on = false; // Keyboard is a no-op in DeX
             int fg = sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xFFFFFFFF : 0x99FFFFFF); // 0x99 dim: ~6.3:1 on NAV_BG
             float top = navSkip + pad + i * slot;
-            if (i == navPressed && on) {
+            if (i == navPressed && (on || (navDex && i == NAV_KEYBOARD))) {
                 // Press highlight: stronger (0x99) for Keyboard in DeX, where it is
                 // the only live button besides Back/Apps.
                 Paint hl = (navDex && i == NAV_KEYBOARD)
