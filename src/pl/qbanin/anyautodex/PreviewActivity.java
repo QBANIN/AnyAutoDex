@@ -304,7 +304,6 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
             return;
         }
         float aspect = car[0] / (float) car[1];
-        float aspect = car[0] / (float) car[1];
         // area has 1/8-width padding on both sides: fit inside what remains,
         // not inside aw (which would push the preview under both margins).
         int availW = Math.max(1, aw - 2 * margin);
@@ -313,6 +312,7 @@ public final class PreviewActivity extends Activity implements SurfaceHolder.Cal
         if (h > availH) {
             h = availH;
             w = Math.max(1, Math.round(availH * aspect));
+        }
         if (lp.width != w || lp.height != h) {
             lp.width = w;
             lp.height = h;
