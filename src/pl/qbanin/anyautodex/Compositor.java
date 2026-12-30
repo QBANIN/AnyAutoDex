@@ -124,7 +124,10 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
     private boolean swapFailed; // said once per screen surface
     private final Rect content = new Rect();
     private int program, aPos, aTex, uTexM, texture;
-    private int program2, aPos2, aTex2, uTexM2, overlayTex, navTex;
+    private int program2, aPos2, aTex2, uTexM2, overlayTex, navTex, taskTex;
+    private final Rect taskBar = new Rect(); // DeX taskbar strip at the content's bottom; empty: hidden
+    private boolean taskReady, taskActive;
+    private String taskLast = "";
     private final Rect nav = new Rect();
     private boolean navAppOpen, navReady, navRight, navDex, sunMode;
     private int navSkip;
@@ -311,6 +314,8 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     /** What to draw instead of the app: {@link #NONE} shows the app's frames. */
+    /** Whether the IDLE overlay is up (a tap on it resumes the last DeX app). */
+    boolean overlayIsIdle() { return overlayKind == IDLE; }
     void overlay(int kind, String title, String hint) {
         gl.post(() -> {
             if (kind == overlayKind && TextUtils.equals(title, overlayTitle) && TextUtils.equals(hint, overlayHint)) {
@@ -362,6 +367,55 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             if (!nav.isEmpty()) renderNav();
             draw();
         });
+    }
+
+    /** DeX taskbar: 48 dp strip at the content's bottom, only while DeX is ACTIVE
+     *  and a last app is known (resume it, or Close it). Empty label: hidden. */
+    void taskbar(Rect r, String lastLabel, boolean active) {
+        Rect copy = new Rect(r);
+        String lbl = lastLabel == null ? "" : lastLabel;
+        gl.post(() -> {
+            if (copy.equals(taskBar) && lbl.equals(taskLast) && active == taskActive) return;
+            taskBar.set(copy);
+            taskLast = lbl;
+            taskActive = active;
+            renderTaskbar();
+            draw();
+        });
+    }
+
+    /** Whether a tap x is in the taskbar's Close zone (right quarter). */
+    static boolean taskbarClose(Rect r, float x) { return x > r.right - r.width() / 4f; }
+
+    private void renderTaskbar() {
+        taskReady = false;
+        if (taskBar.isEmpty() || !taskActive || taskLast.isEmpty()) return;
+        int w = taskBar.width(), h = taskBar.height();
+        float s = dpi / 160f;
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        cv.drawColor(0xCC101418);
+        int thumb = Math.round(48 * s);
+        Paint thumbPaint = new Paint(); thumbPaint.setColor(0xFF2A4A6B); cv.drawRect(0, 0, thumb, h, thumbPaint);
+        Paint t = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        t.setColor(0xFFFFFFFF);
+        t.setTextSize(16 * s);
+        t.setTextAlign(Paint.Align.CENTER);
+        cv.drawText(taskLast.substring(0, 1).toUpperCase(), thumb / 2f, h / 2f - t.getFontMetrics().ascent / 2f - t.getFontMetrics().descent / 2f, t);
+        Paint lab = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        lab.setColor(0xFFFFFFFF);
+        lab.setTextSize(13 * s);
+        cv.drawText(taskLast, thumb + 12 * s, h / 2f - lab.getFontMetrics().ascent / 2f - lab.getFontMetrics().descent / 2f, lab);
+        Paint close = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        close.setColor(0x99FFFFFF);
+        close.setTextSize(13 * s);
+        close.setTextAlign(Paint.Align.RIGHT);
+        cv.drawText("Close", w - 12 * s, h / 2f - close.getFontMetrics().ascent / 2f - close.getFontMetrics().descent / 2f, close);
+        makeCurrent(window != EGL14.EGL_NO_SURFACE ? window : pbuffer);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, taskTex);
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        taskReady = true;
     }
 
     /** The button under y in a bar of this rect, top to bottom, or -1. Same layout as renderNav. */
@@ -447,6 +501,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         uTexM2 = GLES20.glGetUniformLocation(program2, "uTexM");
         overlayTex = texture2D();
         navTex = texture2D();
+        taskTex = texture2D();
         cursorTex = texture2D();
         cursorDownTex = texture2D();
         ghostTex = texture2D();
@@ -496,6 +551,10 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             } else if (haveFrame) {
                 quadWith(program, aPos, aTex, uTexM, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, texture, texM);
             }
+        }
+        if (!taskBar.isEmpty() && taskReady) {
+            GLES20.glViewport(taskBar.left, surfaceH - taskBar.bottom, taskBar.width(), taskBar.height());
+            quadWith(program2, aPos2, aTex2, uTexM2, GLES20.GL_TEXTURE_2D, taskTex, FLIP_Y);
         }
         if (!nav.isEmpty() && navReady) {
             GLES20.glViewport(nav.left, surfaceH - nav.bottom, nav.width(), nav.height());
@@ -648,7 +707,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         // hide labels when even the longest one would overflow the bar width.
         String longest = "";
         for (String l : labelsForMode) if (l.length() > longest.length()) longest = l;
-        boolean labels = label.measureText(longest) <= w;
+        boolean labels = label.measureText(longest) <= w - 4 * s;
 
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
@@ -663,11 +722,16 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
         for (int i = 0; i < NAV_ICONS.length; i++) {
             boolean on = navAppOpen || i == NAV_APPS;
             if (navDex && i == NAV_KEYBOARD) on = false; // Keyboard is a no-op in DeX
-            int fg = sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xFFFFFFFF : 0x55FFFFFF);
+            int fg = sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xFFFFFFFF : 0x99FFFFFF); // 0x99 dim: ~6.3:1 on NAV_BG
             float top = navSkip + pad + i * slot;
             if (i == navPressed && on) {
+                // Press highlight: stronger (0x99) for Keyboard in DeX, where it is
+                // the only live button besides Back/Apps.
+                Paint hl = (navDex && i == NAV_KEYBOARD)
+                        ? new Paint(Paint.ANTI_ALIAS_FLAG) : press;
+                if (hl != press) hl.setColor(sunMode ? 0x66000000 : 0x99FFFFFF);
                 float in = 6 * s;
-                cv.drawRoundRect(in, top + in / 2, w - in, top + slot - in / 2, 12 * s, 12 * s, press);
+                cv.drawRoundRect(in, top + in / 2, w - in, top + slot - in / 2, 12 * s, 12 * s, hl);
             }
             float block = glyph + (labels ? labelGap + labelH : 0);
             float y = top + (slot - block) / 2f;
@@ -677,7 +741,7 @@ final class Compositor implements SurfaceTexture.OnFrameAvailableListener {
             d.setBounds(gx, Math.round(y), gx + glyph, Math.round(y) + glyph);
             d.draw(cv);
             if (labels) {
-                label.setColor(sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xCCFFFFFF : 0x55FFFFFF));
+                label.setColor(sunMode ? (on ? 0xFF000000 : 0xFF333333) : (on ? 0xCCFFFFFF : 0x99FFFFFF));
                 cv.drawText(labelsForMode[i], w / 2f, y + glyph + labelGap - fm.ascent, label);
             }
         }

@@ -8,7 +8,10 @@ import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.util.TypedValue;
@@ -214,6 +217,17 @@ final class Ui {
         b.setMinimumHeight(dp(c, 48));
         b.setPadding(dp(c, 20), 0, dp(c, 20), 0);
         b.setGravity(Gravity.CENTER);
+        // StateListDrawable background: disabled = 38% alpha surface, focused = 2 dp
+        // primary ring, otherwise the caller's RippleDrawable (kept when set later).
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.RECTANGLE);
+        ring.setStroke(dp(c, 2), primary(c));
+        ring.setCornerRadius(dp(c, 24));
+        StateListDrawable bg = new StateListDrawable();
+        bg.addState(new int[]{-8}, new ColorDrawable((surface(c) & 0x00FFFFFF) | 0x61000000));
+        bg.addState(new int[]{1}, ring); // 1 = View.FOCUSED
+        bg.addState(new int[]{}, new ColorDrawable(0x00000000));
+        b.setBackground(bg);
         return b;
     }
 

@@ -119,6 +119,7 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
     int virtualW, virtualH, virtualDpi; // virtual display size/dpi (supersampled when > content)
     float contentScale = 1f; // physical content -> virtual display (Touch maps via sx/sy)
      final Rect navBar = new Rect(); // the car's navigation bar, or empty
+     final Rect taskBar = new Rect(); // DeX taskbar at the content's bottom, or empty
      int navSkip;                    // px at its top without buttons (under Android Auto's button)
      boolean navRight;
      volatile Nav nav;
@@ -383,7 +384,10 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
 
     /** A tap at a point of the screen surface: the navigation bar's, or the app's (worker thread). */
     void tap(float x, float y) {
-        if (navBar.contains((int) x, (int) y)) syncMirror.navTap(Compositor.navButton(navBar, navSkip, dpi, y));
+        if (taskBar.contains((int) x, (int) y)) syncMirror.taskTap(x, taskBar);
+        else if (navBar.contains((int) x, (int) y)) syncMirror.navTap(Compositor.navButton(navBar, navSkip, dpi, y));
+        else if (content.contains((int) x, (int) y) && compositor.overlayIsIdle()
+                && dexActive && Prefs.last(context) != null) syncMirror.taskTap(x, content);
         else if (content.contains((int) x, (int) y)) touch.click(x - content.left, y - content.top);
     }
 
@@ -941,6 +945,14 @@ public final class Mirror implements Touch.Sink, Shell.Listener {
         }
         compositor.nav(navBar, navSkip, navRight, launched != null);
         compositor.navMode(dexActive, Prefs.sunContrast(context));
+        ComponentName last = dexActive && launched != null ? Prefs.last(context) : null;
+        Rect tb = new Rect();
+        if (last != null && !content.isEmpty()) {
+            int th = NavGeometry.dp(dpi, 48);
+            tb.set(content.left, Math.max(content.top, content.bottom - th), content.right, content.bottom);
+        }
+        taskBar.set(tb);
+        compositor.taskbar(tb, last == null ? "" : last.getPackageName(), dexActive && launched != null);
         // The virtual display (the "Display resolution" setting): the content rect is
         // physical car pixels, the display may be supersampled. Touch's input->display
         // map (srcW/srcH = the physical content) scales taps, scrolls, flings and pinch

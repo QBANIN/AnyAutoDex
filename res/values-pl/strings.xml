@@ -301,6 +301,7 @@
     <string name="car_cant_reach_service">Nie można dotrzeć do usługi wyświetlacza</string>
     <string name="car_cant_start_dex_video">Nie można uruchomić wideo DeX</string>
     <string name="car_choose_apps_hint">Wybierz Aplikacje, aby otworzyć jedną</string>
+    <string name="car_resume_hint">Wznów %1$s — dotknij, aby otworzyć ponownie</string>
     <string name="car_connecting">Łączenie z Shizuku…</string>
     <string name="car_dex_open_allow">Otwórz AnyAutoDex na telefonie i zezwól na niego w Shizuku.</string>
     <string name="car_dex_retry_phone">Ponów z ustawień telefonu.</string>
@@ -333,6 +334,7 @@
     <string name="control_no_active_screen">Brak aktywnego ekranu</string>
     <string name="control_no_active_screen_body">Uruchom aplikację w Android Auto na ekranie samochodu, aby sterować kursorem</string>
     <string name="control_touchpad">Touchpad</string>
+    <string name="control_keyboard_title">Klawiatura</string>
     <string name="control_touchpad_desc">Touchpad — przesuwa kursor na ekranie samochodu</string>
     <string name="notice_dex_running">AnyAutoDex: DeX działa</string>
     <string name="notice_dex_running_body">Pulpit DeX jest na ekranie samochodu</string>

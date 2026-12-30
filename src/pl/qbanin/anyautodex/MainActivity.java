@@ -69,7 +69,7 @@ public final class MainActivity extends Activity implements Shell.Listener {
         sec.setPadding(dp(16), dp(16), dp(16), dp(4));
         sec.addView(iconBox(R.drawable.ic_car, Ui.primaryContainer(this), Ui.onPrimaryContainer(this), 32, 8),
                 new LinearLayout.LayoutParams(dp(32), dp(32)));
-        section = Ui.text(this, getString(R.string.home_section_in_car), 14, true, Ui.onSurface(this));
+        section = Ui.headline(this, getString(R.string.home_section_in_car));
         section.setPadding(dp(12), 0, 0, 0);
         sec.addView(section, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         sectionCount = Ui.text(this, "", 14, false, Ui.text2(this));

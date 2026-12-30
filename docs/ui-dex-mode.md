@@ -219,6 +219,23 @@ Car: AnyAutoService -> AnySession -> MirrorScreen (SurfaceContainer) / AppsScree
      Mirror -> Compositor (GL) + Touch + MirrorSync
 ```
 
+
+Tokeny hex (fallbacki `Ui`, Android 10/11; na 12+ kolory systemowe M3):
+
+| Token | Hex | Użycie |
+|---|---|---|
+| primary | `#1F5FBF` (dzień) / `#ADC6FF` (noc) | focus ring 2 dp, akcenty |
+| onSurface | `#1C1B1F` | tekst główny |
+| surface | `#EEF0F6` (dzień) / `#1E2024` (noc) | tła kart / pasek |
+| disabled bg | 38 % alpha powierzchni | tła przycisków disabled |
+| NAV_BG | `#16171A` | pasek nawigacji DeX |
+| dim (pasek) | `0x99FFFFFF` | przygaszony przycisk (~6,3:1) |
+| press (Keyboard w DeX) | `0x99FFFFFF` | highlight naciśnięcia |
+| taskbar | `#CC101418` | pasek zadań DeX (48 dp) |
+
+Typografia: `Ui.headline` (20 sp medium) / `Ui.bodyLarge` (16 sp) / `Ui.label` (14 sp medium).
+Pasek zadań DeX (`Compositor.taskbar`): miniatura 48 dp + nazwa + Close, tylko gdy DeX ACTIVE;
+Resume: hint na overlay IDLE (`car_resume_hint`), tap otwiera ostatnią aplikację.
 Model stanów wdrożony: `DexSession` (OFF / STARTING / ACTIVE / ERROR z powodami w `DexLabels`),
 `Prefs.displayMode` (apps / dex), `Mirror` (sesja auta). Brak `StateFlow` — stan sesji jest
 efemeryczny, per proces, ogłaszany listenerami `DexSession`.

@@ -299,6 +299,7 @@
     <string name="car_connecting">Connecting to Shizuku…</string>
     <string name="car_no_app_open">No app open</string>
     <string name="car_choose_apps_hint">Choose Apps to open one</string>
+    <string name="car_resume_hint">Resume %1$s — tap to reopen</string>
     <string name="car_shell_not_installed">Shizuku isn\'t installed</string>
     <string name="car_shell_not_installed_body">Install Shizuku on the phone, then start it.</string>
     <string name="car_shell_not_running_fmt">%1$s isn\'t running</string>
@@ -361,6 +362,7 @@
 
     <!-- On-phone touchpad / keyboard (ControlMode) -->
     <string name="control_touchpad">✖ Touchpad</string>
+    <string name="control_keyboard_title">Keyboard</string>
     <string name="control_connecting">Connecting to the screen…</string>
     <string name="control_no_active_screen">No active screen</string>
     <string name="control_no_active_screen_body">Start an app in Android Auto on the car screen to control the cursor</string>
