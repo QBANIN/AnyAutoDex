@@ -41,6 +41,7 @@ public final class PureLogicTest {
         navGeometry();
         dexStart();
         dexSpike();
+        dexVoice();
         taskFields();
         if (failures > 0) {
             System.out.println(failures + " of " + checks + " checks FAILED");
@@ -1029,7 +1030,57 @@ public final class PureLogicTest {
     // TaskInfo declares taskId/displayId/bounds; the binder returns the
     // RunningTaskInfo subclass, so getDeclaredField on it threw NoSuchField.
 
-    // ---- DexSpike (PRIV-298) ----
+    // ---- DexVoice (PRIV-298) ----
+    private static void dexVoice() {
+        eq(true, DexVoice.isWake("Hej Jarvis"), "voice wake");
+        eq(true, DexVoice.isWake("hej, dżarwis"), "voice wake alt");
+        eq(false, DexVoice.isWake("hej tomku"), "voice no wake");
+        eq(DexVoice.LAUNCH, DexVoice.parseUtterance("Otwórz Firefox")[0], "voice launch");
+        eq("firefox", DexVoice.argOf("Otwórz Firefox", DexVoice.parseUtterance("Otwórz Firefox")), "voice arg");
+        eq(DexVoice.CLOSE_ALL, DexVoice.parseUtterance("Zamknij wszystko")[0], "voice close_all");
+        eq(true, DexVoice.isDestructive(DexVoice.CLOSE_ALL), "voice destructive");
+        eq(false, DexVoice.isDestructive(DexVoice.LAUNCH), "voice safe");
+        eq(DexVoice.TYPE, DexVoice.parseUtterance("Napisz zażółć")[0], "voice type");
+        eq(DexVoice.MOVE_LEFT, DexVoice.parseUtterance("Przesuń okno w lewo")[0], "voice move");
+        eq(DexVoice.CONFIRM, DexVoice.parseUtterance("Tak")[0], "voice confirm");
+        eq("otwórz", DexVoice.jsonString("{\"action\":\"otwórz\",\"arg\":\"x\"}", "action"), "voice json");
+        eq(null, DexVoice.jsonString("{\"a\":1}", "action"), "voice json absent");
+        eq("a\"b", DexVoice.jsonString("{\"action\":\"a\\\"b\"}", "action"), "voice json escape");
+        eq("a\\\"b", DexVoice.jsonEscape("a\"b"), "voice escape");
+        byte[] h = DexVoice.wavHeader(new byte[10], 16000);
+        eq(44, h.length, "voice wav len");
+        eq("RIFF", new String(h, 0, 4, java.nio.charset.StandardCharsets.US_ASCII), "voice wav magic");
+        int riffSize = (h[4] & 255) | ((h[5] & 255) << 8) | ((h[6] & 255) << 16) | ((h[7] & 255) << 24);
+        eq(46, riffSize, "voice wav riff size");
+        int dataSize = (h[40] & 255) | ((h[41] & 255) << 8);
+        eq(10, dataSize, "voice wav data size");
+        String uniJson = "{\"reply\":\"za" + "\\" + "u017c" + "\\" + "u00f3" + "\\" + "u0142" + "\\" + "u0107\"}";
+        eq("zażółć", DexVoice.jsonString(uniJson, "reply"), "voice unicode");
+        eq("a/b", DexVoice.jsonString("{\"reply\":\"a\\/b\"}", "reply"), "voice slash");
+        eq(DexVoice.CLOSE, DexVoice.parseUtterance("Zamknij Firefox")[0], "voice close");
+        eq("firefox", DexVoice.argOf("Zamknij Firefox", DexVoice.parseUtterance("Zamknij Firefox")), "voice close arg");
+        eq(DexVoice.RESIZE_BIG, DexVoice.parseUtterance("Powiększ okno")[0], "voice resize big");
+        eq(DexVoice.BACK, DexVoice.parseUtterance("Wróć")[0], "voice back");
+        eq(DexVoice.CANCEL, DexVoice.parseUtterance("Nie")[0], "voice cancel");
+        eq(true, DexVoice.isWake("Hej Jarvis!"), "voice punctuation");
+        eq("a\\nb", DexVoice.jsonEscape("a\nb"), "voice newline escape");
+        eq(String.valueOf(DexVoice.TYPE), DexVoice.resolve(null, null, "Napisz hi")[0], "voice resolve fallback");
+        eq("hi", DexVoice.resolve(null, null, "Napisz hi")[1], "voice resolve arg");
+        eq(String.valueOf(DexVoice.LAUNCH), DexVoice.resolve("launch", "firefox", "Napisz hi")[0], "voice resolve hermes");
+        eq(String.valueOf(DexVoice.UNKNOWN), DexVoice.resolve("???", null, "blablabla")[0], "voice resolve unknown");
+        eq(true, DexVoice.validUrl("http://192.168.10.100:8080"), "voice url ip");
+        eq(true, DexVoice.validUrl(" https://hermes.local:8443/path "), "voice url https");
+        eq(false, DexVoice.validUrl(""), "voice url empty");
+        eq(false, DexVoice.validUrl(null), "voice url null");
+        eq(false, DexVoice.validUrl("192.168.10.100:8080"), "voice url no scheme");
+        eq(false, DexVoice.validUrl("ftp://hermes"), "voice url ftp");
+        eq(false, DexVoice.validUrl("http://"), "voice url no host");
+        eq(false, DexVoice.validUrl("http://a b"), "voice url space");
+        eq(false, DexVoice.validUrl("http://:8080"), "voice url port only");
+        eq("192.168.10.100:8080", DexVoice.hostOf("http://192.168.10.100:8080/stt"), "voice host");
+        eq(null, DexVoice.hostOf("nope"), "voice host bad");
+    }
+
     private static void dexSpike() {
         int[] b = DexSpike.parseBounds("789, 0 - 1741, 1024");
         eq(789, b[0], "spike bounds left"); eq(0, b[1], "spike bounds top");

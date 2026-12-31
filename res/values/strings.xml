@@ -390,4 +390,43 @@
     <string name="floating_button_cd">%1$s. Touch to expand.</string>
     <string name="floating_button_cd_collapse">%1$s. Touch to collapse.</string>
     <string name="floating_button_panel_cd">DeX controls</string>
+
+    <!-- Hermes / DexVoice settings (PRIV-298) -->
+    <string name="dex_voice_title">Hermes — voice</string>
+    <string name="dex_voice_connection">Connection</string>
+    <string name="dex_voice_paths">Paths</string>
+    <string name="dex_voice_safety">Safety</string>
+    <string name="dex_voice_url_label">Hermes address</string>
+    <string name="dex_voice_url_hint">e.g. http://192.168.10.100:8080</string>
+    <string name="dex_voice_url_error">Enter a Hermes address (http://…)</string>
+    <string name="dex_voice_token_label">Bearer token</string>
+    <string name="dex_voice_token_hint">empty = no token</string>
+    <string name="dex_voice_show_token">Show token</string>
+    <string name="dex_voice_hide_token">Hide token</string>
+    <string name="dex_voice_paths_caption">Empty field = default value; a missing \"/\" will be added.</string>
+    <string name="dex_voice_path_default">default %1$s</string>
+    <string name="dex_voice_stt_label">STT path</string>
+    <string name="dex_voice_stt_default">/stt</string>
+    <string name="dex_voice_act_label">Action path</string>
+    <string name="dex_voice_act_default">/dex/act</string>
+    <string name="dex_voice_tts_label">TTS path</string>
+    <string name="dex_voice_tts_default">/tts</string>
+    <string name="dex_voice_health_label">Health path</string>
+    <string name="dex_voice_health_default">/health</string>
+    <string name="dex_voice_confirm_title">Confirm destructive commands</string>
+    <string name="dex_voice_confirm_subtitle">“Close / close all” requires “yes”</string>
+    <string name="dex_voice_test">Test connection</string>
+    <string name="dex_voice_testing">Testing…</string>
+    <string name="dex_voice_start_listening">Start listening</string>
+    <string name="dex_voice_stop">Stop</string>
+    <string name="dex_voice_status_idle">Off</string>
+    <string name="dex_voice_status_listening">Listening</string>
+    <string name="dex_voice_status_error">Error</string>
+    <string name="dex_voice_starting">Starting…</string>
+    <string name="dex_voice_saved">Saved</string>
+    <string name="dex_voice_hermes">Hermes: %1$s</string>
+    <string name="dex_voice_allow_mic">Allow microphone</string>
+    <string name="dex_voice_connected">Connected: %1$s (%2$s)</string>
+    <string name="dex_voice_not_connected">Not connected: %1$s</string>
+    <string name="dex_voice_status_desc">Status: %1$s. %2$s</string>
 </resources>

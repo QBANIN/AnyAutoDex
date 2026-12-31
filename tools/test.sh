@@ -34,6 +34,7 @@ PURE="src/pl/qbanin/anyautodex/Version.java \
       src/pl/qbanin/anyautodex/TouchMath.java \
       src/pl/qbanin/anyautodex/DexSnap.java \
       src/pl/qbanin/anyautodex/DexSpike.java \
+      src/pl/qbanin/anyautodex/DexVoice.java \
       src/pl/qbanin/anyautodex/TaskFields.java \
       src/pl/qbanin/anyautodex/Sps.java \
       src/pl/qbanin/anyautodex/AnnexBScanner.java \
